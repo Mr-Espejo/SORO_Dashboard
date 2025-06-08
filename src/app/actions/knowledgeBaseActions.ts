@@ -39,11 +39,15 @@ export async function saveKnowledgeBaseAction(
 
   try {
     const userProfile = await getUserProfile(callingUserId);
-    if (!userProfile || !userProfile.clinicId) {
-      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    // Se verifica que el perfil del usuario exista.
+    if (!userProfile) {
+      return { success: false, error: "Perfil de usuario no encontrado." };
     }
 
-    await saveKnowledgeBaseService(userProfile.clinicId, validation.data.content, callingUserId);
+    // Usar callingUserId como clinicId para la base de conocimientos,
+    // y también como el userId para lastUpdatedBy.
+    await saveKnowledgeBaseService(callingUserId, validation.data.content, callingUserId);
+    
     return { success: true, message: "Base de conocimientos guardada exitosamente." };
   } catch (error) {
     console.error("Error en saveKnowledgeBaseAction:", error);

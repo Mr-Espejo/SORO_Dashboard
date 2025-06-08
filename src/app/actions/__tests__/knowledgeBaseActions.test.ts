@@ -14,14 +14,15 @@ const mockSaveKnowledgeBase = firestoreService.saveKnowledgeBase as jest.Mock;
 describe('knowledgeBaseActions', () => {
   describe('saveKnowledgeBaseAction', () => {
     const callingUserId = 'test-user-id';
-    const clinicId = 'test-clinic-id';
+    // Este clinicId en mockUserProfile puede o no ser usado dependiendo de la lógica de la acción.
+    // Para la nueva lógica de KB, `callingUserId` se usa como `clinicId` para `saveKnowledgeBaseService`.
     const mockUserProfile: UserProfile = {
       id: callingUserId,
       email: 'test@example.com',
       role: 'admin',
-      clinicId: clinicId,
-      createdAt: {} as any, // Mock Timestamp
-      updatedAt: {} as any, // Mock Timestamp
+      clinicId: 'some-other-clinic-id', // Podría ser diferente o igual a callingUserId
+      createdAt: {} as any, 
+      updatedAt: {} as any, 
     };
 
     beforeEach(() => {
@@ -45,23 +46,17 @@ describe('knowledgeBaseActions', () => {
       );
     });
 
-    it('should return error if user profile or clinicId is not found', async () => {
+    it('should return error if user profile is not found', async () => {
       mockGetUserProfile.mockResolvedValueOnce(null);
       const result = await saveKnowledgeBaseAction({ content: 'Valid knowledge base content.' }, callingUserId);
       expect(result.success).toBe(false);
-      expect(result.error).toBe('Perfil de usuario o ID de clínica no encontrado.');
+      expect(result.error).toBe('Perfil de usuario no encontrado.');
     });
     
-    it('should return error if user profile has no clinicId', async () => {
-      mockGetUserProfile.mockResolvedValueOnce({ ...mockUserProfile, clinicId: undefined as any }); // clinicId as undefined
-      const result = await saveKnowledgeBaseAction({ content: 'Valid knowledge base content.' }, callingUserId);
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Perfil de usuario o ID de clínica no encontrado.');
-    });
 
     it('should successfully save knowledge base if data is valid and user profile exists', async () => {
       mockGetUserProfile.mockResolvedValueOnce(mockUserProfile);
-      mockSaveKnowledgeBase.mockResolvedValueOnce(undefined); // saveKnowledgeBaseService returns void
+      mockSaveKnowledgeBase.mockResolvedValueOnce(undefined); 
 
       const content = 'This is a valid and sufficiently long knowledge base content.';
       const result = await saveKnowledgeBaseAction({ content }, callingUserId);
@@ -69,7 +64,8 @@ describe('knowledgeBaseActions', () => {
       expect(result.success).toBe(true);
       expect(result.message).toBe('Base de conocimientos guardada exitosamente.');
       expect(mockGetUserProfile).toHaveBeenCalledWith(callingUserId);
-      expect(mockSaveKnowledgeBase).toHaveBeenCalledWith(clinicId, content, callingUserId);
+      // Verifica que saveKnowledgeBaseService se llame con callingUserId como clinicId y como userId para lastUpdatedBy
+      expect(mockSaveKnowledgeBase).toHaveBeenCalledWith(callingUserId, content, callingUserId);
     });
 
     it('should return error if firestoreService.saveKnowledgeBase throws an error', async () => {
