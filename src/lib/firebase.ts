@@ -2,12 +2,13 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+  apiKey: "AIzaSyArcxQutnl3_FveKSktVX1KvLeGyEhzD88",
+  authDomain: "soro-c3b3e.firebaseapp.com",
+  projectId: "soro-c3b3e",
+  storageBucket: "soro-c3b3e.firebasestorage.app",
+  messagingSenderId: "214104654577",
+  appId: "1:214104654577:web:6ca170daa9bd1068fa1f50",
+  measurementId: "G-3YDJGM2ZR1"
 };
 
 // Initialize Firebase
