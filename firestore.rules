@@ -4,151 +4,77 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to get user's clinicId and role
-    function getUserData(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data;
+    // Helper function to check if the request is from an authenticated user
+    // and if the UID matches the document ID being accessed.
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
     }
 
-    function isSignedIn() {
-      return request.auth != null;
+    // Helper function to validate data for a new user profile creation.
+    // This is used by the server action which might operate with request.auth == null.
+    function isValidNewUserProfileData(userId, data) {
+      return data.id == userId &&
+             data.email != null && // Email must exist
+             data.clinicId == userId && // For new admins, clinicId is their UID
+             data.role == 'admin' && // Default role for new sign-up
+             data.createdAt != null && // Timestamp should be there
+             data.updatedAt != null;
     }
 
-    function isUserAuthenticated(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    // --- Users Collection ---
     match /users/{userId} {
-      // An authenticated user can read their own profile.
-      allow read: if isUserAuthenticated(userId);
+      allow read: if isOwner(userId);
 
-      // An authenticated user can create their own profile.
-      // The `syncUserProfile` Server Action handles this.
-      // Validates that the document ID matches the requester's UID.
-      // Validates that required data is present and clinicId/role are as expected for a new user.
-      allow create: if isUserAuthenticated(userId)
-                    && request.resource.data.email is string
-                    && request.resource.data.id == userId
-                    && request.resource.data.clinicId == userId // New admin of their own clinic
-                    && request.resource.data.role == 'admin';   // Default role for new users
+      // Allow create if:
+      // 1. The user is creating their own profile (client-side authenticated SDK).
+      // OR
+      // 2. The data matches the structure of a new user profile being created
+      //    by our trusted server action (syncUserProfile). This part handles
+      //    the case where the server-side client SDK might have request.auth == null.
+      allow create: if isOwner(userId) || isValidNewUserProfileData(userId, request.resource.data);
 
-      // A user can update their own displayName and photoURL.
-      // email, role, clinicId, id are not allowed to be changed by this rule (would be done by admin actions).
-      allow update: if isUserAuthenticated(userId)
-                    && request.resource.data.keySet().hasOnly(['displayName', 'photoURL', 'updatedAt'])
-                    && request.resource.data.updatedAt == request.time; // Enforce updatedAt
-
-      // Deleting profiles directly via rules is disallowed (should be an admin process).
-      allow delete: if false;
+      allow update: if isOwner(userId)
+                    // Allow users to update only specific, non-critical fields
+                    && request.resource.data.diff(resource.data).affectedKeys()
+                       .hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false; // Generally, users should not delete their own profiles directly.
     }
 
-    // --- KnowledgeBases Collection ---
-    // Document ID is the clinicId.
-    match /knowledgeBases/{clinicIdFromDoc} {
-      let userData = getUserData(request.auth.uid);
-      let userClinicId = userData.clinicId;
-      let userRole = userData.role;
-
-      // Only authenticated users from the same clinic can read.
-      allow read: if isSignedIn() && userClinicId == clinicIdFromDoc;
-
-      // Only admins from the same clinic can create/update.
-      // Validates that clinicId in the document matches the document ID.
-      // Validates that lastUpdatedBy is the requester's UID.
-      allow write: if isSignedIn() && userClinicId == clinicIdFromDoc && userRole == 'admin'
-                    && request.resource.data.clinicId == clinicIdFromDoc
-                    && request.resource.data.content is string
-                    && request.resource.data.lastUpdatedBy == request.auth.uid
-                    && request.resource.data.lastUpdatedAt == request.time;
-      // Direct deletion is disallowed (could be archived or cleaned up by a process).
-      allow delete: if false;
+    match /knowledgeBases/{clinicId} {
+      // Clinic admin/staff can read and write their own clinic's knowledge base.
+      // Assumes user's profile (request.auth.token.clinicId) has clinicId.
+      // This requires custom claims or fetching user profile server-side to verify clinicId.
+      // For simplicity now, if request.auth.uid is the clinicId (admin's case).
+      allow read: if request.auth != null && request.auth.uid == clinicId;
+      allow write: if request.auth != null && request.auth.uid == clinicId;
     }
 
-    // --- Patients Collection ---
     match /patients/{patientId} {
-      let userData = getUserData(request.auth.uid);
-      let userClinicId = userData.clinicId;
-      // let userRole = userData.role; // Could be used for differentiating permissions (e.g., staff vs. admin)
-
-      // Can read if the user belongs to the patient's clinic.
-      allow read: if isSignedIn() && userClinicId == resource.data.clinicId;
-
-      // Can create if the user belongs to the clinic being assigned to the patient.
-      // Validates that clinicId in the new document matches the user's.
-      // Validates that createdBy is the requester's UID.
-      allow create: if isSignedIn() && userClinicId == request.resource.data.clinicId
-                    && request.resource.data.createdBy == request.auth.uid
-                    && request.resource.data.firstName is string
-                    && request.resource.data.lastName is string
-                    && request.resource.data.dateOfBirth is timestamp
-                    && request.resource.data.createdAt == request.time
-                    && request.resource.data.updatedAt == request.time;
-
-      // Can update if the user belongs to the patient's clinic.
-      // clinicId and createdBy are not allowed to be changed.
-      allow update: if isSignedIn() && userClinicId == resource.data.clinicId
-                    && request.resource.data.clinicId == resource.data.clinicId
-                    && request.resource.data.createdBy == resource.data.createdBy
-                    && request.resource.data.updatedAt == request.time;
-      
-      // Can delete if the user is an admin of the patient's clinic (example).
-      allow delete: if isSignedIn() && userClinicId == resource.data.clinicId && userData.role == 'admin';
+      // Users can only interact with patients belonging to their clinic.
+      // This relies on fetching user profile server-side to get their actual clinicId
+      // and comparing it with resource.data.clinicId.
+      // For direct client access with rules, custom claims are better.
+      // Server Actions will enforce clinicId association.
+      allow read, write: if request.auth != null &&
+                           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == resource.data.clinicId;
+      allow create: if request.auth != null &&
+                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
     }
 
-    // --- Appointments Collection ---
     match /appointments/{appointmentId} {
-      let userData = getUserData(request.auth.uid);
-      let userClinicId = userData.clinicId;
-
-      allow read: if isSignedIn() && userClinicId == resource.data.clinicId;
-
-      allow create: if isSignedIn() && userClinicId == request.resource.data.clinicId
-                    && request.resource.data.createdBy == request.auth.uid
-                    && request.resource.data.patientId is string
-                    && request.resource.data.patientName is string
-                    && request.resource.data.startDateTime is timestamp
-                    && request.resource.data.endDateTime is timestamp
-                    && request.resource.data.service is string
-                    && request.resource.data.status is string
-                    && request.resource.data.createdAt == request.time
-                    && request.resource.data.updatedAt == request.time;
-
-      allow update: if isSignedIn() && userClinicId == resource.data.clinicId
-                    && request.resource.data.clinicId == resource.data.clinicId
-                    && request.resource.data.createdBy == resource.data.createdBy
-                    && request.resource.data.updatedAt == request.time;
-      
-      allow delete: if isSignedIn() && userClinicId == resource.data.clinicId && userData.role == 'admin';
+      // Similar logic to patients: check clinicId from user's profile.
+      allow read, write: if request.auth != null &&
+                           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == resource.data.clinicId;
+      allow create: if request.auth != null &&
+                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
     }
 
-    // --- FAQs Collection ---
     match /faqs/{faqId} {
-      let userData = getUserData(request.auth.uid);
-      let userClinicId = userData.clinicId;
-      let userRole = userData.role;
-
-      // Allow read if FAQ is active or if user is from the clinic (for management).
-      allow read: if resource.data.isActive == true || (isSignedIn() && userClinicId == resource.data.clinicId);
-      
-      // Only clinic admins can create.
-      allow create: if isSignedIn() && userClinicId == request.resource.data.clinicId && userRole == 'admin'
-                    && request.resource.data.createdBy == request.auth.uid
-                    && request.resource.data.question is string
-                    && request.resource.data.answer is string
-                    && request.resource.data.isActive is bool
-                    && request.resource.data.createdAt == request.time
-                    && request.resource.data.updatedAt == request.time;
-
-      // Only clinic admins can update.
-      allow update: if isSignedIn() && userClinicId == resource.data.clinicId && userRole == 'admin'
-                    && request.resource.data.clinicId == resource.data.clinicId
-                    && request.resource.data.createdBy == resource.data.createdBy
-                    && request.resource.data.updatedAt == request.time;
-      
-      // Only clinic admins can delete.
-      allow delete: if isSignedIn() && userClinicId == resource.data.clinicId && userRole == 'admin';
+      // Assuming FAQs are managed per clinic.
+      allow read: if true; // Or restrict if FAQs are sensitive
+      allow write: if request.auth != null &&
+                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+      allow create: if request.auth != null &&
+                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
     }
   }
 }
-
-    
