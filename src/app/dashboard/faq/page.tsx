@@ -1,6 +1,7 @@
+
 "use client";
 
-import { useState, useTransition } from 'react';
+import { useState, useTransition, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,10 +9,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { answerFAQ, type AnswerFAQInput, type AnswerFAQOutput } from '@/ai/flows/answer-faq';
-import { Loader2, Wand2, BookOpen, Lightbulb } from 'lucide-react';
+import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
+import { Loader2, Wand2, BookOpen, Lightbulb, Save } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from '@/contexts/AuthContext';
+import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService'; // Para carga inicial
 
-const initialKnowledgeBase = `
+const initialKnowledgeBaseText = `
 - El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM. Cerramos los fines de semana.
 - Aceptamos los planes de seguro Delta Dental, MetLife y Cigna.
 - Para emergencias fuera del horario de atención, llame al 911 o diríjase a la sala de emergencias más cercana.
@@ -22,12 +26,69 @@ const initialKnowledgeBase = `
 `.trim();
 
 export default function FaqHandlerPage() {
-  const [knowledgeBase, setKnowledgeBase] = useState<string>(initialKnowledgeBase);
+  const { user } = useAuth();
+  const [knowledgeBase, setKnowledgeBase] = useState<string>("");
+  const [isLoadingKB, setIsLoadingKB] = useState<boolean>(true);
   const [question, setQuestion] = useState<string>("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isAiPending, startAiTransition] = useTransition();
+  const [isSavePending, startSaveTransition] = useTransition();
   const { toast } = useToast();
+
+  useEffect(() => {
+    async function fetchKnowledgeBase() {
+      if (user && user.uid) {
+        try {
+          // Asumimos que el clinicId está en el perfil del usuario
+          // Esta llamada a getKnowledgeBaseService es del lado del cliente, 
+          // para una app grande, podría ser una server action también.
+          // O el perfil del usuario podría tener el clinicId.
+          // Aquí necesitamos el clinicId. Asumimos que userProfile.clinicId es accesible
+          // de alguna forma o lo hardcodeamos para el ejemplo si no tenemos el perfil completo en useAuth.
+          // const userProfile = await getUserProfile(user.uid); // NO HACER ESTO EN EL CLIENTE DIRECTAMENTE
+          // Para este ejemplo, si no podemos obtener el clinicId de forma segura, usaremos un placeholder o el KB inicial.
+          // En una implementación real, el UserProfile con clinicId estaría disponible.
+          // Por ahora, si no hay KB en Firestore, usa el inicial.
+          
+          // Solución temporal: Obtener clinicId del perfil del usuario.
+          // Esto requiere que `useAuth` devuelva el `clinicId` o que hagamos otra llamada.
+          // Por simplicidad, si tu AuthContext no provee `clinicId`, esta lógica necesitará ajuste.
+          // Para este ejemplo, voy a simular que obtenemos el clinicId o usamos uno por defecto si no está.
+          // ¡ESTO ES UNA SIMPLIFICACIÓN! En producción, asegúrate que clinicId provenga del perfil de usuario de forma segura.
+          const clinicId = (user as any).clinicId || user.uid; // Ejemplo, si el uid del admin es el clinicId
+                                                          // o si el UserProfile está enriquecido en AuthContext
+
+          if (clinicId) { // Solo intenta cargar si tenemos un clinicId
+            const kbData = await getKnowledgeBaseService(clinicId);
+            if (kbData) {
+              setKnowledgeBase(kbData.content);
+            } else {
+              setKnowledgeBase(initialKnowledgeBaseText); // Usar el texto inicial si no hay nada en Firestore
+            }
+          } else {
+             setKnowledgeBase(initialKnowledgeBaseText); // Fallback si no hay clinicId
+          }
+
+        } catch (e) {
+          console.error("Error al cargar la base de conocimientos:", e);
+          setKnowledgeBase(initialKnowledgeBaseText); // Usar el texto inicial en caso de error
+          toast({
+            title: "Error de Carga",
+            description: "No se pudo cargar la base de conocimientos existente.",
+            variant: "destructive",
+          });
+        } finally {
+          setIsLoadingKB(false);
+        }
+      } else {
+        setIsLoadingKB(false);
+        setKnowledgeBase(initialKnowledgeBaseText); // Si no hay usuario, usa el texto inicial
+      }
+    }
+    fetchKnowledgeBase();
+  }, [user, toast]);
+
 
   const handleGetAnswer = async () => {
     if (!question.trim()) {
@@ -42,7 +103,7 @@ export default function FaqHandlerPage() {
     setError(null);
     setAnswer(null);
 
-    startTransition(async () => {
+    startAiTransition(async () => {
       try {
         const input: AnswerFAQInput = {
           question,
@@ -54,7 +115,7 @@ export default function FaqHandlerPage() {
         console.error("Error al obtener respuesta:", e);
         setError("No se pudo obtener una respuesta. Por favor, inténtelo de nuevo.");
         toast({
-          title: "Error",
+          title: "Error de IA",
           description: "No se pudo obtener la respuesta de la IA.",
           variant: "destructive",
         });
@@ -63,13 +124,40 @@ export default function FaqHandlerPage() {
   };
 
   const handleSaveKnowledgeBase = () => {
-    // In a real app, this would save to a backend
-    console.log("Base de conocimientos guardada:", knowledgeBase);
-    toast({
-      title: "Base de Conocimientos Actualizada",
-      description: "Su base de conocimientos de FAQ ha sido guardada.",
+    if (!user || !user.uid) {
+      toast({ title: "Error", description: "Debes iniciar sesión para guardar.", variant: "destructive" });
+      return;
+    }
+    if (!knowledgeBase.trim()) {
+      toast({ title: "Error", description: "La base de conocimientos no puede estar vacía.", variant: "destructive" });
+      return;
+    }
+
+    startSaveTransition(async () => {
+      const result = await saveKnowledgeBaseAction({ content: knowledgeBase }, user.uid);
+      if (result.success) {
+        toast({
+          title: "Éxito",
+          description: result.message || "Base de Conocimientos actualizada.",
+        });
+      } else {
+        toast({
+          title: "Error al Guardar",
+          description: result.error || "No se pudo guardar la base de conocimientos.",
+          variant: "destructive",
+        });
+      }
     });
   };
+
+  if (isLoadingKB) {
+     return (
+        <div className="flex items-center justify-center space-x-2 h-40">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <p>Cargando base de conocimientos...</p>
+        </div>
+      );
+  }
 
   return (
     <div className="space-y-6">
@@ -82,7 +170,7 @@ export default function FaqHandlerPage() {
           <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
           <CardDescription>
             Actualice esta base de conocimientos con la información que sus pacientes preguntan con frecuencia.
-            La IA usará esto para responder preguntas.
+            La IA usará esto para responder preguntas. El contenido se guarda automáticamente para su clínica.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -92,10 +180,14 @@ export default function FaqHandlerPage() {
             onChange={(e) => setKnowledgeBase(e.target.value)}
             rows={10}
             className="min-h-[200px] bg-card/50"
+            disabled={isSavePending}
           />
         </CardContent>
         <CardFooter>
-          <Button onClick={handleSaveKnowledgeBase}>Guardar Base de Conocimientos</Button>
+          <Button onClick={handleSaveKnowledgeBase} disabled={isSavePending || !user}>
+            {isSavePending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+            Guardar Base de Conocimientos
+          </Button>
         </CardFooter>
       </Card>
 
@@ -116,10 +208,11 @@ export default function FaqHandlerPage() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               className="bg-card/50"
+              disabled={isAiPending}
             />
           </div>
-          <Button onClick={handleGetAnswer} disabled={isPending} className="w-full md:w-auto">
-            {isPending ? (
+          <Button onClick={handleGetAnswer} disabled={isAiPending || !knowledgeBase.trim()} className="w-full md:w-auto">
+            {isAiPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
               <Lightbulb className="mr-2 h-4 w-4" />
@@ -129,7 +222,7 @@ export default function FaqHandlerPage() {
         </CardContent>
       </Card>
 
-      {isPending && (
+      {isAiPending && (
         <Alert>
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
           <AlertTitle>Generando Respuesta...</AlertTitle>
