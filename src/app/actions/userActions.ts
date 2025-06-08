@@ -3,7 +3,9 @@
 
 import { z } from 'zod';
 import { getUserProfile, createUserProfile } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfile } from '@/types/firestore';
+import type { AuthUserSyncData, UserProfile, UserProfileClient } from '@/types/firestore';
+// Timestamp no es necesario aquí porque las funciones de servicio devuelven objetos con Timestamps,
+// y los convertiremos a strings.
 
 const AuthUserSyncDataSchema = z.object({
   uid: z.string().min(1),
@@ -14,9 +16,18 @@ const AuthUserSyncDataSchema = z.object({
 
 interface SyncUserProfileResult {
   success: boolean;
-  profile?: UserProfile | null;
+  profile?: UserProfileClient | null; // Usar UserProfileClient
   error?: string;
   isNewUser?: boolean;
+}
+
+// Helper para convertir UserProfile con Timestamps a UserProfileClient con ISO strings
+function toUserProfileClient(profile: UserProfile): UserProfileClient {
+  return {
+    ...profile,
+    createdAt: profile.createdAt.toDate().toISOString(),
+    updatedAt: profile.updatedAt.toDate().toISOString(),
+  };
 }
 
 export async function syncUserProfile(
@@ -30,37 +41,33 @@ export async function syncUserProfile(
   const { uid, email, displayName, photoURL } = validation.data;
 
   if (!email) {
-    // Email es necesario para crear el perfil en nuestro modelo actual
     return { success: false, error: "El correo electrónico del usuario es requerido para sincronizar el perfil." };
   }
 
   try {
-    let userProfile = await getUserProfile(uid);
+    let userProfileDoc = await getUserProfile(uid); // Devuelve UserProfile (con Timestamps) o null
     let isNewUser = false;
 
-    if (!userProfile) {
-      // Perfil no existe, crearlo.
-      // Para un nuevo usuario, su clinicId es su propio uid, y el rol es admin.
+    if (!userProfileDoc) {
       const newUserProfileData = {
         email,
         displayName,
         photoURL,
-        clinicId: uid, // El UID del usuario es el ID de su clínica.
+        clinicId: uid, 
         role: 'admin' as UserProfile['role'],
       };
-      userProfile = await createUserProfile(uid, newUserProfileData);
+      userProfileDoc = await createUserProfile(uid, newUserProfileData); // Devuelve UserProfile (con Timestamps)
       isNewUser = true;
-    } else {
-      // Opcional: Lógica para actualizar el perfil si displayName o photoURL han cambiado.
-      // Por ahora, solo verificamos la existencia.
-      // Ejemplo de actualización:
-      // if (userProfile.displayName !== displayName || userProfile.photoURL !== photoURL) {
-      //   await updateUserProfile(uid, { displayName, photoURL });
-      //   userProfile = { ...userProfile, displayName, photoURL, updatedAt: Timestamp.now() }; // Actualizar localmente para el retorno
-      // }
     }
     
-    return { success: true, profile: userProfile, isNewUser };
+    if (userProfileDoc) {
+      const clientProfile = toUserProfileClient(userProfileDoc);
+      return { success: true, profile: clientProfile, isNewUser };
+    }
+    // Este caso teóricamente no debería ocurrir si userProfileDoc se obtiene o crea correctamente.
+    // createUserProfile devuelve UserProfile, no UserProfile | null.
+    return { success: false, error: "No se pudo obtener o crear el perfil de usuario.", isNewUser: false };
+
   } catch (error) {
     console.error("Error en syncUserProfile:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al sincronizar el perfil de usuario.";

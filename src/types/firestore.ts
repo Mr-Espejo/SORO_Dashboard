@@ -12,6 +12,12 @@ export interface UserProfile {
   updatedAt: Timestamp;
 }
 
+// Client-safe version of UserProfile with string timestamps
+export interface UserProfileClient extends Omit<UserProfile, 'createdAt' | 'updatedAt'> {
+  createdAt: string; // ISO string
+  updatedAt: string; // ISO string
+}
+
 export interface Patient {
   id?: string; // Firestore document ID
   clinicId: string; // Asociado a una clínica
@@ -33,6 +39,17 @@ export interface Patient {
   updatedAt: Timestamp;
   createdBy: string; // UID del usuario que creó/registró al paciente
 }
+
+// Client-safe version of Patient with string timestamps/dates
+export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'createdAt' | 'updatedAt'> {
+  id: string; // Ensure ID is always present for client-side lists
+  dateOfBirth: string; // YYYY-MM-DD string
+  createdAt: string; // ISO string
+  updatedAt: string; // ISO string
+   // Nested objects like contact and address are assumed to be plain already.
+  // If medicalHistory or appointments were part of Patient and had Timestamps, they'd need similar client types.
+}
+
 
 // Input para creación de Paciente desde el cliente/Server Action
 export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth'> & {

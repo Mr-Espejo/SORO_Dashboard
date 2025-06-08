@@ -7,7 +7,7 @@ const firebaseConfig = {
   apiKey: "AIzaSyArcxQutnl3_FveKSktVX1KvLeGyEhzD88", // Manteniendo la clave original para el ejemplo
   authDomain: "soro-c3b3e.firebaseapp.com",
   projectId: "soro-c3b3e",
-  storageBucket: "soro-c3b3e.firebasestorage.app", // Corregido el dominio del storage bucket
+  storageBucket: "soro-c3b3e.appspot.com", // Corregido el dominio del storage bucket
   messagingSenderId: "214104654577",
   appId: "1:214104654577:web:6ca170daa9bd1068fa1f50",
   measurementId: "G-3YDJGM2ZR1"
