@@ -34,14 +34,16 @@ export default function LoginPage() {
     },
   });
 
-  // Redirigir si el usuario ya está autenticado
+  // Redirigir si el usuario ya está autenticado y la autenticación no está en curso
   React.useEffect(() => {
     if (user && !authLoading) {
       router.push('/dashboard');
     }
   }, [user, authLoading, router]);
 
-  if (user && !authLoading) {
+  // Si AuthContext está cargando (ej. verificando estado inicial, o procesando un inicio de sesión),
+  // mostramos un cargador en lugar del formulario de login.
+  if (authLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -49,17 +51,22 @@ export default function LoginPage() {
     );
   }
 
+  // Si authLoading es false, y hay un usuario, el useEffect de arriba ya debería haber redirigido.
+  // Si no hay usuario, mostramos el formulario.
 
   const onSubmit = (data: LoginFormValues) => {
     console.log("Login data:", data);
-    // TODO: Implementar lógica de inicio de sesión con correo y contraseña
     alert("El inicio de sesión con correo y contraseña aún no está implementado.");
   };
 
   const handleGoogleSignIn = async () => {
-    if (authLoading) return; 
+    // No necesitamos comprobar authLoading aquí porque si authLoading es true,
+    // el componente entero muestra un cargador (ver arriba).
+    // Los botones se deshabilitarán por su propia lógica de 'disabled' si es necesario.
     await signInWithGoogle();
   };
+
+  const isSubmittingOrAuthLoading = form.formState.isSubmitting || authLoading;
 
   return (
     <Card className="w-full max-w-md shadow-2xl">
@@ -77,7 +84,7 @@ export default function LoginPage() {
                 <FormItem>
                   <FormLabel>Dirección de Correo Electrónico</FormLabel>
                   <FormControl>
-                    <Input type="email" placeholder="tu@ejemplo.com" {...field} />
+                    <Input type="email" placeholder="tu@ejemplo.com" {...field} disabled={isSubmittingOrAuthLoading} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -90,7 +97,7 @@ export default function LoginPage() {
                 <FormItem>
                   <FormLabel>Contraseña</FormLabel>
                   <FormControl>
-                    <Input type="password" placeholder="••••••••" {...field} />
+                    <Input type="password" placeholder="••••••••" {...field} disabled={isSubmittingOrAuthLoading} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -98,8 +105,8 @@ export default function LoginPage() {
             />
           </CardContent>
           <CardFooter className="flex flex-col space-y-4">
-            <Button type="submit" className="w-full" disabled={authLoading && form.formState.isSubmitting}>
-              {(authLoading && form.formState.isSubmitting) ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            <Button type="submit" className="w-full" disabled={isSubmittingOrAuthLoading}>
+              {form.formState.isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Iniciar Sesión
             </Button>
             
@@ -110,8 +117,8 @@ export default function LoginPage() {
               </span>
             </div>
 
-            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={authLoading && !form.formState.isSubmitting}>
-              {authLoading && !form.formState.isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
+            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSubmittingOrAuthLoading}>
+              {authLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
               Continuar con Google
             </Button>
             
@@ -143,5 +150,3 @@ function GoogleIcon(props: React.SVGProps<SVGSVGElement>) {
     </svg>
   )
 }
-
-    

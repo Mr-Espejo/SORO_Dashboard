@@ -7,12 +7,11 @@ import { useRouter, usePathname } from 'next/navigation';
 import { auth, googleProvider } from '@/lib/firebase';
 import { signInWithPopup, onAuthStateChanged, signOut } from 'firebase/auth';
 import { useToast } from '@/hooks/use-toast';
-import { syncUserProfile } from '@/app/actions/userActions'; // Importar la nueva Server Action
-import type { AuthUserSyncData } from '@/types/firestore';
+import { syncUserProfile } from '@/app/actions/userActions';
+import type { AuthUserSyncData, UserProfile } from '@/types/firestore';
 
 interface AuthContextType {
-  user: User | null; // Usuario de Firebase Auth
-  // userProfile: UserProfile | null; // Opcional: Perfil de Firestore
+  user: User | null;
   loading: boolean;
   signInWithGoogle: () => Promise<void>;
   logout: () => Promise<void>;
@@ -22,7 +21,6 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  // const [userProfile, setUserProfile] = useState<UserProfile | null>(null); // Opcional
   const [loading, setLoading] = useState(true);
   const router = useRouter();
   const pathname = usePathname();
@@ -31,35 +29,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      if (currentUser) {
-        // Si hay un usuario, intentar sincronizar/cargar su perfil de Firestore
-        // Esto podría hacerse aquí o en signInWithGoogle, o incluso cargar on-demand.
-        // Por ahora, el signInWithGoogle se encarga de la creación inicial.
-        // Aquí podríamos cargar el perfil si ya existe:
-        // const profileResult = await syncUserProfile({ uid: currentUser.uid, email: currentUser.email, displayName: currentUser.displayName, photoURL: currentUser.photoURL });
-        // if (profileResult.success && profileResult.profile) {
-        //   setUserProfile(profileResult.profile);
-        // }
-      } else {
-        // setUserProfile(null);
-      }
       setLoading(false);
-      if (currentUser && pathname && (pathname === '/login' || pathname === '/register')) {
+      if (currentUser && (pathname === '/login' || pathname === '/register')) {
         router.push('/dashboard');
       } else if (!currentUser && pathname && pathname.startsWith('/dashboard')) {
         router.push('/login');
       }
     });
     return () => unsubscribe();
-  }, [router, pathname]); // No incluir userProfile aquí para evitar bucles si se usa
+  }, [router, pathname]);
 
   const signInWithGoogle = async () => {
     setLoading(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
-      // onAuthStateChanged se encargará de setUser(result.user)
       
-      // Sincronizar/Crear perfil en Firestore
       if (result.user) {
         const authUserData: AuthUserSyncData = {
           uid: result.user.uid,
@@ -68,30 +52,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           photoURL: result.user.photoURL,
         };
         const profileSyncResult = await syncUserProfile(authUserData);
-        if (!profileSyncResult.success) {
-          console.error("Error al sincronizar perfil de Firestore:", profileSyncResult.error);
-          toast({
-            title: "Error de Perfil",
-            description: profileSyncResult.error || "No se pudo sincronizar el perfil de usuario con la base de datos.",
-            variant: "destructive",
-          });
-          // Considerar si cerrar sesión o permitir continuar sin perfil de Firestore
-        } else {
-          // setUserProfile(profileSyncResult.profile || null); // Opcional: si guardas perfil en contexto
+
+        if (profileSyncResult.success && profileSyncResult.profile) {
           if (profileSyncResult.isNewUser) {
              toast({
                 title: "¡Cuenta Creada!",
                 description: "Tu perfil de clínica ha sido creado.",
              });
           }
+          toast({
+            title: "Inicio de Sesión Exitoso",
+            description: `¡Bienvenido de nuevo, ${result.user.displayName || result.user.email}!`,
+          });
+          // onAuthStateChanged se encargará de setUser, setLoading(false) y la redirección si es necesaria.
+        } else {
+          console.error("Error crítico al sincronizar perfil de Firestore:", profileSyncResult.error);
+          toast({
+            title: "Error Crítico de Perfil",
+            description: `No se pudo configurar tu perfil de clínica: ${profileSyncResult.error || 'Error desconocido.'}. Se cerrará la sesión.`,
+            variant: "destructive",
+            duration: 7000, 
+          });
+          await signOut(auth); // Forzar cierre de sesión
+          // onAuthStateChanged se encargará de setUser(null), setLoading(false) y redirección a login.
+          return; 
         }
+      } else {
+        // Este caso es muy improbable si signInWithPopup resuelve correctamente.
+        // Si sucede, onAuthStateChanged debería ser llamado con null.
+        // Por seguridad, nos aseguramos que loading se ponga a false.
+        setLoading(false);
       }
-
-      toast({
-        title: "Inicio de Sesión Exitoso",
-        description: `¡Bienvenido de nuevo, ${result.user.displayName || result.user.email}!`,
-      });
-      // La redirección ya la maneja el useEffect de onAuthStateChanged
     } catch (error) {
       console.error("Error al iniciar sesión con Google:", error);
       toast({
@@ -99,21 +90,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         description: "No se pudo iniciar sesión con Google. Por favor, inténtalo de nuevo.",
         variant: "destructive",
       });
-      setLoading(false); 
+      setUser(null); 
+      setLoading(false);
     }
-    // setLoading(false) es manejado por onAuthStateChanged.
   };
 
   const logout = async () => {
     setLoading(true);
     try {
       await signOut(auth);
-      // setUser(null) y setUserProfile(null) serán manejados por onAuthStateChanged
       toast({
         title: "Sesión Cerrada",
         description: "Has cerrado sesión exitosamente.",
       });
-      router.push('/login'); // Redirección explícita aquí es buena
+      // onAuthStateChanged se encargará de setUser(null), setLoading(false)
+      // y la redirección a /login si estamos en una página protegida.
+      // Forzamos redirección aquí para mayor claridad si el usuario está, por ejemplo, en /dashboard.
+      router.push('/login'); 
     } catch (error) {
       console.error("Error al cerrar sesión:", error);
       toast({
@@ -122,12 +115,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         variant: "destructive",
       });
     } finally {
-      setLoading(false); // Asegurar que loading se ponga en false
+      setLoading(false);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, /* userProfile, */ loading, signInWithGoogle, logout }}>
+    <AuthContext.Provider value={{ user, loading, signInWithGoogle, logout }}>
       {children}
     </AuthContext.Provider>
   );
