@@ -47,7 +47,6 @@ export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'cre
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
    // Nested objects like contact and address are assumed to be plain already.
-  // If medicalHistory or appointments were part of Patient and had Timestamps, they'd need similar client types.
 }
 
 
@@ -93,6 +92,12 @@ export interface KnowledgeBase {
   lastUpdatedAt: Timestamp;
   lastUpdatedBy: string; // userId
 }
+
+// Client-safe version of KnowledgeBase
+export interface KnowledgeBaseClient extends Omit<KnowledgeBase, 'lastUpdatedAt'> {
+  lastUpdatedAt: string; // ISO string
+}
+
 
 // Datos del usuario de Firebase Auth para sincronizar/crear perfil
 export interface AuthUserSyncData {

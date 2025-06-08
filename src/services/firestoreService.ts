@@ -2,7 +2,7 @@
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
-import type { UserProfile, Patient, Appointment, FAQ, KnowledgeBase, AuthUserSyncData } from '@/types/firestore';
+import type { UserProfile, Patient, Appointment, FAQ, KnowledgeBase, AuthUserSyncData, KnowledgeBaseClient } from '@/types/firestore';
 import { 
   collection, 
   doc, 
@@ -19,7 +19,6 @@ import {
 } from 'firebase/firestore';
 
 // --- User Profile Service ---
-// Modificado para aceptar clinicId y role en la creación
 export async function createUserProfile(userId: string, data: { email: string; displayName?: string | null; photoURL?: string | null; clinicId: string; role: UserProfile['role'] }): Promise<UserProfile> {
   const userRef = doc(db, 'users', userId);
   const now = Timestamp.now();
@@ -38,7 +37,7 @@ export async function createUserProfile(userId: string, data: { email: string; d
 }
 
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
-  if (!userId) return null; // Añadida comprobación para evitar error con ID vacío
+  if (!userId) return null;
   const userRef = doc(db, 'users', userId);
   const userSnap = await getDoc(userRef);
   if (userSnap.exists()) {
@@ -65,6 +64,8 @@ export async function createPatient(patientData: Omit<Patient, 'id' | 'createdAt
     createdAt: now,
     updatedAt: now,
   });
+  // For immediate return, simulate serverTimestamp with current client time.
+  // The actual serverTimestamp will be written by Firestore.
   const returnablePatientData = { ...patientData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
   return { id: docRef.id, ...returnablePatientData };
 }
@@ -226,18 +227,28 @@ export async function deleteFaq(faqId: string, clinicId: string): Promise<void> 
 // Knowledge Base
 const knowledgeBaseCollection = collection(db, 'knowledgeBases');
 
-export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBase | null> {
+// Helper to convert KnowledgeBase with Timestamps to KnowledgeBaseClient with ISO strings
+function toKnowledgeBaseClient(kb: KnowledgeBase): KnowledgeBaseClient {
+  return {
+    ...kb,
+    lastUpdatedAt: kb.lastUpdatedAt.toDate().toISOString(),
+  };
+}
+
+export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBaseClient | null> {
   if (!clinicId) return null;
   const kbRef = doc(knowledgeBaseCollection, clinicId); 
   const kbSnap = await getDoc(kbRef);
   if (kbSnap.exists()) {
-    return { id: kbSnap.id, ...kbSnap.data() } as KnowledgeBase;
+    const kbData = { id: kbSnap.id, ...kbSnap.data() } as KnowledgeBase;
+    return toKnowledgeBaseClient(kbData);
   }
   return null;
 }
 
 export async function saveKnowledgeBase(clinicId: string, content: string, userId: string): Promise<void> {
   const kbRef = doc(knowledgeBaseCollection, clinicId);
+  // Firestore will convert serverTimestamp() to a Timestamp object upon writing.
   const data: Omit<KnowledgeBase, 'id' | 'lastUpdatedAt'> & { lastUpdatedAt: any } = {
     content,
     clinicId, 
