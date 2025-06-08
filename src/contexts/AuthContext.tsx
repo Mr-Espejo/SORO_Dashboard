@@ -26,9 +26,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
+      if (currentUser && (router.pathname === '/login' || router.pathname === '/register')) {
+        router.push('/dashboard');
+      } else if (!currentUser && router.pathname.startsWith('/dashboard')) {
+        router.push('/login');
+      }
     });
     return () => unsubscribe();
-  }, []);
+  }, [router]);
 
   const signInWithGoogle = async () => {
     setLoading(true);
@@ -37,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(result.user);
       toast({
         title: "Inicio de Sesión Exitoso",
-        description: `Bienvenido, ${result.user.displayName || result.user.email}!`,
+        description: `¡Bienvenido de nuevo, ${result.user.displayName || result.user.email}!`,
       });
       router.push('/dashboard');
     } catch (error) {
@@ -47,8 +52,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         description: "No se pudo iniciar sesión con Google. Por favor, inténtalo de nuevo.",
         variant: "destructive",
       });
-      setLoading(false);
+      setLoading(false); // Asegúrate de que loading se ponga en false en caso de error
     }
+    // No es necesario setLoading(false) aquí si el éxito lleva a una nueva página y el componente se desmonta
   };
 
   const logout = async () => {

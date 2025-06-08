@@ -22,7 +22,8 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
-  const { signInWithGoogle, loading: authLoading } = useAuth(); 
+  const { signInWithGoogle, loading: authLoading, user } = useAuth(); 
+  
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
@@ -30,6 +31,16 @@ export default function LoginPage() {
       password: "",
     },
   });
+
+  // Redirigir si el usuario ya está autenticado
+  if (user && !authLoading) {
+    router.push('/dashboard');
+    return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="h-16 w-16 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   const onSubmit = (data: LoginFormValues) => {
     console.log("Login data:", data);
@@ -40,6 +51,7 @@ export default function LoginPage() {
   };
 
   const handleGoogleSignIn = async () => {
+    if (authLoading) return; // Prevenir múltiples clics si ya está cargando
     await signInWithGoogle();
   };
 
@@ -80,8 +92,8 @@ export default function LoginPage() {
             />
           </CardContent>
           <CardFooter className="flex flex-col space-y-4">
-            <Button type="submit" className="w-full" disabled={authLoading}>
-              {authLoading && form.formState.isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+            <Button type="submit" className="w-full" disabled={authLoading && form.formState.isSubmitting}>
+              {(authLoading && form.formState.isSubmitting) ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Iniciar Sesión
             </Button>
             
@@ -93,7 +105,7 @@ export default function LoginPage() {
             </div>
 
             <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={authLoading}>
-              {authLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
+              {authLoading && !form.formState.isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
               Continuar con Google
             </Button>
             
