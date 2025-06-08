@@ -2,7 +2,7 @@
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
-import type { UserProfile, Patient, Appointment, FAQ, KnowledgeBase } from '@/types/firestore';
+import type { UserProfile, Patient, Appointment, FAQ, KnowledgeBase, AuthUserSyncData } from '@/types/firestore';
 import { 
   collection, 
   doc, 
@@ -19,7 +19,8 @@ import {
 } from 'firebase/firestore';
 
 // --- User Profile Service ---
-export async function createUserProfile(userId: string, data: Omit<UserProfile, 'id' | 'createdAt' | 'updatedAt' | 'email'> & { email: string }): Promise<UserProfile> {
+// Modificado para aceptar clinicId y role en la creación
+export async function createUserProfile(userId: string, data: { email: string; displayName?: string | null; photoURL?: string | null; clinicId: string; role: UserProfile['role'] }): Promise<UserProfile> {
   const userRef = doc(db, 'users', userId);
   const now = Timestamp.now();
   const profileData: UserProfile = {
@@ -28,7 +29,7 @@ export async function createUserProfile(userId: string, data: Omit<UserProfile, 
     displayName: data.displayName || null,
     photoURL: data.photoURL || null,
     role: data.role,
-    clinicId: data.clinicId, // clinicId debe ser proporcionado al crear el perfil
+    clinicId: data.clinicId,
     createdAt: now,
     updatedAt: now,
   };
@@ -37,6 +38,7 @@ export async function createUserProfile(userId: string, data: Omit<UserProfile, 
 }
 
 export async function getUserProfile(userId: string): Promise<UserProfile | null> {
+  if (!userId) return null; // Añadida comprobación para evitar error con ID vacío
   const userRef = doc(db, 'users', userId);
   const userSnap = await getDoc(userRef);
   if (userSnap.exists()) {
@@ -59,11 +61,10 @@ const patientsCollection = collection(db, 'patients');
 export async function createPatient(patientData: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'>): Promise<Patient> {
   const now = serverTimestamp();
   const docRef = await addDoc(patientsCollection, {
-    ...patientData, // clinicId y createdBy deben estar en patientData
+    ...patientData, 
     createdAt: now,
     updatedAt: now,
   });
-  // Para el retorno inmediato, creamos Timestamps del cliente, Firestore usará los del servidor.
   const returnablePatientData = { ...patientData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
   return { id: docRef.id, ...returnablePatientData };
 }
@@ -73,7 +74,6 @@ export async function getPatient(patientId: string, clinicId: string): Promise<P
   const patientSnap = await getDoc(patientRef);
   if (patientSnap.exists()) {
     const patient = { id: patientSnap.id, ...patientSnap.data() } as Patient;
-    // Asegurar que el paciente pertenece a la clínica solicitada
     if (patient.clinicId === clinicId) {
       return patient;
     }
@@ -88,12 +88,11 @@ export async function getPatientsByClinic(clinicId: string): Promise<Patient[]> 
 }
 
 export async function updatePatient(patientId: string, clinicId: string, data: Partial<Omit<Patient, 'id' | 'createdAt' | 'clinicId'>>): Promise<void> {
-  const patientRef = doc(db, 'patients', patientId);
-  // Opcional: verificar que el paciente pertenece a la clínica antes de actualizar
   const currentPatient = await getPatient(patientId, clinicId);
   if (!currentPatient) {
     throw new Error("Paciente no encontrado o no pertenece a esta clínica.");
   }
+  const patientRef = doc(db, 'patients', patientId);
   await updateDoc(patientRef, {
     ...data,
     updatedAt: serverTimestamp(),
@@ -101,7 +100,6 @@ export async function updatePatient(patientId: string, clinicId: string, data: P
 }
 
 export async function deletePatient(patientId: string, clinicId: string): Promise<void> {
-  // Opcional: verificar que el paciente pertenece a la clínica antes de eliminar
   const currentPatient = await getPatient(patientId, clinicId);
   if (!currentPatient) {
     throw new Error("Paciente no encontrado o no pertenece a esta clínica.");
@@ -117,7 +115,7 @@ const appointmentsCollection = collection(db, 'appointments');
 export async function createAppointment(appointmentData: Omit<Appointment, 'id' | 'createdAt' | 'updatedAt'>): Promise<Appointment> {
   const now = serverTimestamp();
   const docRef = await addDoc(appointmentsCollection, {
-    ...appointmentData, // clinicId, patientId, createdBy deben estar aquí
+    ...appointmentData,
     createdAt: now,
     updatedAt: now,
   });
@@ -173,13 +171,12 @@ export async function updateAppointment(appointmentId: string, clinicId: string,
 }
 
 // --- FAQ Service ---
-// Asumiendo que las FAQs son específicas de la clínica
 const faqsCollection = collection(db, 'faqs');
 
 export async function createFaq(faqData: Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'>): Promise<FAQ> {
   const now = serverTimestamp();
   const docRef = await addDoc(faqsCollection, {
-    ...faqData, // clinicId y createdBy deben estar aquí
+    ...faqData, 
     createdAt: now,
     updatedAt: now,
   });
@@ -226,11 +223,12 @@ export async function deleteFaq(faqId: string, clinicId: string): Promise<void> 
   await deleteDoc(faqRef);
 }
 
-// Knowledge Base (Texto libre como en la página de FAQ actual)
-const knowledgeBaseCollection = collection(db, 'knowledgeBases'); // plural
+// Knowledge Base
+const knowledgeBaseCollection = collection(db, 'knowledgeBases');
 
 export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBase | null> {
-  const kbRef = doc(knowledgeBaseCollection, clinicId); // El ID del documento es el clinicId
+  if (!clinicId) return null;
+  const kbRef = doc(knowledgeBaseCollection, clinicId); 
   const kbSnap = await getDoc(kbRef);
   if (kbSnap.exists()) {
     return { id: kbSnap.id, ...kbSnap.data() } as KnowledgeBase;
@@ -239,7 +237,7 @@ export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBase 
 }
 
 export async function saveKnowledgeBase(clinicId: string, content: string, userId: string): Promise<void> {
-  const kbRef = doc(knowledgeBaseCollection, clinicId); // El ID del documento es el clinicId
+  const kbRef = doc(knowledgeBaseCollection, clinicId);
   const data: Omit<KnowledgeBase, 'id' | 'lastUpdatedAt'> & { lastUpdatedAt: any } = {
     content,
     clinicId, 

@@ -76,3 +76,11 @@ export interface KnowledgeBase {
   lastUpdatedAt: Timestamp;
   lastUpdatedBy: string; // userId
 }
+
+// Datos del usuario de Firebase Auth para sincronizar/crear perfil
+export interface AuthUserSyncData {
+  uid: string;
+  email: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+}
