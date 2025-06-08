@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from 'react';
+import * as React from 'react';
 import Link from 'next/link';
 import {
   SidebarProvider,
@@ -25,10 +26,12 @@ import {
   HeartPulse,
   Settings,
   LogOut,
-  Bot
+  Bot,
+  Loader2
 } from 'lucide-react';
 import { DashboardNavLink } from './DashboardNavLink';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
+import { useAuth } from '@/contexts/AuthContext';
 
 interface DashboardLayoutProps {
   children: ReactNode;
@@ -38,14 +41,44 @@ const navItems = [
   { href: "/dashboard", label: "Panel Principal", icon: <LayoutDashboard />, tooltip: "Panel Principal" },
   { href: "/dashboard/appointments", label: "Citas", icon: <CalendarDays />, tooltip: "Citas" },
   { href: "/dashboard/patients", label: "Pacientes", icon: <Users />, tooltip: "Pacientes" },
-  { href: "/dashboard/chatbot", label: "Chatbot", icon: <Bot />, tooltip: "Chatbot" },
-  { href: "/dashboard/faq", label: "Gestor FAQ", icon: <HelpCircle />, tooltip: "FAQ" },
+  { href: "/dashboard/chatbot", label: "Chatbot IA", icon: <Bot />, tooltip: "Chatbot IA" },
+  { href: "/dashboard/faq", label: "Gestor FAQ", icon: <HelpCircle />, tooltip: "Gestor FAQ" },
   { href: "/dashboard/post-treatment", label: "Post-Tratamiento", icon: <HeartPulse />, tooltip: "Cuidado Post-Tratamiento" },
-  { href: "/dashboard/settings", label: "Configuración", icon: <Settings />, tooltip: "Configuración" },
+];
+
+const settingsNavItems = [
+   { href: "/dashboard/settings", label: "Configuración", icon: <Settings />, tooltip: "Configuración" },
 ];
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
   const pathname = usePathname();
+  const { user, loading, logout } = useAuth();
+  const router = useRouter();
+
+  React.useEffect(() => {
+    if (!loading && !user) {
+      router.push('/login');
+    }
+  }, [user, loading, router]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-background">
+        <Loader2 className="h-16 w-16 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return null; // o una pantalla de carga específica mientras redirige
+  }
+  
+  const currentTopLevelNav = navItems.find(item => 
+    item.href === '/dashboard' ? pathname === item.href : pathname.startsWith(item.href)
+  );
+  const currentSettingsNav = settingsNavItems.find(item => pathname.startsWith(item.href));
+  const pageTitle = currentSettingsNav?.label || currentTopLevelNav?.label || 'Panel Principal';
+
 
   return (
     <SidebarProvider defaultOpen>
@@ -77,22 +110,34 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
             </SidebarMenu>
           </SidebarContent>
 
-          <SidebarFooter className="p-4 border-t">
-            <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center">
+          <SidebarFooter className="p-2 border-t">
+             <SidebarMenu>
+                {settingsNavItems.map((item) => (
+                    <SidebarMenuItem key={item.href}>
+                    <DashboardNavLink 
+                        href={item.href} 
+                        icon={item.icon}
+                        tooltip={item.label}
+                        isActive={pathname.startsWith(item.href)}
+                    >
+                        {item.label}
+                    </DashboardNavLink>
+                    </SidebarMenuItem>
+                ))}
+            </SidebarMenu>
+            <div className="flex items-center justify-between group-data-[collapsible=icon]:justify-center p-2 mt-2 border-t">
               <div className="flex items-center space-x-2 group-data-[collapsible=icon]:hidden">
                 <Avatar className="h-8 w-8">
-                  <AvatarImage src="https://placehold.co/40x40.png" alt="User Avatar" data-ai-hint="user avatar" />
-                  <AvatarFallback>JP</AvatarFallback>
+                  <AvatarImage src={user?.photoURL || "https://placehold.co/40x40.png"} alt="User Avatar" data-ai-hint="user avatar" />
+                  <AvatarFallback>{user?.displayName?.substring(0,2).toUpperCase() || user?.email?.substring(0,2).toUpperCase() || 'U'}</AvatarFallback>
                 </Avatar>
                 <div>
-                  <p className="text-sm font-medium">Dr. Juan Pérez</p>
-                  <p className="text-xs text-muted-foreground">Admin de Clínica</p>
+                  <p className="text-sm font-medium truncate max-w-[120px]">{user?.displayName || 'Usuario'}</p>
+                  <p className="text-xs text-muted-foreground truncate max-w-[120px]">{user?.email || 'No email'}</p>
                 </div>
               </div>
-              <Button variant="ghost" size="icon" asChild>
-                <Link href="/login" aria-label="Cerrar Sesión">
-                  <LogOut className="h-5 w-5" />
-                </Link>
+              <Button variant="ghost" size="icon" onClick={logout} aria-label="Cerrar Sesión">
+                <LogOut className="h-5 w-5" />
               </Button>
             </div>
           </SidebarFooter>
@@ -100,12 +145,12 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
 
         <SidebarInset className="flex-1 flex flex-col">
           <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b p-4 flex items-center justify-between">
-            <SidebarTrigger className="md:hidden" />
-            <h1 className="text-xl font-semibold font-headline">
-              {navItems.find(item => 
-                item.href === '/dashboard' ? pathname === item.href : pathname.startsWith(item.href)
-              )?.label || 'Panel Principal'}
-            </h1>
+            <div className="flex items-center">
+              <SidebarTrigger className="md:hidden mr-2" />
+              <h1 className="text-xl font-semibold font-headline">
+                {pageTitle}
+              </h1>
+            </div>
             <div>
               {/* Placeholder for user menu or notifications */}
             </div>
