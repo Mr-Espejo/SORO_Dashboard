@@ -1,8 +1,9 @@
+
 "use client";
 
 import type { User } from 'firebase/auth';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation'; // Import usePathname
 import { auth, googleProvider } from '@/lib/firebase';
 import { signInWithPopup, onAuthStateChanged, signOut } from 'firebase/auth';
 import { useToast } from '@/hooks/use-toast';
@@ -20,20 +21,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const router = useRouter();
+  const pathname = usePathname(); // Get pathname using usePathname hook
   const { toast } = useToast();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
       setLoading(false);
-      if (currentUser && (router.pathname === '/login' || router.pathname === '/register')) {
+      // Use the 'pathname' variable from usePathname()
+      // Add a null check for pathname, though usePathname usually returns a string in client components
+      if (currentUser && pathname && (pathname === '/login' || pathname === '/register')) {
         router.push('/dashboard');
-      } else if (!currentUser && router.pathname.startsWith('/dashboard')) {
+      } else if (!currentUser && pathname && pathname.startsWith('/dashboard')) {
         router.push('/login');
       }
     });
     return () => unsubscribe();
-  }, [router]);
+  }, [router, pathname]); // Add pathname to the dependency array
 
   const signInWithGoogle = async () => {
     setLoading(true);
@@ -52,9 +56,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         description: "No se pudo iniciar sesión con Google. Por favor, inténtalo de nuevo.",
         variant: "destructive",
       });
-      setLoading(false); // Asegúrate de que loading se ponga en false en caso de error
+      setLoading(false); 
     }
-    // No es necesario setLoading(false) aquí si el éxito lleva a una nueva página y el componente se desmonta
+    // setLoading(false) is handled by onAuthStateChanged or in the catch block
   };
 
   const logout = async () => {
