@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from 'next/link';
@@ -12,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { Separator } from '@/components/ui/separator';
 import { Loader2 } from 'lucide-react';
+import * as React from 'react';
 
 const loginSchema = z.object({
   email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
@@ -33,8 +35,13 @@ export default function LoginPage() {
   });
 
   // Redirigir si el usuario ya está autenticado
+  React.useEffect(() => {
+    if (user && !authLoading) {
+      router.push('/dashboard');
+    }
+  }, [user, authLoading, router]);
+
   if (user && !authLoading) {
-    router.push('/dashboard');
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
@@ -42,16 +49,15 @@ export default function LoginPage() {
     );
   }
 
+
   const onSubmit = (data: LoginFormValues) => {
     console.log("Login data:", data);
     // TODO: Implementar lógica de inicio de sesión con correo y contraseña
-    // Por ahora, redirigir al panel de control
-    // router.push('/dashboard');
     alert("El inicio de sesión con correo y contraseña aún no está implementado.");
   };
 
   const handleGoogleSignIn = async () => {
-    if (authLoading) return; // Prevenir múltiples clics si ya está cargando
+    if (authLoading) return; 
     await signInWithGoogle();
   };
 
@@ -104,7 +110,7 @@ export default function LoginPage() {
               </span>
             </div>
 
-            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={authLoading}>
+            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={authLoading && !form.formState.isSubmitting}>
               {authLoading && !form.formState.isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
               Continuar con Google
             </Button>
@@ -137,3 +143,5 @@ function GoogleIcon(props: React.SVGProps<SVGSVGElement>) {
     </svg>
   )
 }
+
+    
