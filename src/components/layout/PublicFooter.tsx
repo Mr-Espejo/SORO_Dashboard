@@ -8,10 +8,10 @@ export function PublicFooter() {
           <Logo className="h-6 w-auto" />
         </div>
         <p className="text-sm">
-          &copy; {new Date().getFullYear()} SORO™. All rights reserved.
+          &copy; {new Date().getFullYear()} SORO™. Todos los derechos reservados.
         </p>
         <p className="text-xs mt-2">
-          Revolutionizing Dental Clinic Management.
+          Revolucionando la Gestión de Clínicas Dentales.
         </p>
       </div>
     </footer>

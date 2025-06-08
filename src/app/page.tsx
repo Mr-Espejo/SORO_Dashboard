@@ -8,33 +8,33 @@ import Link from 'next/link';
 const features = [
   {
     icon: <Bot className="h-8 w-8 text-primary" />,
-    title: "SORO™ Conversational",
-    description: "WhatsApp chatbot integration for 24/7 patient support and inquiries.",
+    title: "SORO™ Conversacional",
+    description: "Integración de chatbot de WhatsApp para soporte y consultas de pacientes 24/7.",
   },
   {
     icon: <CalendarDays className="h-8 w-8 text-primary" />,
-    title: "Appointment Scheduler",
-    description: "Automated scheduling, confirmations, and reminders via chat.",
+    title: "Programador de Citas",
+    description: "Programación automatizada, confirmaciones y recordatorios vía chat.",
   },
   {
     icon: <MessageSquare className="h-8 w-8 text-primary" />,
-    title: "FAQ Handler",
-    description: "AI-powered FAQ answering using your clinic's configurable knowledge base.",
+    title: "Gestor de Preguntas Frecuentes",
+    description: "Respuesta a preguntas frecuentes impulsada por IA utilizando la base de conocimientos configurable de tu clínica.",
   },
   {
     icon: <Zap className="h-8 w-8 text-primary" />,
-    title: "Post-Treatment Care",
-    description: "Automated, personalized post-op instructions and care tips.",
+    title: "Cuidado Post-Tratamiento",
+    description: "Instrucciones postoperatorias automatizadas y personalizadas, y consejos de cuidado.",
   },
   {
     icon: <FileText className="h-8 w-8 text-primary" />,
-    title: "Digital Clinical History",
-    description: "Comprehensive record of patient health history, diagnoses, and treatments.",
+    title: "Historia Clínica Digital",
+    description: "Registro completo del historial de salud, diagnósticos y tratamientos del paciente.",
   },
   {
     icon: <Users className="h-8 w-8 text-primary" />,
-    title: "User Management",
-    description: "Secure clinic registration and role-based access for your staff.",
+    title: "Gestión de Usuarios",
+    description: "Registro seguro de la clínica y acceso basado en roles para tu personal.",
   },
 ];
 
@@ -44,17 +44,17 @@ export default function HomePage() {
       <section className="py-16 md:py-24 bg-gradient-to-br from-background to-slate-900">
         <div className="container mx-auto px-4 text-center">
           <h1 className="font-headline text-4xl md:text-6xl font-bold mb-6">
-            Elevate Your Dental Practice with <span className="text-primary">SORO™</span>
+            Eleva Tu Práctica Dental con <span className="text-primary">SORO™</span>
           </h1>
           <p className="text-lg md:text-xl text-muted-foreground mb-10 max-w-3xl mx-auto">
-            The intelligent platform designed to streamline operations, enhance patient engagement, and grow your clinic effortlessly.
+            La plataforma inteligente diseñada para optimizar operaciones, mejorar la participación del paciente y hacer crecer tu clínica sin esfuerzo.
           </p>
           <div className="space-x-4">
             <Button size="lg" asChild>
-              <Link href="/register">Request a Demo</Link>
+              <Link href="/register">Solicitar una Demostración</Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
-              <Link href="/#features">Learn More</Link>
+              <Link href="/#features">Más Información</Link>
             </Button>
           </div>
         </div>
@@ -63,10 +63,10 @@ export default function HomePage() {
       <section id="features" className="py-16 md:py-24">
         <div className="container mx-auto px-4">
           <h2 className="font-headline text-3xl md:text-4xl font-bold text-center mb-4">
-            Why Choose <span className="text-primary">SORO™</span>?
+            ¿Por Qué Elegir <span className="text-primary">SORO™</span>?
           </h2>
           <p className="text-muted-foreground text-center mb-12 max-w-2xl mx-auto">
-            Unlock efficiency and provide exceptional patient care with our suite of intelligent tools.
+            Desbloquea la eficiencia y brinda una atención excepcional al paciente con nuestro conjunto de herramientas inteligentes.
           </p>
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
             {features.map((feature) => (
@@ -88,20 +88,20 @@ export default function HomePage() {
         <div className="container mx-auto px-4 text-center">
            <Image 
             src="https://placehold.co/1200x600.png" 
-            alt="SORO Dashboard Preview" 
+            alt="Vista Previa del Panel de SORO" 
             width={1200} 
             height={600} 
             className="rounded-lg shadow-2xl mx-auto mb-12"
             data-ai-hint="dashboard dental"
           />
           <h2 className="font-headline text-3xl md:text-4xl font-bold mb-6">
-            Ready to Transform Your Clinic?
+            ¿Listo para Transformar Tu Clínica?
           </h2>
           <p className="text-lg text-muted-foreground mb-8 max-w-xl mx-auto">
-            Join the growing number of dental professionals choosing SORO™ to optimize their practice.
+            Únete al creciente número de profesionales dentales que eligen SORO™ para optimizar su práctica.
           </p>
           <Button size="lg" asChild>
-            <Link href="/register">Get Started Today</Link>
+            <Link href="/register">Comienza Hoy Mismo</Link>
           </Button>
         </div>
       </section>
@@ -109,13 +109,13 @@ export default function HomePage() {
       <section id="contact" className="py-16 md:py-24">
         <div className="container mx-auto px-4 max-w-2xl text-center">
           <h2 className="font-headline text-3xl md:text-4xl font-bold mb-6">
-            Have Questions?
+            ¿Tienes Preguntas?
           </h2>
           <p className="text-lg text-muted-foreground mb-8">
-            Our team is ready to help you explore how SORO™ can benefit your clinic. Reach out for a personalized consultation.
+            Nuestro equipo está listo para ayudarte a explorar cómo SORO™ puede beneficiar a tu clínica. Contáctanos para una consulta personalizada.
           </p>
           <Button size="lg" variant="outline">
-            <MailIcon className="mr-2 h-5 w-5" /> Contact Sales
+            <MailIcon className="mr-2 h-5 w-5" /> Contactar a Ventas
           </Button>
         </div>
       </section>

@@ -35,13 +35,13 @@ interface DashboardLayoutProps {
 }
 
 const navItems = [
-  { href: "/dashboard", label: "Dashboard", icon: <LayoutDashboard />, tooltip: "Dashboard" },
-  { href: "/dashboard/appointments", label: "Appointments", icon: <CalendarDays />, tooltip: "Appointments" },
-  { href: "/dashboard/patients", label: "Patients", icon: <Users />, tooltip: "Patients" },
+  { href: "/dashboard", label: "Panel Principal", icon: <LayoutDashboard />, tooltip: "Panel Principal" },
+  { href: "/dashboard/appointments", label: "Citas", icon: <CalendarDays />, tooltip: "Citas" },
+  { href: "/dashboard/patients", label: "Pacientes", icon: <Users />, tooltip: "Pacientes" },
   { href: "/dashboard/chatbot", label: "Chatbot", icon: <Bot />, tooltip: "Chatbot" },
-  { href: "/dashboard/faq", label: "FAQ Handler", icon: <HelpCircle />, tooltip: "FAQ" },
-  { href: "/dashboard/post-treatment", label: "Post-Treatment", icon: <HeartPulse />, tooltip: "Post-Treatment Care" },
-  { href: "/dashboard/settings", label: "Settings", icon: <Settings />, tooltip: "Settings" },
+  { href: "/dashboard/faq", label: "Gestor FAQ", icon: <HelpCircle />, tooltip: "FAQ" },
+  { href: "/dashboard/post-treatment", label: "Post-Tratamiento", icon: <HeartPulse />, tooltip: "Cuidado Post-Tratamiento" },
+  { href: "/dashboard/settings", label: "Configuración", icon: <Settings />, tooltip: "Configuración" },
 ];
 
 export function DashboardLayout({ children }: DashboardLayoutProps) {
@@ -82,15 +82,15 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
               <div className="flex items-center space-x-2 group-data-[collapsible=icon]:hidden">
                 <Avatar className="h-8 w-8">
                   <AvatarImage src="https://placehold.co/40x40.png" alt="User Avatar" data-ai-hint="user avatar" />
-                  <AvatarFallback>JD</AvatarFallback>
+                  <AvatarFallback>JP</AvatarFallback>
                 </Avatar>
                 <div>
-                  <p className="text-sm font-medium">Dr. John Doe</p>
-                  <p className="text-xs text-muted-foreground">Clinic Admin</p>
+                  <p className="text-sm font-medium">Dr. Juan Pérez</p>
+                  <p className="text-xs text-muted-foreground">Admin de Clínica</p>
                 </div>
               </div>
               <Button variant="ghost" size="icon" asChild>
-                <Link href="/login" aria-label="Logout">
+                <Link href="/login" aria-label="Cerrar Sesión">
                   <LogOut className="h-5 w-5" />
                 </Link>
               </Button>
@@ -102,7 +102,9 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
           <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-sm border-b p-4 flex items-center justify-between">
             <SidebarTrigger className="md:hidden" />
             <h1 className="text-xl font-semibold font-headline">
-              {navItems.find(item => pathname.startsWith(item.href))?.label || 'Dashboard'}
+              {navItems.find(item => 
+                item.href === '/dashboard' ? pathname === item.href : pathname.startsWith(item.href)
+              )?.label || 'Panel Principal'}
             </h1>
             <div>
               {/* Placeholder for user menu or notifications */}

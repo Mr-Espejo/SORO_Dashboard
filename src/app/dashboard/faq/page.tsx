@@ -12,13 +12,13 @@ import { Loader2, Wand2, BookOpen, Lightbulb } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 
 const initialKnowledgeBase = `
-- Our clinic hours are Monday to Friday, 9 AM to 6 PM. We are closed on weekends.
-- We accept Delta Dental, MetLife, and Cigna insurance plans.
-- For emergencies outside of business hours, please call 911 or go to the nearest emergency room.
-- Standard check-up and cleaning appointments usually last about 1 hour.
-- New patient appointments require arriving 15 minutes early to fill out paperwork.
-- We offer teeth whitening, invisalign, and dental implant services.
-- Parking is available behind the clinic building.
+- El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM. Cerramos los fines de semana.
+- Aceptamos los planes de seguro Delta Dental, MetLife y Cigna.
+- Para emergencias fuera del horario de atención, llame al 911 o diríjase a la sala de emergencias más cercana.
+- Las citas estándar de revisión y limpieza suelen durar aproximadamente 1 hora.
+- Los pacientes nuevos deben llegar 15 minutos antes para completar el papeleo.
+- Ofrecemos servicios de blanqueamiento dental, Invisalign e implantes dentales.
+- Hay estacionamiento disponible detrás del edificio de la clínica.
 `.trim();
 
 export default function FaqHandlerPage() {
@@ -31,11 +31,11 @@ export default function FaqHandlerPage() {
 
   const handleGetAnswer = async () => {
     if (!question.trim()) {
-      setError("Please enter a question.");
+      setError("Por favor, ingrese una pregunta.");
       return;
     }
     if (!knowledgeBase.trim()) {
-      setError("Knowledge base cannot be empty.");
+      setError("La base de conocimientos no puede estar vacía.");
       return;
     }
 
@@ -51,11 +51,11 @@ export default function FaqHandlerPage() {
         const result: AnswerFAQOutput = await answerFAQ(input);
         setAnswer(result.answer);
       } catch (e) {
-        console.error("Error getting answer:", e);
-        setError("Failed to get an answer. Please try again.");
+        console.error("Error al obtener respuesta:", e);
+        setError("No se pudo obtener una respuesta. Por favor, inténtelo de nuevo.");
         toast({
           title: "Error",
-          description: "Could not retrieve answer from AI.",
+          description: "No se pudo obtener la respuesta de la IA.",
           variant: "destructive",
         });
       }
@@ -64,30 +64,30 @@ export default function FaqHandlerPage() {
 
   const handleSaveKnowledgeBase = () => {
     // In a real app, this would save to a backend
-    console.log("Knowledge base saved:", knowledgeBase);
+    console.log("Base de conocimientos guardada:", knowledgeBase);
     toast({
-      title: "Knowledge Base Updated",
-      description: "Your FAQ knowledge base has been saved.",
+      title: "Base de Conocimientos Actualizada",
+      description: "Su base de conocimientos de FAQ ha sido guardada.",
     });
   };
 
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-semibold font-headline">FAQ Handler</h2>
+        <h2 className="text-2xl font-semibold font-headline">Gestor de FAQ</h2>
       </div>
 
       <Card className="shadow-lg">
         <CardHeader>
-          <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Clinic Knowledge Base</CardTitle>
+          <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
           <CardDescription>
-            Update this knowledge base with information your patients frequently ask about. 
-            The AI will use this to answer questions.
+            Actualice esta base de conocimientos con la información que sus pacientes preguntan con frecuencia.
+            La IA usará esto para responder preguntas.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Textarea
-            placeholder="Enter your clinic's FAQ information here..."
+            placeholder="Ingrese aquí la información de FAQ de su clínica..."
             value={knowledgeBase}
             onChange={(e) => setKnowledgeBase(e.target.value)}
             rows={10}
@@ -95,24 +95,24 @@ export default function FaqHandlerPage() {
           />
         </CardContent>
         <CardFooter>
-          <Button onClick={handleSaveKnowledgeBase}>Save Knowledge Base</Button>
+          <Button onClick={handleSaveKnowledgeBase}>Guardar Base de Conocimientos</Button>
         </CardFooter>
       </Card>
 
       <Card className="shadow-lg">
         <CardHeader>
-          <CardTitle className="flex items-center"><Wand2 className="mr-2 h-6 w-6 text-primary" /> Ask the AI</CardTitle>
+          <CardTitle className="flex items-center"><Wand2 className="mr-2 h-6 w-6 text-primary" /> Preguntar a la IA</CardTitle>
           <CardDescription>
-            Test the FAQ handler by asking a question based on the knowledge base above.
+            Pruebe el gestor de FAQ haciendo una pregunta basada en la base de conocimientos anterior.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <Label htmlFor="question">Patient's Question</Label>
+            <Label htmlFor="question">Pregunta del Paciente</Label>
             <Input
               id="question"
               type="text"
-              placeholder="e.g., What are your clinic hours?"
+              placeholder="Ej: ¿Cuál es su horario de atención?"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               className="bg-card/50"
@@ -124,7 +124,7 @@ export default function FaqHandlerPage() {
             ) : (
               <Lightbulb className="mr-2 h-4 w-4" />
             )}
-            Get Answer
+            Obtener Respuesta
           </Button>
         </CardContent>
       </Card>
@@ -132,9 +132,9 @@ export default function FaqHandlerPage() {
       {isPending && (
         <Alert>
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          <AlertTitle>Generating Answer...</AlertTitle>
+          <AlertTitle>Generando Respuesta...</AlertTitle>
           <AlertDescription>
-            The AI is processing your question. Please wait a moment.
+            La IA está procesando su pregunta. Por favor espere un momento.
           </AlertDescription>
         </Alert>
       )}
@@ -149,7 +149,7 @@ export default function FaqHandlerPage() {
       {answer && (
         <Card className="shadow-lg bg-primary/10 border-primary">
           <CardHeader>
-            <CardTitle className="text-primary">AI Generated Answer</CardTitle>
+            <CardTitle className="text-primary">Respuesta Generada por IA</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-foreground">{answer}</p>

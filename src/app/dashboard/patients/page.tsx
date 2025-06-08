@@ -15,31 +15,31 @@ export default function PatientsPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-semibold font-headline">Patient Records</h2>
+        <h2 className="text-2xl font-semibold font-headline">Registros de Pacientes</h2>
         <Button>
-          <PlusCircle className="mr-2 h-4 w-4" /> Add New Patient
+          <PlusCircle className="mr-2 h-4 w-4" /> Añadir Nuevo Paciente
         </Button>
       </div>
       
       <Card className="shadow-lg">
         <CardHeader>
-          <CardTitle>Patient List</CardTitle>
-          <CardDescription>Search, view, and manage patient clinical histories.</CardDescription>
+          <CardTitle>Lista de Pacientes</CardTitle>
+          <CardDescription>Busque, vea y gestione los historiales clínicos de los pacientes.</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex items-center mb-4">
             <div className="relative w-full max-w-sm">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input type="search" placeholder="Search patients..." className="pl-8" />
+              <Input type="search" placeholder="Buscar pacientes..." className="pl-8" />
             </div>
           </div>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Last Visit</TableHead>
-                <TableHead>Next Appointment</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead>Nombre</TableHead>
+                <TableHead>Última Visita</TableHead>
+                <TableHead>Próxima Cita</TableHead>
+                <TableHead className="text-right">Acciones</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -50,7 +50,7 @@ export default function PatientsPage() {
                   <TableCell>{patient.nextAppointment}</TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" asChild>
-                      <Link href={`/dashboard/patients/${patient.id}`}>View History</Link>
+                      <Link href={`/dashboard/patients/${patient.id}`}>Ver Historial</Link>
                     </Button>
                   </TableCell>
                 </TableRow>
@@ -60,7 +60,7 @@ export default function PatientsPage() {
           {patients.length === 0 && (
             <div className="text-center py-8 text-muted-foreground">
               <User className="mx-auto h-12 w-12 mb-2" />
-              No patients found. Add your first patient to get started.
+              No se encontraron pacientes. Añada su primer paciente para comenzar.
             </div>
           )}
         </CardContent>

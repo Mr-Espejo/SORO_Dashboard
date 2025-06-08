@@ -12,12 +12,12 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { useRouter } from 'next/navigation';
 
 const registerSchema = z.object({
-  clinicName: z.string().min(2, { message: "Clinic name must be at least 2 characters." }),
-  email: z.string().email({ message: "Invalid email address." }),
-  password: z.string().min(6, { message: "Password must be at least 6 characters." }),
+  clinicName: z.string().min(2, { message: "El nombre de la clínica debe tener al menos 2 caracteres." }),
+  email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
+  password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
   confirmPassword: z.string(),
 }).refine(data => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
+  message: "Las contraseñas no coinciden",
   path: ["confirmPassword"],
 });
 
@@ -45,8 +45,8 @@ export default function RegisterPage() {
   return (
     <Card className="w-full max-w-md shadow-2xl">
       <CardHeader className="space-y-1 text-center">
-        <CardTitle className="font-headline text-2xl">Register Your Clinic</CardTitle>
-        <CardDescription>Create an account to start using SORO™.</CardDescription>
+        <CardTitle className="font-headline text-2xl">Registra Tu Clínica</CardTitle>
+        <CardDescription>Crea una cuenta para comenzar a usar SORO™.</CardDescription>
       </CardHeader>
       <Form {...form}>
         <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -56,9 +56,9 @@ export default function RegisterPage() {
               name="clinicName"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Clinic Name</FormLabel>
+                  <FormLabel>Nombre de la Clínica</FormLabel>
                   <FormControl>
-                    <Input placeholder="Your Clinic Name" {...field} />
+                    <Input placeholder="Nombre de Tu Clínica" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -69,9 +69,9 @@ export default function RegisterPage() {
               name="email"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Email Address</FormLabel>
+                  <FormLabel>Dirección de Correo Electrónico</FormLabel>
                   <FormControl>
-                    <Input type="email" placeholder="you@example.com" {...field} />
+                    <Input type="email" placeholder="tu@ejemplo.com" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -82,7 +82,7 @@ export default function RegisterPage() {
               name="password"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Password</FormLabel>
+                  <FormLabel>Contraseña</FormLabel>
                   <FormControl>
                     <Input type="password" placeholder="••••••••" {...field} />
                   </FormControl>
@@ -95,7 +95,7 @@ export default function RegisterPage() {
               name="confirmPassword"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Confirm Password</FormLabel>
+                  <FormLabel>Confirmar Contraseña</FormLabel>
                   <FormControl>
                     <Input type="password" placeholder="••••••••" {...field} />
                   </FormControl>
@@ -105,11 +105,11 @@ export default function RegisterPage() {
             />
           </CardContent>
           <CardFooter className="flex flex-col space-y-4">
-            <Button type="submit" className="w-full">Register</Button>
+            <Button type="submit" className="w-full">Registrarse</Button>
             <p className="text-sm text-muted-foreground">
-              Already have an account?{' '}
+              ¿Ya tienes una cuenta?{' '}
               <Link href="/login" className="font-medium text-primary hover:underline">
-                Login here
+                Inicia sesión aquí
               </Link>
             </p>
           </CardFooter>
