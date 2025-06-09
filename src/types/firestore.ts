@@ -59,10 +59,10 @@ export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' |
 export interface Appointment {
   id?: string; // Firestore document ID
   clinicId: string;
-  patientId: string;
-  patientName: string; // Denormalizado para fácil visualización
-  staffId?: string; // UID del personal asignado
-  staffName?: string; // Denormalizado
+  patientId: string; // Debería ser el ID del documento del paciente en Firestore
+  patientName: string; // Denormalizado para fácil visualización, podría incluir firstName y lastName
+  staffId?: string; // UID del personal asignado (opcional)
+  staffName?: string; // Denormalizado (opcional)
   startDateTime: Timestamp;
   endDateTime: Timestamp;
   service: string; // Ej: "Revisión General", "Limpieza Dental"
@@ -72,6 +72,23 @@ export interface Appointment {
   updatedAt: Timestamp;
   createdBy: string; // UID del usuario que creó la cita
 }
+
+// Input para creación de Cita desde el cliente/Server Action
+// Las fechas/horas se recibirán como strings desde los inputs datetime-local
+export type AppointmentCreateInput = Omit<Appointment, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'startDateTime' | 'endDateTime' | 'status'> & {
+  startDateTime: string; // e.g., "2024-07-30T10:00"
+  endDateTime: string;   // e.g., "2024-07-30T11:00"
+};
+
+// Client-safe version of Appointment with string timestamps
+export interface AppointmentClient extends Omit<Appointment, 'id' | 'startDateTime' | 'endDateTime' | 'createdAt' | 'updatedAt'> {
+  id: string; // Ensure ID is always present
+  startDateTime: string; // ISO string
+  endDateTime: string;   // ISO string
+  createdAt: string;     // ISO string
+  updatedAt: string;     // ISO string
+}
+
 
 export interface FAQ {
   id?: string; // Firestore document ID
@@ -106,3 +123,4 @@ export interface AuthUserSyncData {
   displayName: string | null;
   photoURL: string | null;
 }
+

@@ -113,14 +113,21 @@ export async function deletePatient(patientId: string, clinicId: string): Promis
 // --- Appointment Service ---
 const appointmentsCollection = collection(db, 'appointments');
 
-export async function createAppointment(appointmentData: Omit<Appointment, 'id' | 'createdAt' | 'updatedAt'>): Promise<Appointment> {
+export async function createAppointment(appointmentData: Omit<Appointment, 'id' | 'createdAt' | 'updatedAt' | 'status'>): Promise<Appointment> {
   const now = serverTimestamp();
   const docRef = await addDoc(appointmentsCollection, {
     ...appointmentData,
+    status: 'scheduled' as Appointment['status'], // Default status
     createdAt: now,
     updatedAt: now,
   });
-  const returnableAppointmentData = { ...appointmentData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
+  // For immediate return, simulate serverTimestamp with current client time.
+  const returnableAppointmentData = { 
+    ...appointmentData, 
+    status: 'scheduled' as Appointment['status'],
+    createdAt: Timestamp.now(), 
+    updatedAt: Timestamp.now() 
+  };
   return { id: docRef.id, ...returnableAppointmentData };
 }
 
@@ -152,12 +159,26 @@ export async function getAppointmentsByDateRange(clinicId: string, startDate: Da
     appointmentsCollection,
     where('clinicId', '==', clinicId),
     where('startDateTime', '>=', Timestamp.fromDate(startDate)),
-    where('startDateTime', '<=', Timestamp.fromDate(endDate)),
+    where('startDateTime', '<=', Timestamp.fromDate(endDate)), // Note: for a single day, endDate should be end of that day
     orderBy('startDateTime', 'asc')
   );
   const snapshot = await getDocs(q);
   return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }) as Appointment);
 }
+
+export async function getUpcomingAppointments(clinicId: string, limitCount: number = 50): Promise<Appointment[]> {
+  const now = Timestamp.now();
+  const q = query(
+    appointmentsCollection,
+    where('clinicId', '==', clinicId),
+    where('startDateTime', '>=', now),
+    orderBy('startDateTime', 'asc'),
+    limit(limitCount)
+  );
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }) as Appointment);
+}
+
 
 export async function updateAppointment(appointmentId: string, clinicId: string, data: Partial<Omit<Appointment, 'id' | 'createdAt' | 'clinicId'>>): Promise<void> {
   const currentAppointment = await getAppointment(appointmentId, clinicId);

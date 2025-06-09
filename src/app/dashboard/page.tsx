@@ -1,46 +1,84 @@
 
+"use client";
+
+import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { CalendarDays, Users, MessageSquare, TrendingUp, DollarSign, Clock, HeartPulse, HelpCircle, Bot } from "lucide-react";
+import { CalendarDays, Users, Bot, HelpCircle, Clock, HeartPulse, MessageSquare, Loader2, AlertCircle } from "lucide-react";
 import Link from "next/link";
 import { getPatientsAction } from "@/app/actions/patientActions";
-// import { getAppointmentsAction } from "@/app/actions/appointmentActions"; // Descomentar cuando exista
-import { unstable_noStore as noStore } from 'next/cache';
-import { getCurrentUser } from '@/lib/session'; // Necesitarás este helper
+import { getUpcomingAppointmentsCountAction } from "@/app/actions/appointmentActions";
+import { useAuth } from '@/contexts/AuthContext';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
-export default async function DashboardPage() {
-  noStore();
-  const currentUser = await getCurrentUser();
-  let patientCount = 0;
-  let upcomingAppointmentsCount = 0; // Placeholder
-  let patientError = null;
-  // let appointmentError = null; // Placeholder
+export default function DashboardPage() {
+  const { user } = useAuth();
+  const [patientCount, setPatientCount] = useState<number | null>(null);
+  const [upcomingAppointmentsCount, setUpcomingAppointmentsCount] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  if (currentUser && currentUser.uid) {
-    const patientResult = await getPatientsAction(currentUser.uid);
-    if (patientResult.success && patientResult.patients) {
-      patientCount = patientResult.patients.length;
-    } else {
-      patientError = patientResult.error;
+  useEffect(() => {
+    if (user && user.uid) {
+      setIsLoading(true);
+      setError(null);
+      Promise.all([
+        getPatientsAction(user.uid),
+        getUpcomingAppointmentsCountAction(user.uid),
+      ])
+      .then(([patientResult, appointmentResult]) => {
+        if (patientResult.success && patientResult.patients) {
+          setPatientCount(patientResult.patients.length);
+        } else {
+          setError(prev => prev ? `${prev}\nPacientes: ${patientResult.error}` : `Pacientes: ${patientResult.error}`);
+          setPatientCount(0); // Default to 0 on error
+        }
+
+        if (appointmentResult.success && typeof appointmentResult.count === 'number') {
+          setUpcomingAppointmentsCount(appointmentResult.count);
+        } else {
+          setError(prev => prev ? `${prev}\nCitas: ${appointmentResult.error}` : `Citas: ${appointmentResult.error}`);
+          setUpcomingAppointmentsCount(0); // Default to 0 on error
+        }
+      })
+      .catch(err => {
+        console.error("Error fetching dashboard data:", err);
+        setError("Error al cargar datos del panel.");
+        setPatientCount(0);
+        setUpcomingAppointmentsCount(0);
+      })
+      .finally(() => {
+        setIsLoading(false);
+      });
+    } else if (!user && !isLoading) {
+        setError("Usuario no autenticado.");
+        setIsLoading(false);
     }
+  }, [user]); //isLoading no es dependencia para evitar bucles
 
-    // const appointmentResult = await getAppointmentsAction(currentUser.uid); // Descomentar cuando exista
-    // if (appointmentResult.success && appointmentResult.appointments) {
-    //   upcomingAppointmentsCount = appointmentResult.appointments.filter(a => new Date(a.startDateTime) > new Date()).length;
-    // } else {
-    //   appointmentError = appointmentResult.error;
-    // }
-  }
-
+  const renderStatValue = (value: number | null) => {
+    if (isLoading) return <Loader2 className="h-5 w-5 animate-spin" />;
+    if (value === null && error) return <span className="text-destructive text-sm">Error</span>;
+    if (value === null) return <Loader2 className="h-5 w-5 animate-spin" />; // Still loading specific stat or error
+    return <div className="text-3xl font-bold">{value}</div>;
+  };
+  
   const summaryStats = [
-    { title: "Citas Próximas", value: `${upcomingAppointmentsCount}`, icon: <CalendarDays className="h-6 w-6 text-primary" />, link: "/dashboard/appointments", error: null /*appointmentError*/ },
-    { title: "Pacientes Activos", value: `${patientCount}`, icon: <Users className="h-6 w-6 text-primary" />, link: "/dashboard/patients", error: patientError },
-    { title: "Mensajes Nuevos (Bot)", value: "0", icon: <Bot className="h-6 w-6 text-primary" />, link: "/dashboard/chatbot" }, // Placeholder
-    { title: "FAQs Respondidas (Bot)", value: "0", icon: <HelpCircle className="h-6 w-6 text-primary" />, link: "/dashboard/faq" }, // Placeholder
+    { title: "Citas Próximas", value: upcomingAppointmentsCount, icon: <CalendarDays className="h-6 w-6 text-primary" />, link: "/dashboard/appointments" },
+    { title: "Pacientes Activos", value: patientCount, icon: <Users className="h-6 w-6 text-primary" />, link: "/dashboard/patients" },
+    { title: "Mensajes Nuevos (Bot)", value: 0, icon: <Bot className="h-6 w-6 text-primary" />, link: "/dashboard/chatbot" }, // Placeholder
+    { title: "FAQs Respondidas (Bot)", value: 0, icon: <HelpCircle className="h-6 w-6 text-primary" />, link: "/dashboard/faq" }, // Placeholder
   ];
 
   return (
     <div className="space-y-6">
+      {error && !isLoading && (
+         <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Error al Cargar Datos del Panel</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+         </Alert>
+      )}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
         {summaryStats.map((stat) => (
           <Card key={stat.title} className="shadow-lg hover:shadow-primary/20 transition-shadow">
@@ -51,11 +89,7 @@ export default async function DashboardPage() {
               {stat.icon}
             </CardHeader>
             <CardContent>
-              {stat.error ? (
-                <div className="text-sm text-destructive">Error al cargar</div>
-              ) : (
-                <div className="text-3xl font-bold">{stat.value}</div>
-              )}
+              {renderStatValue(stat.value)}
               {stat.link && (
                 <Link href={stat.link} className="text-xs text-muted-foreground hover:text-primary transition-colors">
                   Ver detalles
@@ -98,7 +132,7 @@ export default async function DashboardPage() {
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
             <Button variant="outline" asChild>
-              <Link href="/dashboard/appointments/new"> {/* Actualizar cuando la página exista */}
+              <Link href="/dashboard/appointments/new"> 
                 <CalendarDays className="mr-2 h-4 w-4" /> Nueva Cita
               </Link>
             </Button>
@@ -123,5 +157,3 @@ export default async function DashboardPage() {
     </div>
   );
 }
-
-    
