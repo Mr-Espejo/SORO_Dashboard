@@ -10,7 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { answerFAQ, type AnswerFAQInput, type AnswerFAQOutput } from '@/ai/flows/answer-faq';
 import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
-import { Loader2, Wand2, BookOpen, Lightbulb, Save } from 'lucide-react';
+import { createFaqAction, type FaqCreateInput } from '@/app/actions/faqActions'; // Import new action
+import { Loader2, Wand2, BookOpen, Lightbulb, Save, PlusCircle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
 import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService';
@@ -26,7 +27,7 @@ const initialKnowledgeBaseText = `
 `.trim();
 
 export default function FaqHandlerPage() {
-  const { user, userProfile } = useAuth();
+  const { user } = useAuth(); // userProfile no es necesario aquí directamente si usamos user.uid
   const [knowledgeBase, setKnowledgeBase] = useState<string>("");
   const [isLoadingKB, setIsLoadingKB] = useState<boolean>(true);
   const [question, setQuestion] = useState<string>("");
@@ -34,13 +35,13 @@ export default function FaqHandlerPage() {
   const [error, setError] = useState<string | null>(null);
   const [isAiPending, startAiTransition] = useTransition();
   const [isSavePending, startSaveTransition] = useTransition();
+  const [isSavingFaq, startSavingFaqTransition] = useTransition(); // New state for saving FAQ
   const { toast } = useToast();
 
   useEffect(() => {
     async function fetchKnowledgeBase() {
       if (user && user.uid) {
         setIsLoadingKB(true);
-        // Para la base de conocimientos, el "clinicId" es el UID del usuario admin.
         const clinicIdForKB = user.uid; 
         try {
           const kbData = await getKnowledgeBaseService(clinicIdForKB);
@@ -66,7 +67,6 @@ export default function FaqHandlerPage() {
           setIsLoadingKB(false);
         }
       } else if (!user) {
-        // Si no hay usuario, no intentar cargar, mostrar el texto inicial
         setKnowledgeBase(initialKnowledgeBaseText);
         setIsLoadingKB(false);
       }
@@ -135,7 +135,42 @@ export default function FaqHandlerPage() {
     });
   };
 
-  if (isLoadingKB && user) { // Solo mostrar cargador si hay un usuario y estamos esperando KB
+  const handleSaveFaq = () => {
+    if (!user || !user.uid) {
+      toast({ title: "Error de Autenticación", description: "Debes iniciar sesión para guardar una FAQ.", variant: "destructive" });
+      return;
+    }
+    if (!question.trim() || !answer) {
+      toast({ title: "Error de Datos", description: "Se necesita una pregunta y una respuesta generada para guardar la FAQ.", variant: "destructive" });
+      return;
+    }
+
+    startSavingFaqTransition(async () => {
+      const faqInput: FaqCreateInput = {
+        question: question,
+        answer: answer,
+      };
+      const result = await createFaqAction(faqInput, user.uid);
+      if (result.success) {
+        toast({
+          title: "FAQ Guardada",
+          description: result.message || "La pregunta y respuesta han sido guardadas como FAQ.",
+        });
+        // Optionally clear question/answer or disable button further
+        // setQuestion(""); 
+        // setAnswer(null);
+      } else {
+        toast({
+          title: "Error al Guardar FAQ",
+          description: result.error || "No se pudo guardar la FAQ.",
+          variant: "destructive",
+        });
+      }
+    });
+  };
+
+
+  if (isLoadingKB && user) {
      return (
         <div className="flex items-center justify-center space-x-2 h-60">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -155,7 +190,7 @@ export default function FaqHandlerPage() {
           <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
           <CardDescription>
             Actualice esta base de conocimientos con la información que sus pacientes preguntan con frecuencia.
-            La IA usará esto para responder preguntas. El contenido se guarda automáticamente para su clínica (identificada por su ID de usuario).
+            La IA usará esto para responder preguntas.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -169,7 +204,7 @@ export default function FaqHandlerPage() {
           />
         </CardContent>
         <CardFooter>
-          <Button onClick={handleSaveKnowledgeBase} disabled={isSavePending || !user}>
+          <Button onClick={handleSaveKnowledgeBase} disabled={isSavePending || !user || isLoadingKB}>
             {isSavePending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Guardar Base de Conocimientos
           </Button>
@@ -196,7 +231,7 @@ export default function FaqHandlerPage() {
               disabled={isAiPending || !user}
             />
           </div>
-          <Button onClick={handleGetAnswer} disabled={isAiPending || !knowledgeBase.trim() || !user} className="w-full md:w-auto">
+          <Button onClick={handleGetAnswer} disabled={isAiPending || !knowledgeBase.trim() || !user || isLoadingKB} className="w-full md:w-auto">
             {isAiPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
@@ -232,6 +267,12 @@ export default function FaqHandlerPage() {
           <CardContent>
             <p className="text-foreground">{answer}</p>
           </CardContent>
+          <CardFooter>
+            <Button onClick={handleSaveFaq} disabled={isSavingFaq || !user}>
+              {isSavingFaq ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />}
+              Guardar como FAQ
+            </Button>
+          </CardFooter>
         </Card>
       )}
     </div>
