@@ -1,7 +1,7 @@
 
 "use client";
 
-import *React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,28 +41,17 @@ export default function PatientsPage() {
         .finally(() => {
           setIsLoading(false);
         });
-    } else if (!user) {
-      // Si el usuario no está disponible (aún cargando o no logueado),
-      // no intentes cargar. Podrías setear un error específico o esperar.
-      // El DashboardLayout ya debería manejar la redirección si no está logueado.
-      // Si user es null pero loading de AuthContext es false, es un no logueado.
-      // Si loading es true, AuthContext aún está determinando el estado.
-      // Por ahora, si no hay user.uid, isLoading permanecerá true hasta que user cambie.
-      // O podrías hacer setIsLoading(false) si !user && !authLoading para evitar carga infinita
-      // pero la lógica de redirección del layout es prioritaria.
-      // Si llegamos aquí y no hay user.uid, esperamos a que el contexto de auth se resuelva.
-      // Si el layout no redirige, y user sigue sin UID, entonces fetchError se puede setear.
-       if(!isLoading && !user) { // Si terminó la carga inicial de auth y no hay usuario
-            setFetchError("Usuario no autenticado. No se pueden cargar pacientes.");
-            setIsLoading(false);
-            setPatients([]);
-       }
+    } else if (!user && !isLoading) { // Solo actualiza si auth ya terminó y no hay usuario
+        setFetchError("Usuario no autenticado. No se pueden cargar pacientes.");
+        setIsLoading(false);
+        setPatients([]);
     }
-  }, [user, isLoading]); // isLoading aquí es para la carga inicial de auth context.
+    // No incluimos isLoading en las dependencias para evitar un bucle si user está cargando
+  }, [user]); 
 
   const filteredPatients = patients.filter(patient =>
     `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    patient.contact?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (patient.contact?.email && patient.contact.email.toLowerCase().includes(searchTerm.toLowerCase())) ||
     patient.dateOfBirth?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
