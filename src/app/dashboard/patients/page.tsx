@@ -1,61 +1,70 @@
 
+"use client";
+
+import *React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PlusCircle, Search, User, Eye } from "lucide-react";
+import { PlusCircle, Search, User, Eye, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { getPatientsAction } from "@/app/actions/patientActions";
-import { auth } from "@/lib/firebase"; // Se usa para SSR, pero para obtener el ID del usuario actual, es mejor en un Server Component/Action
-import { unstable_noStore as noStore } from 'next/cache';
-import { getCurrentUser } from '@/lib/session'; // Helper para obtener usuario en Server Components
+import type { PatientClient } from '@/types/firestore';
+import { useAuth } from '@/contexts/AuthContext';
 
-// Helper para obtener el usuario actual en Server Components
-// Esto es un ejemplo, puedes tener tu propia lógica o usar una librería
-async function getCurrentUserId(): Promise<string | null> {
-  // En un escenario real, esto podría implicar leer una cookie de sesión
-  // o usar Firebase Admin SDK si el componente es puramente de servidor.
-  // Por ahora, simularemos la obtención de un UID o dejaremos que falle si no hay sesión.
-  // Para este ejemplo, asumiremos que 'getCurrentUser' (que deberías implementar)
-  // te da el UID. Si usas Firebase Auth del lado del cliente que luego llama a Server Actions,
-  // el UID vendría del cliente a la Server Action.
-  // Aquí, para un Server Component, necesitarías una forma de obtener el UID del servidor.
-  // ¡ESTO ES UNA SIMPLIFICACIÓN PARA EL EJEMPLO!
-  const user = await getCurrentUser(); // Implementa esta función según tu manejo de sesión en el servidor
-  return user?.uid || null;
-}
+export default function PatientsPage() {
+  const { user } = useAuth();
+  const [patients, setPatients] = useState<PatientClient[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [searchTerm, setSearchTerm] = useState('');
 
 
-export default async function PatientsPage() {
-  noStore(); // Indica que esta página no debe ser cacheada estáticamente
-  
-  // La forma correcta de obtener el callingUserId en un Server Component
-  // es a través de un helper de sesión o un contexto de servidor si existe.
-  // Si getPatientsAction está protegida y necesita el UID, DEBE obtenerse de forma segura.
-  // Para este ejemplo, asumiré que el UID 'test-user-id' es para fines de demostración
-  // o que tienes una forma de obtener el UID del usuario logueado en el servidor.
-  // En una app real con Firebase, esto es más complejo en Server Components puros.
-  // Generalmente, se pasa el UID desde el cliente a Server Actions.
-  // O, si es una página renderizada en servidor, necesitas resolver la sesión en el servidor.
-  
-  // Intento de obtener userId del servidor. Reemplazar con tu lógica de sesión real.
-  const userId = await getCurrentUserId(); 
-  let patients = [];
-  let fetchError = null;
-
-  if (userId) {
-    const result = await getPatientsAction(userId);
-    if (result.success && result.patients) {
-      patients = result.patients;
-    } else {
-      fetchError = result.error || "Error al cargar pacientes.";
+  useEffect(() => {
+    if (user && user.uid) {
+      setIsLoading(true);
+      setFetchError(null);
+      getPatientsAction(user.uid)
+        .then(result => {
+          if (result.success && result.patients) {
+            setPatients(result.patients);
+          } else {
+            setFetchError(result.error || "Error desconocido al cargar pacientes.");
+            setPatients([]); // Limpiar pacientes en caso de error
+          }
+        })
+        .catch(err => {
+          console.error("Error en getPatientsAction:", err);
+          setFetchError("Ocurrió un error al conectar con el servidor.");
+          setPatients([]);
+        })
+        .finally(() => {
+          setIsLoading(false);
+        });
+    } else if (!user) {
+      // Si el usuario no está disponible (aún cargando o no logueado),
+      // no intentes cargar. Podrías setear un error específico o esperar.
+      // El DashboardLayout ya debería manejar la redirección si no está logueado.
+      // Si user es null pero loading de AuthContext es false, es un no logueado.
+      // Si loading es true, AuthContext aún está determinando el estado.
+      // Por ahora, si no hay user.uid, isLoading permanecerá true hasta que user cambie.
+      // O podrías hacer setIsLoading(false) si !user && !authLoading para evitar carga infinita
+      // pero la lógica de redirección del layout es prioritaria.
+      // Si llegamos aquí y no hay user.uid, esperamos a que el contexto de auth se resuelva.
+      // Si el layout no redirige, y user sigue sin UID, entonces fetchError se puede setear.
+       if(!isLoading && !user) { // Si terminó la carga inicial de auth y no hay usuario
+            setFetchError("Usuario no autenticado. No se pueden cargar pacientes.");
+            setIsLoading(false);
+            setPatients([]);
+       }
     }
-  } else {
-    // Esto podría pasar si el usuario no está logueado y la página es accesible
-    // O si getCurrentUserId no puede resolver el usuario.
-    // Idealmente, esta página estaría protegida y redirigiría si no hay userId.
-    fetchError = "Usuario no autenticado. No se pueden cargar pacientes.";
-  }
+  }, [user, isLoading]); // isLoading aquí es para la carga inicial de auth context.
+
+  const filteredPatients = patients.filter(patient =>
+    `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    patient.contact?.email?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+    patient.dateOfBirth?.toLowerCase().includes(searchTerm.toLowerCase())
+  );
 
   return (
     <div className="space-y-6">
@@ -77,22 +86,39 @@ export default async function PatientsPage() {
           <div className="flex items-center mb-4">
             <div className="relative w-full max-w-sm">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input type="search" placeholder="Buscar pacientes (funcionalidad próximamente)..." className="pl-8" disabled />
+              <Input 
+                type="search" 
+                placeholder="Buscar pacientes..." 
+                className="pl-8" 
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                disabled={isLoading || !!fetchError}
+              />
             </div>
           </div>
-          {fetchError && (
+
+          {isLoading && (
+            <div className="flex items-center justify-center space-x-2 py-8">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              <p>Cargando pacientes...</p>
+            </div>
+          )}
+
+          {!isLoading && fetchError && (
             <div className="text-center py-8 text-destructive">
               <User className="mx-auto h-12 w-12 mb-2" />
               {fetchError}
             </div>
           )}
-          {!fetchError && patients.length === 0 && (
+
+          {!isLoading && !fetchError && filteredPatients.length === 0 && (
             <div className="text-center py-8 text-muted-foreground">
               <User className="mx-auto h-12 w-12 mb-2" />
-              No se encontraron pacientes. Añada su primer paciente para comenzar.
+              {searchTerm ? `No se encontraron pacientes que coincidan con "${searchTerm}".` : "No se encontraron pacientes. Añada su primer paciente para comenzar."}
             </div>
           )}
-          {!fetchError && patients.length > 0 && (
+
+          {!isLoading && !fetchError && filteredPatients.length > 0 && (
             <Table>
               <TableHeader>
                 <TableRow>
@@ -104,7 +130,7 @@ export default async function PatientsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {patients.map((patient) => (
+                {filteredPatients.map((patient) => (
                   <TableRow key={patient.id} className="hover:bg-muted/50">
                     <TableCell className="font-medium">{patient.firstName} {patient.lastName}</TableCell>
                     <TableCell>{patient.dateOfBirth}</TableCell>
@@ -127,5 +153,3 @@ export default async function PatientsPage() {
     </div>
   );
 }
-
-    
