@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import { getUserProfile, saveKnowledgeBase as saveKnowledgeBaseService } from '@/services/firestoreService';
-import { auth } from '@/lib/firebase'; // Necesario para obtener el usuario actual, pero problemático en SA
+// import { auth } from '@/lib/firebase'; // Necesario para obtener el usuario actual, pero problemático en SA
 
 // Nota: Obtener auth.currentUser directamente en Server Actions es complejo.
 // La estrategia más común es:

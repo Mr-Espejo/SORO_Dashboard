@@ -1,7 +1,7 @@
 
 import { syncUserProfile } from '../userActions';
 import * as firestoreService from '@/services/firestoreService';
-import type { UserProfile, AuthUserSyncData } from '@/types/firestore';
+import type { UserProfile, AuthUserSyncData, UserProfileClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 jest.mock('@/services/firestoreService');
@@ -18,16 +18,31 @@ describe('userActions', () => {
       photoURL: 'https://example.com/photo.jpg',
     };
 
-    const existingUserProfile: UserProfile = {
+    // This should now be UserProfileClient for comparison with the action's return type
+    const existingUserProfileClient: UserProfileClient = {
       id: 'test-uid',
       email: 'test@example.com',
       displayName: 'Test User',
       photoURL: 'https://example.com/photo.jpg',
-      clinicId: 'test-uid', // Asumimos que ya existe y su clinicId es su uid
+      clinicId: 'test-uid', 
       role: 'admin',
-      createdAt: Timestamp.now(),
-      updatedAt: Timestamp.now(),
+      createdAt: new Date().toISOString(), // Use ISO string
+      updatedAt: new Date().toISOString(), // Use ISO string
     };
+    
+    // This is the UserProfile as it would come from Firestore (with Timestamps)
+    // for mocking getUserProfile
+    const firestoreUserProfile: UserProfile = {
+        id: 'test-uid',
+        email: 'test@example.com',
+        displayName: 'Test User',
+        photoURL: 'https://example.com/photo.jpg',
+        clinicId: 'test-uid',
+        role: 'admin',
+        createdAt: Timestamp.fromDate(new Date(existingUserProfileClient.createdAt)),
+        updatedAt: Timestamp.fromDate(new Date(existingUserProfileClient.updatedAt)),
+    };
+
 
     beforeEach(() => {
       jest.clearAllMocks();
@@ -46,12 +61,15 @@ describe('userActions', () => {
     });
 
     it('should return existing profile if user profile already exists', async () => {
-      mockGetUserProfile.mockResolvedValueOnce(existingUserProfile);
+      // getUserProfile returns UserProfile (with Timestamps)
+      mockGetUserProfile.mockResolvedValueOnce(firestoreUserProfile);
 
       const result = await syncUserProfile(authUserData);
 
       expect(result.success).toBe(true);
-      expect(result.profile).toEqual(existingUserProfile);
+      // result.profile is UserProfileClient (with ISO strings)
+      // So, we compare it with existingUserProfileClient
+      expect(result.profile).toEqual(existingUserProfileClient);
       expect(result.isNewUser).toBe(false);
       expect(mockGetUserProfile).toHaveBeenCalledWith(authUserData.uid);
       expect(mockCreateUserProfile).not.toHaveBeenCalled();
@@ -59,27 +77,19 @@ describe('userActions', () => {
 
     it('should create and return a new profile if user profile does not exist', async () => {
       mockGetUserProfile.mockResolvedValueOnce(null); // No profile exists
-      const newlyCreatedProfile: UserProfile = {
+      
+      // createUserProfile is mocked to return a UserProfile (with Timestamps)
+      const newlyCreatedFirestoreProfile: UserProfile = {
         id: authUserData.uid,
         email: authUserData.email!,
         displayName: authUserData.displayName,
         photoURL: authUserData.photoURL,
-        clinicId: authUserData.uid, // New admin user's clinicId is their own UID
+        clinicId: authUserData.uid, 
         role: 'admin',
-        createdAt: expect.any(Timestamp), // Will be set by createUserProfile
-        updatedAt: expect.any(Timestamp), // Will be set by createUserProfile
+        createdAt: Timestamp.now(), 
+        updatedAt: Timestamp.now(), 
       };
-      // Mock createUserProfile para devolver algo consistente con lo que esperamos
-      mockCreateUserProfile.mockImplementation(async (uid, data) => ({
-        id: uid,
-        email: data.email,
-        displayName: data.displayName,
-        photoURL: data.photoURL,
-        clinicId: data.clinicId,
-        role: data.role,
-        createdAt: Timestamp.now(), // Simular Timestamp real
-        updatedAt: Timestamp.now(), // Simular Timestamp real
-      }));
+      mockCreateUserProfile.mockResolvedValueOnce(newlyCreatedFirestoreProfile);
 
 
       const result = await syncUserProfile(authUserData);
@@ -91,6 +101,10 @@ describe('userActions', () => {
       expect(result.profile?.email).toBe(authUserData.email);
       expect(result.profile?.clinicId).toBe(authUserData.uid);
       expect(result.profile?.role).toBe('admin');
+      // Check that the returned profile has string dates
+      expect(typeof result.profile?.createdAt).toBe('string');
+      expect(typeof result.profile?.updatedAt).toBe('string');
+
       expect(mockGetUserProfile).toHaveBeenCalledWith(authUserData.uid);
       expect(mockCreateUserProfile).toHaveBeenCalledWith(authUserData.uid, {
         email: authUserData.email,

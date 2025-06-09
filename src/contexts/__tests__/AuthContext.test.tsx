@@ -5,6 +5,7 @@ import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebas
 import { useRouter, usePathname } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import type { ReactNode } from 'react';
+import * as userActions from '@/app/actions/userActions'; // Import userActions
 
 // Mock Firebase Auth
 jest.mock('firebase/auth', () => ({
@@ -38,6 +39,13 @@ jest.mock('@/lib/firebase', () => ({
   googleProvider: {},
 }));
 
+// Mock userActions specifically for syncUserProfile
+jest.mock('@/app/actions/userActions', () => ({
+  syncUserProfile: jest.fn(),
+}));
+const mockSyncUserProfile = userActions.syncUserProfile as jest.Mock;
+
+
 const wrapper = ({ children }: { children: ReactNode }) => <AuthProvider>{children}</AuthProvider>;
 
 describe('AuthContext', () => {
@@ -51,6 +59,20 @@ describe('AuthContext', () => {
       return jest.fn(); // Return a mock unsubscribe function
     });
     (usePathname as jest.Mock).mockReturnValue('/'); // Reset pathname
+
+    // Default successful mock for syncUserProfile
+    mockSyncUserProfile.mockResolvedValue({ 
+        success: true, 
+        profile: { 
+            id: 'test-uid', 
+            email: 'test@example.com', 
+            clinicId: 'test-uid', 
+            role: 'admin', 
+            createdAt: new Date().toISOString(), 
+            updatedAt: new Date().toISOString() 
+        },
+        isNewUser: false 
+    });
   });
 
   test('initial state should be loading and no user', () => {
@@ -115,6 +137,12 @@ describe('AuthContext', () => {
       const mockUser = { uid: 'google-user', email: 'google@example.com', displayName: 'Google User' } as User;
       (signInWithPopup as jest.Mock).mockResolvedValue({ user: mockUser });
       
+      mockSyncUserProfile.mockResolvedValueOnce({ // Specific mock for this test
+        success: true,
+        profile: { id: mockUser.uid, email: mockUser.email!, clinicId: mockUser.uid, role: 'admin', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() },
+        isNewUser: false,
+      });
+      
       const { result } = renderHook(() => useAuth(), { wrapper });
 
       await act(async () => {
@@ -145,6 +173,39 @@ describe('AuthContext', () => {
       expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Error de Inicio de Sesión", variant: "destructive" }));
       expect(result.current.user).toBeNull();
       expect(result.current.loading).toBe(false);
+    });
+
+    test('critical profile sync failure on sign-in logs out user and shows error', async () => {
+      const mockUser = { uid: 'google-user', email: 'google@example.com', displayName: 'Google User' } as User;
+      (signInWithPopup as jest.Mock).mockResolvedValue({ user: mockUser });
+      
+      // Simulate syncUserProfile failing critically
+      mockSyncUserProfile.mockResolvedValueOnce({ 
+        success: false, 
+        error: 'Critical sync error' 
+      });
+
+      const { result } = renderHook(() => useAuth(), { wrapper });
+
+      await act(async () => {
+        await result.current.signInWithGoogle();
+      });
+
+      expect(mockToast).toHaveBeenCalledWith(expect.objectContaining({ 
+        title: "Error Crítico de Perfil", 
+        variant: "destructive" 
+      }));
+      expect(signOut).toHaveBeenCalled(); // Expect forced logout
+      // onAuthStateChanged should then clear the user and set loading to false
+       act(() => {
+        if (mockOnAuthStateChangedCallback) {
+          mockOnAuthStateChangedCallback(null); // Simulate auth state change after signOut
+        }
+      });
+      await waitFor(() => {
+        expect(result.current.user).toBeNull();
+        expect(result.current.loading).toBe(false);
+      });
     });
   });
 
@@ -205,5 +266,3 @@ describe('AuthContext', () => {
     });
   });
 });
-
-    
