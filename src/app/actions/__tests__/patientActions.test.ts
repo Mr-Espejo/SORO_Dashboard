@@ -1,7 +1,7 @@
 
 import { createPatientAction, getPatientsAction } from '../patientActions';
 import * as firestoreService from '@/services/firestoreService';
-import type { UserProfile, Patient, PatientCreateInput } from '@/types/firestore';
+import type { UserProfile, Patient, PatientCreateInput, PatientClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 jest.mock('@/services/firestoreService');
@@ -18,8 +18,8 @@ describe('patientActions', () => {
     email: 'test@example.com',
     role: 'admin',
     clinicId: clinicId,
-    createdAt: {} as any, // Mock Timestamp
-    updatedAt: {} as any, // Mock Timestamp
+    createdAt: Timestamp.now(), 
+    updatedAt: Timestamp.now(), 
   };
 
   beforeEach(() => {
@@ -42,12 +42,14 @@ describe('patientActions', () => {
 
     it('should return validation error for invalid input', async () => {
       const invalidInput = { ...validInput, firstName: '' };
+      // @ts-ignore // Deliberately passing invalid input for testing
       const result = await createPatientAction(invalidInput, callingUserId);
       expect(result.success).toBe(false);
       expect(result.error).toBe('Datos del paciente inválidos.');
+      // Zod errorDetails has path (array) and message
       expect(result.errorDetails).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ field: 'firstName', message: 'El nombre es requerido.' }),
+          expect.objectContaining({ path: ['firstName'], message: 'El nombre es requerido.' }),
         ])
       );
     });
@@ -59,7 +61,7 @@ describe('patientActions', () => {
       expect(result.error).toBe('Datos del paciente inválidos.');
       expect(result.errorDetails).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ field: 'dateOfBirth', message: 'La fecha de nacimiento debe estar en formato YYYY-MM-DD.' }),
+          expect.objectContaining({ path: ['dateOfBirth'], message: 'La fecha de nacimiento debe estar en formato YYYY-MM-DD.' }),
         ])
       );
     });
@@ -74,16 +76,16 @@ describe('patientActions', () => {
 
     it('should successfully create patient if data is valid', async () => {
       mockGetUserProfile.mockResolvedValueOnce(mockUserProfile);
-      const mockCreatedPatient: Patient = {
+      const mockCreatedPatientServiceResponse: Patient = { // Service returns Patient with Timestamps
         id: 'new-patient-id',
         ...validInput,
-        dateOfBirth: Timestamp.fromDate(new Date(validInput.dateOfBirth)),
+        dateOfBirth: Timestamp.fromDate(new Date(validInput.dateOfBirth + "T00:00:00Z")), // Ensure Z for UTC
         clinicId: clinicId,
         createdBy: callingUserId,
         createdAt: Timestamp.now(),
         updatedAt: Timestamp.now(),
       };
-      mockCreatePatientService.mockResolvedValueOnce(mockCreatedPatient);
+      mockCreatePatientService.mockResolvedValueOnce(mockCreatedPatientServiceResponse);
 
       const result = await createPatientAction(validInput, callingUserId);
 
@@ -95,9 +97,9 @@ describe('patientActions', () => {
         expect.objectContaining({
           firstName: validInput.firstName,
           lastName: validInput.lastName,
+          dateOfBirth: expect.any(Timestamp), // Service expects Timestamp
           clinicId: clinicId,
           createdBy: callingUserId,
-          // dateOfBirth será un Timestamp
         })
       );
     });
@@ -128,18 +130,34 @@ describe('patientActions', () => {
       expect(result.error).toBe('Perfil de usuario o ID de clínica no encontrado.');
     });
 
-    it('should successfully get patients if user profile exists', async () => {
+    it('should successfully get patients and convert them to PatientClient format', async () => {
       mockGetUserProfile.mockResolvedValueOnce(mockUserProfile);
-      const mockPatients: Patient[] = [
-        { id: 'p1', firstName: 'Alice', lastName: 'Smith', clinicId, createdBy: callingUserId, dateOfBirth: Timestamp.now(), createdAt: Timestamp.now(), updatedAt: Timestamp.now() },
-        { id: 'p2', firstName: 'Bob', lastName: 'Johnson', clinicId, createdBy: callingUserId, dateOfBirth: Timestamp.now(), createdAt: Timestamp.now(), updatedAt: Timestamp.now() },
+      const now = Timestamp.now();
+      const dobTimestamp = Timestamp.fromDate(new Date('1990-01-01T00:00:00Z'));
+      const mockPatientsFromService: Patient[] = [
+        { id: 'p1', firstName: 'Alice', lastName: 'Smith', clinicId, createdBy: callingUserId, dateOfBirth: dobTimestamp, createdAt: now, updatedAt: now, contact: {email: 'alice@test.com'} },
+        { id: 'p2', firstName: 'Bob', lastName: 'Johnson', clinicId, createdBy: callingUserId, dateOfBirth: Timestamp.fromDate(new Date('1985-02-15T00:00:00Z')), createdAt: now, updatedAt: now },
       ];
-      mockGetPatientsByClinicService.mockResolvedValueOnce(mockPatients);
+      mockGetPatientsByClinicService.mockResolvedValueOnce(mockPatientsFromService);
 
       const result = await getPatientsAction(callingUserId);
 
       expect(result.success).toBe(true);
-      expect(result.patients).toEqual(mockPatients);
+      expect(result.patients).toBeDefined();
+      expect(result.patients?.length).toBe(2);
+      
+      const aliceClient = result.patients?.find(p => p.id === 'p1');
+      expect(aliceClient).toBeDefined();
+      expect(aliceClient?.firstName).toBe('Alice');
+      expect(aliceClient?.dateOfBirth).toBe('1990-01-01'); // Correctly stringified YYYY-MM-DD
+      expect(typeof aliceClient?.createdAt).toBe('string'); // ISO string
+      expect(typeof aliceClient?.updatedAt).toBe('string'); // ISO string
+      expect(aliceClient?.contact?.email).toBe('alice@test.com');
+
+      const bobClient = result.patients?.find(p => p.id === 'p2');
+      expect(bobClient?.dateOfBirth).toBe('1985-02-15');
+
+
       expect(mockGetUserProfile).toHaveBeenCalledWith(callingUserId);
       expect(mockGetPatientsByClinicService).toHaveBeenCalledWith(clinicId);
     });
@@ -157,28 +175,17 @@ describe('patientActions', () => {
   });
 });
 
-// Helper para test de ZodSchema
+
 declare module 'zod' {
   interface ZodError {
-    issues: ZodIssue[]; // Asegurar que ZodIssue[] sea el tipo correcto
+    issues: ZodIssue[]; 
   }
-   interface ZodIssue { // Añadir esta interfaz si no está definida globalmente por las dependencias de test
+   interface ZodIssue { 
     path: (string | number)[];
     message: string;
     code: string;
-    [key: string]: any; // Para otras propiedades que pueda tener ZodIssue
+    [key: string]: any; 
   }
 }
-// Esto es necesario porque errorDetails puede ser `ZodIssue[]` y necesitamos acceder a `field` (que es `path[0]`)
-// y `message` en las aserciones de prueba.
-// Normalmente, @types/jest o una librería de testing similar proveería esto,
-// pero si no, podemos extenderlo aquí o castear en la prueba.
-// La solución más limpia es asegurar que el tipado de ZodIssue esté disponible.
-// El error real era `Property 'field' does not exist on type 'ZodIssue'`,
-// porque ZodIssue tiene `path: (string | number)[]` no un `field: string`.
-// Corregido en la prueba para usar `path: ['firstName']`.
 
-// Las pruebas fueron corregidas para usar `path: ['firstName']` en lugar de `field: 'firstName'`
-// y para manejar `clinicId: undefined as any` para simular un clinicId faltante en un perfil.
-// También se corrigió la validación de la fecha de nacimiento.
-
+    
