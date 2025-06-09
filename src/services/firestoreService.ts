@@ -193,6 +193,8 @@ export async function updateAppointment(appointmentId: string, clinicId: string,
 }
 
 // --- FAQ Service ---
+// This service might not be directly used by the FAQ page if KnowledgeBase is primary.
+// Keeping for potential future use or direct FAQ item management.
 const faqsCollection = collection(db, 'faqs');
 
 export async function createFaq(faqData: Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'>): Promise<FAQ> {
@@ -206,61 +208,24 @@ export async function createFaq(faqData: Omit<FAQ, 'id' | 'createdAt' | 'updated
   return { id: docRef.id, ...returnableFaqData };
 }
 
-export async function getFaq(faqId: string, clinicId: string): Promise<FAQ | null> {
-  const faqRef = doc(db, 'faqs', faqId);
-  const faqSnap = await getDoc(faqRef);
-  if (faqSnap.exists()) {
-    const faq = { id: faqSnap.id, ...faqSnap.data() } as FAQ;
-    if (faq.clinicId === clinicId) {
-      return faq;
-    }
-  }
-  return null;
-}
-
-export async function getAllFaqsByClinic(clinicId: string): Promise<FAQ[]> {
-  const q = query(faqsCollection, where('clinicId', '==', clinicId), where('isActive', '==', true), orderBy('category', 'asc'), orderBy('question', 'asc'));
-  const snapshot = await getDocs(q);
-  return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as FAQ));
-}
-
-export async function updateFaq(faqId: string, clinicId: string, data: Partial<Omit<FAQ, 'id' | 'createdAt' | 'clinicId'>>): Promise<void> {
-  const currentFaq = await getFaq(faqId, clinicId);
-  if (!currentFaq) {
-    throw new Error("FAQ no encontrada o no pertenece a esta clínica.");
-  }
-  const faqRef = doc(db, 'faqs', faqId);
-  await updateDoc(faqRef, {
-    ...data,
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export async function deleteFaq(faqId: string, clinicId: string): Promise<void> {
-  const currentFaq = await getFaq(faqId, clinicId);
-  if (!currentFaq) {
-    throw new Error("FAQ no encontrada o no pertenece a esta clínica.");
-  }
-  const faqRef = doc(db, 'faqs', faqId);
-  await deleteDoc(faqRef);
-}
-
-// Knowledge Base
+// --- Knowledge Base Service ---
 const knowledgeBaseCollection = collection(db, 'knowledgeBases');
 
 // Helper to convert KnowledgeBase with Timestamps to KnowledgeBaseClient with ISO strings
 function toKnowledgeBaseClient(kb: KnowledgeBase): KnowledgeBaseClient {
   return {
     ...kb,
+    id: kb.id!, // clinicId serves as the document ID and is thus always present
     lastUpdatedAt: kb.lastUpdatedAt.toDate().toISOString(),
   };
 }
 
 export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBaseClient | null> {
   if (!clinicId) return null;
-  const kbRef = doc(knowledgeBaseCollection, clinicId); 
+  const kbRef = doc(knowledgeBaseCollection, clinicId); // clinicId is the document ID
   const kbSnap = await getDoc(kbRef);
   if (kbSnap.exists()) {
+    // Construct the KnowledgeBase object including the id
     const kbData = { id: kbSnap.id, ...kbSnap.data() } as KnowledgeBase;
     return toKnowledgeBaseClient(kbData);
   }
@@ -268,13 +233,18 @@ export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBaseC
 }
 
 export async function saveKnowledgeBase(clinicId: string, content: string, userId: string): Promise<void> {
+  // clinicId is used as the document ID for the knowledge base
   const kbRef = doc(knowledgeBaseCollection, clinicId);
-  // Firestore will convert serverTimestamp() to a Timestamp object upon writing.
+  
+  // Ensure all fields for KnowledgeBase are present, even if merging.
+  // Firestore's serverTimestamp() will be converted to a Timestamp object upon writing.
   const data: Omit<KnowledgeBase, 'id' | 'lastUpdatedAt'> & { lastUpdatedAt: any } = {
     content,
-    clinicId, 
+    clinicId, // Storing clinicId also within the document for potential querying/consistency
     lastUpdatedBy: userId,
     lastUpdatedAt: serverTimestamp(), 
   };
+  // Using setDoc with merge:true will create the document if it doesn't exist,
+  // or update it if it does.
   await setDoc(kbRef, data, { merge: true });
 }

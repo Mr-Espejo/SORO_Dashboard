@@ -2,6 +2,8 @@
 import { saveKnowledgeBaseAction } from '../knowledgeBaseActions';
 import * as firestoreService from '@/services/firestoreService';
 import type { UserProfile } from '@/types/firestore';
+import { Timestamp } from 'firebase/firestore';
+
 
 jest.mock('@/services/firestoreService', () => ({
   getUserProfile: jest.fn(),
@@ -20,9 +22,9 @@ describe('knowledgeBaseActions', () => {
       id: callingUserId,
       email: 'test@example.com',
       role: 'admin',
-      clinicId: 'some-other-clinic-id', // Podría ser diferente o igual a callingUserId
-      createdAt: {} as any, 
-      updatedAt: {} as any, 
+      clinicId: callingUserId, 
+      createdAt: Timestamp.now(),
+      updatedAt: Timestamp.now(),
     };
 
     beforeEach(() => {
@@ -41,7 +43,7 @@ describe('knowledgeBaseActions', () => {
       expect(result.error).toBe('Datos inválidos.');
       expect(result.errorDetails).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ message: 'La base de conocimientos debe tener al menos 10 caracteres.' }),
+          expect.objectContaining({ path: ['content'], message: 'La base de conocimientos debe tener al menos 10 caracteres.' }),
         ])
       );
     });
@@ -81,3 +83,16 @@ describe('knowledgeBaseActions', () => {
     });
   });
 });
+
+// Declaración para ZodIssue si no está disponible globalmente
+declare module 'zod' {
+    interface ZodError {
+      issues: ZodIssue[];
+    }
+    interface ZodIssue {
+      path: (string | number)[];
+      message: string;
+      code: string;
+      [key: string]: any;
+    }
+  }

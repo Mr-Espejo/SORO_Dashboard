@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useTransition, useEffect } from 'react';
+import React, { useState, useTransition, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,7 +13,7 @@ import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
 import { Loader2, Wand2, BookOpen, Lightbulb, Save } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
-import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService'; // Para carga inicial
+import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService';
 
 const initialKnowledgeBaseText = `
 - El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM. Cerramos los fines de semana.
@@ -26,7 +26,7 @@ const initialKnowledgeBaseText = `
 `.trim();
 
 export default function FaqHandlerPage() {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const [knowledgeBase, setKnowledgeBase] = useState<string>("");
   const [isLoadingKB, setIsLoadingKB] = useState<boolean>(true);
   const [question, setQuestion] = useState<string>("");
@@ -39,51 +39,36 @@ export default function FaqHandlerPage() {
   useEffect(() => {
     async function fetchKnowledgeBase() {
       if (user && user.uid) {
+        setIsLoadingKB(true);
+        // Para la base de conocimientos, el "clinicId" es el UID del usuario admin.
+        const clinicIdForKB = user.uid; 
         try {
-          // Asumimos que el clinicId está en el perfil del usuario
-          // Esta llamada a getKnowledgeBaseService es del lado del cliente, 
-          // para una app grande, podría ser una server action también.
-          // O el perfil del usuario podría tener el clinicId.
-          // Aquí necesitamos el clinicId. Asumimos que userProfile.clinicId es accesible
-          // de alguna forma o lo hardcodeamos para el ejemplo si no tenemos el perfil completo en useAuth.
-          // const userProfile = await getUserProfile(user.uid); // NO HACER ESTO EN EL CLIENTE DIRECTAMENTE
-          // Para este ejemplo, si no podemos obtener el clinicId de forma segura, usaremos un placeholder o el KB inicial.
-          // En una implementación real, el UserProfile con clinicId estaría disponible.
-          // Por ahora, si no hay KB en Firestore, usa el inicial.
-          
-          // Solución temporal: Obtener clinicId del perfil del usuario.
-          // Esto requiere que `useAuth` devuelva el `clinicId` o que hagamos otra llamada.
-          // Por simplicidad, si tu AuthContext no provee `clinicId`, esta lógica necesitará ajuste.
-          // Para este ejemplo, voy a simular que obtenemos el clinicId o usamos uno por defecto si no está.
-          // ¡ESTO ES UNA SIMPLIFICACIÓN! En producción, asegúrate que clinicId provenga del perfil de usuario de forma segura.
-          const clinicId = (user as any).clinicId || user.uid; // Ejemplo, si el uid del admin es el clinicId
-                                                          // o si el UserProfile está enriquecido en AuthContext
-
-          if (clinicId) { // Solo intenta cargar si tenemos un clinicId
-            const kbData = await getKnowledgeBaseService(clinicId);
-            if (kbData) {
-              setKnowledgeBase(kbData.content);
-            } else {
-              setKnowledgeBase(initialKnowledgeBaseText); // Usar el texto inicial si no hay nada en Firestore
-            }
+          const kbData = await getKnowledgeBaseService(clinicIdForKB);
+          if (kbData && kbData.content) {
+            setKnowledgeBase(kbData.content);
           } else {
-             setKnowledgeBase(initialKnowledgeBaseText); // Fallback si no hay clinicId
+            setKnowledgeBase(initialKnowledgeBaseText); 
+            toast({
+              title: "Base de Conocimientos Inicial",
+              description: "Se ha cargado una base de conocimientos de ejemplo. Edítala y guárdala.",
+              variant: "default",
+            });
           }
-
         } catch (e) {
           console.error("Error al cargar la base de conocimientos:", e);
-          setKnowledgeBase(initialKnowledgeBaseText); // Usar el texto inicial en caso de error
+          setKnowledgeBase(initialKnowledgeBaseText);
           toast({
             title: "Error de Carga",
-            description: "No se pudo cargar la base de conocimientos existente.",
+            description: "No se pudo cargar la base de conocimientos. Se usará el texto inicial.",
             variant: "destructive",
           });
         } finally {
           setIsLoadingKB(false);
         }
-      } else {
+      } else if (!user) {
+        // Si no hay usuario, no intentar cargar, mostrar el texto inicial
+        setKnowledgeBase(initialKnowledgeBaseText);
         setIsLoadingKB(false);
-        setKnowledgeBase(initialKnowledgeBaseText); // Si no hay usuario, usa el texto inicial
       }
     }
     fetchKnowledgeBase();
@@ -150,9 +135,9 @@ export default function FaqHandlerPage() {
     });
   };
 
-  if (isLoadingKB) {
+  if (isLoadingKB && user) { // Solo mostrar cargador si hay un usuario y estamos esperando KB
      return (
-        <div className="flex items-center justify-center space-x-2 h-40">
+        <div className="flex items-center justify-center space-x-2 h-60">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
           <p>Cargando base de conocimientos...</p>
         </div>
@@ -170,7 +155,7 @@ export default function FaqHandlerPage() {
           <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
           <CardDescription>
             Actualice esta base de conocimientos con la información que sus pacientes preguntan con frecuencia.
-            La IA usará esto para responder preguntas. El contenido se guarda automáticamente para su clínica.
+            La IA usará esto para responder preguntas. El contenido se guarda automáticamente para su clínica (identificada por su ID de usuario).
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -180,7 +165,7 @@ export default function FaqHandlerPage() {
             onChange={(e) => setKnowledgeBase(e.target.value)}
             rows={10}
             className="min-h-[200px] bg-card/50"
-            disabled={isSavePending}
+            disabled={isSavePending || !user}
           />
         </CardContent>
         <CardFooter>
@@ -208,10 +193,10 @@ export default function FaqHandlerPage() {
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               className="bg-card/50"
-              disabled={isAiPending}
+              disabled={isAiPending || !user}
             />
           </div>
-          <Button onClick={handleGetAnswer} disabled={isAiPending || !knowledgeBase.trim()} className="w-full md:w-auto">
+          <Button onClick={handleGetAnswer} disabled={isAiPending || !knowledgeBase.trim() || !user} className="w-full md:w-auto">
             {isAiPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (

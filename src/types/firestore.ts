@@ -103,15 +103,16 @@ export interface FAQ {
 }
 
 export interface KnowledgeBase {
-  id?: string; // clinicId
+  id?: string; // Will be the clinicId (or user.uid for admin)
   content: string;
-  clinicId: string;
+  clinicId: string; // Redundant if id is clinicId, but good for queries if ever needed
   lastUpdatedAt: Timestamp;
-  lastUpdatedBy: string; // userId
+  lastUpdatedBy: string; // userId of the user who last updated it
 }
 
 // Client-safe version of KnowledgeBase
 export interface KnowledgeBaseClient extends Omit<KnowledgeBase, 'lastUpdatedAt'> {
+  id: string;
   lastUpdatedAt: string; // ISO string
 }
 
