@@ -125,3 +125,23 @@ export interface AuthUserSyncData {
   photoURL: string | null;
 }
 
+// --- WhatsApp Integration Types ---
+export type WhatsappStatus = 'DISCONNECTED' | 'PENDING_QR_SCAN' | 'CONNECTED' | 'ERROR' | 'LOADING';
+
+export interface ClinicWhatsappSession {
+  id?: string; // Firestore document ID, same as clinicId
+  clinicId: string;
+  status: WhatsappStatus;
+  qrData?: string | null; // The string data for QR code generation
+  sessionData?: string | null; // Placeholder for actual whatsapp-web.js session JSON
+  lastUpdatedAt: Timestamp;
+  lastConnectionAttempt?: Timestamp | null;
+  errorMessage?: string | null;
+}
+
+// Client-safe version of ClinicWhatsappSession
+export interface ClinicWhatsappSessionClient extends Omit<ClinicWhatsappSession, 'lastUpdatedAt' | 'lastConnectionAttempt'> {
+  id: string;
+  lastUpdatedAt: string; // ISO string
+  lastConnectionAttempt?: string | null; // ISO string
+}

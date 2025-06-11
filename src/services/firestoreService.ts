@@ -2,7 +2,18 @@
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
-import type { UserProfile, Patient, Appointment, FAQ, KnowledgeBase, AuthUserSyncData, KnowledgeBaseClient } from '@/types/firestore';
+import type { 
+  UserProfile, 
+  Patient, 
+  Appointment, 
+  FAQ, 
+  KnowledgeBase, 
+  AuthUserSyncData, 
+  KnowledgeBaseClient,
+  ClinicWhatsappSession,
+  ClinicWhatsappSessionClient,
+  WhatsappStatus
+} from '@/types/firestore';
 import { 
   collection, 
   doc, 
@@ -193,8 +204,6 @@ export async function updateAppointment(appointmentId: string, clinicId: string,
 }
 
 // --- FAQ Service ---
-// This service might not be directly used by the FAQ page if KnowledgeBase is primary.
-// Keeping for potential future use or direct FAQ item management.
 const faqsCollection = collection(db, 'faqs');
 
 export async function createFaq(faqData: Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'>): Promise<FAQ> {
@@ -215,17 +224,16 @@ const knowledgeBaseCollection = collection(db, 'knowledgeBases');
 function toKnowledgeBaseClient(kb: KnowledgeBase): KnowledgeBaseClient {
   return {
     ...kb,
-    id: kb.id!, // clinicId serves as the document ID and is thus always present
+    id: kb.id!, 
     lastUpdatedAt: kb.lastUpdatedAt.toDate().toISOString(),
   };
 }
 
 export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBaseClient | null> {
   if (!clinicId) return null;
-  const kbRef = doc(knowledgeBaseCollection, clinicId); // clinicId is the document ID
+  const kbRef = doc(knowledgeBaseCollection, clinicId); 
   const kbSnap = await getDoc(kbRef);
   if (kbSnap.exists()) {
-    // Construct the KnowledgeBase object including the id
     const kbData = { id: kbSnap.id, ...kbSnap.data() } as KnowledgeBase;
     return toKnowledgeBaseClient(kbData);
   }
@@ -233,18 +241,65 @@ export async function getKnowledgeBase(clinicId: string): Promise<KnowledgeBaseC
 }
 
 export async function saveKnowledgeBase(clinicId: string, content: string, userId: string): Promise<void> {
-  // clinicId is used as the document ID for the knowledge base
   const kbRef = doc(knowledgeBaseCollection, clinicId);
-  
-  // Ensure all fields for KnowledgeBase are present, even if merging.
-  // Firestore's serverTimestamp() will be converted to a Timestamp object upon writing.
   const data: Omit<KnowledgeBase, 'id' | 'lastUpdatedAt'> & { lastUpdatedAt: any } = {
     content,
-    clinicId, // Storing clinicId also within the document for potential querying/consistency
+    clinicId, 
     lastUpdatedBy: userId,
     lastUpdatedAt: serverTimestamp(), 
   };
-  // Using setDoc with merge:true will create the document if it doesn't exist,
-  // or update it if it does.
   await setDoc(kbRef, data, { merge: true });
+}
+
+// --- WhatsApp Session Service ---
+const whatsappSessionsCollection = collection(db, 'whatsappSessions');
+
+export async function getWhatsappSession(clinicId: string): Promise<ClinicWhatsappSession | null> {
+  if (!clinicId) return null;
+  const sessionRef = doc(whatsappSessionsCollection, clinicId);
+  const sessionSnap = await getDoc(sessionRef);
+  if (sessionSnap.exists()) {
+    return { id: sessionSnap.id, ...sessionSnap.data() } as ClinicWhatsappSession;
+  }
+  return null;
+}
+
+export async function saveWhatsappSession(
+  clinicId: string, 
+  data: Partial<Omit<ClinicWhatsappSession, 'id' | 'clinicId' | 'lastUpdatedAt'>> & {status: WhatsappStatus}
+): Promise<ClinicWhatsappSession> {
+  const sessionRef = doc(whatsappSessionsCollection, clinicId);
+  const now = Timestamp.now(); // Using client-side timestamp for immediate feedback
+  
+  const sessionToSave: Partial<ClinicWhatsappSession> = {
+    ...data,
+    clinicId: clinicId,
+    lastUpdatedAt: now, // Will be serverTimestamp on actual write if merge:true and field exists
+  };
+
+  if (data.status === 'PENDING_QR_SCAN') {
+    sessionToSave.lastConnectionAttempt = now;
+  }
+  
+  await setDoc(sessionRef, { ...sessionToSave, lastUpdatedAt: serverTimestamp() }, { merge: true });
+  
+  // Construct the full object for return, simulating serverTimestamp
+  const fullSessionData: ClinicWhatsappSession = {
+    id: clinicId,
+    clinicId: clinicId,
+    status: data.status,
+    qrData: data.qrData !== undefined ? data.qrData : (await getDoc(sessionRef)).data()?.qrData, // keep existing if not provided
+    sessionData: data.sessionData !== undefined ? data.sessionData : (await getDoc(sessionRef)).data()?.sessionData,
+    lastUpdatedAt: now,
+    lastConnectionAttempt: sessionToSave.lastConnectionAttempt || (await getDoc(sessionRef)).data()?.lastConnectionAttempt,
+    errorMessage: data.errorMessage !== undefined ? data.errorMessage : (await getDoc(sessionRef)).data()?.errorMessage,
+  };
+  return fullSessionData;
+}
+
+
+export async function deleteWhatsappSession(clinicId: string): Promise<void> {
+  if (!clinicId) return;
+  const sessionRef = doc(whatsappSessionsCollection, clinicId);
+  await deleteDoc(sessionRef);
 }
