@@ -24,17 +24,33 @@ const AppointmentCreateInputSchemaClient = z.object({
   patientId: z.string().min(1, "Debe seleccionar un paciente."),
   patientName: z.string(), // Se poblará programáticamente
   service: z.string().min(1, "El tipo de servicio es requerido."),
-  startDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha y hora de inicio inválida."),
-  endDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha y hora de fin inválida."),
+  startDateTime: z.string()
+    .min(1, "La fecha y hora de inicio es requerida.")
+    .refine((val) => {
+        const inputDate = new Date(val);
+        const today = new Date();
+        today.setHours(0, 0, 0, 0); // Start of today
+        return inputDate >= today;
+      },
+      {
+        message: "La fecha de la cita no puede ser en el pasado.",
+      }
+    ),
+  endDateTime: z.string().min(1, "La fecha y hora de fin es requerida."),
   notes: z.string().max(500, "Las notas no pueden exceder los 500 caracteres.").optional(),
 }).refine(data => {
-  try {
-    return new Date(data.endDateTime) > new Date(data.startDateTime);
-  } catch (e) { return false; }
+  // This check should only run if both dates are valid strings
+  if (data.startDateTime && data.endDateTime) {
+      try {
+        return new Date(data.endDateTime) > new Date(data.startDateTime);
+      } catch (e) { return false; }
+  }
+  return true;
 }, {
   message: "La fecha/hora de fin debe ser posterior a la fecha/hora de inicio.",
   path: ["endDateTime"],
 });
+
 
 type AppointmentFormValues = z.infer<typeof AppointmentCreateInputSchemaClient>;
 
@@ -45,6 +61,16 @@ export default function NewAppointmentPage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [patientsList, setPatientsList] = React.useState<PatientClient[]>([]);
   const [isLoadingPatients, setIsLoadingPatients] = React.useState(true);
+  const [minDateTime, setMinDateTime] = React.useState('');
+
+  React.useEffect(() => {
+    // Set the minimum datetime for the input to today
+    const today = new Date();
+    const year = today.getFullYear();
+    const month = (today.getMonth() + 1).toString().padStart(2, '0');
+    const day = today.getDate().toString().padStart(2, '0');
+    setMinDateTime(`${year}-${month}-${day}T00:00`);
+  }, []);
 
   const form = useForm<AppointmentFormValues>({
     resolver: zodResolver(AppointmentCreateInputSchemaClient),
@@ -224,7 +250,7 @@ export default function NewAppointmentPage() {
                     <FormItem>
                       <FormLabel>Fecha y Hora de Inicio</FormLabel>
                       <FormControl>
-                        <Input type="datetime-local" {...field} disabled={isSubmitting} />
+                        <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -237,7 +263,7 @@ export default function NewAppointmentPage() {
                     <FormItem>
                       <FormLabel>Fecha y Hora de Fin</FormLabel>
                       <FormControl>
-                        <Input type="datetime-local" {...field} disabled={isSubmitting} />
+                        <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -270,5 +296,3 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
-
-    
