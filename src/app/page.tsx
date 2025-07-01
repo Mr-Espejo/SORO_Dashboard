@@ -51,7 +51,7 @@ export default function HomePage() {
           </p>
           <div className="space-x-4">
             <Button size="lg" asChild>
-              <Link href="/register">Solicitar una Demostración</Link>
+              <Link href="/login">Solicitar una Demostración</Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
               <Link href="/#features">Más Información</Link>
@@ -101,7 +101,7 @@ export default function HomePage() {
             Únete al creciente número de profesionales dentales que eligen SORO™ para optimizar su práctica.
           </p>
           <Button size="lg" asChild>
-            <Link href="/register">Comienza Hoy Mismo</Link>
+            <Link href="/login">Comienza Hoy Mismo</Link>
           </Button>
         </div>
       </section>

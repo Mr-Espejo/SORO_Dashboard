@@ -1,39 +1,16 @@
-
 "use client";
 
-import Link from 'next/link';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { Separator } from '@/components/ui/separator';
 import { Loader2 } from 'lucide-react';
 import * as React from 'react';
-
-const loginSchema = z.object({
-  email: z.string().email({ message: "Dirección de correo electrónico inválida." }),
-  password: z.string().min(6, { message: "La contraseña debe tener al menos 6 caracteres." }),
-});
-
-type LoginFormValues = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
   const router = useRouter();
   const { signInWithGoogle, loading: authLoading, user } = useAuth(); 
   
-  const form = useForm<LoginFormValues>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-    },
-  });
-
   // Redirigir si el usuario ya está autenticado y la autenticación no está en curso
   React.useEffect(() => {
     if (user && !authLoading) {
@@ -43,94 +20,44 @@ export default function LoginPage() {
 
   // Si AuthContext está cargando (ej. verificando estado inicial, o procesando un inicio de sesión),
   // mostramos un cargador en lugar del formulario de login.
-  if (authLoading) {
+  if (authLoading && !user) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <Loader2 className="h-16 w-16 animate-spin text-primary" />
       </div>
     );
   }
-
-  // Si authLoading es false, y hay un usuario, el useEffect de arriba ya debería haber redirigido.
-  // Si no hay usuario, mostramos el formulario.
-
-  const onSubmit = (data: LoginFormValues) => {
-    console.log("Login data:", data);
-    alert("El inicio de sesión con correo y contraseña aún no está implementado.");
-  };
+  
+  // Si el usuario existe, el useEffect de arriba lo redirigirá. Mientras tanto, mostramos un cargador.
+  if (user) {
+     return (
+      <div className="flex items-center justify-center min-h-screen">
+        <Loader2 className="h-16 w-16 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   const handleGoogleSignIn = async () => {
-    // No necesitamos comprobar authLoading aquí porque si authLoading es true,
-    // el componente entero muestra un cargador (ver arriba).
-    // Los botones se deshabilitarán por su propia lógica de 'disabled' si es necesario.
     await signInWithGoogle();
   };
-
-  const isSubmittingOrAuthLoading = form.formState.isSubmitting || authLoading;
 
   return (
     <Card className="w-full max-w-md shadow-2xl">
       <CardHeader className="space-y-1 text-center">
-        <CardTitle className="font-headline text-2xl">Inicio de Sesión Clínica</CardTitle>
-        <CardDescription>Ingresa tus credenciales para acceder a tu panel de SORO™.</CardDescription>
+        <CardTitle className="font-headline text-2xl">Acceso a la Clínica</CardTitle>
+        <CardDescription>Usa tu cuenta de Google para acceder a tu panel de SORO™.</CardDescription>
       </CardHeader>
-      <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)}>
-          <CardContent className="space-y-4">
-            <FormField
-              control={form.control}
-              name="email"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Dirección de Correo Electrónico</FormLabel>
-                  <FormControl>
-                    <Input type="email" placeholder="tu@ejemplo.com" {...field} disabled={isSubmittingOrAuthLoading} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="password"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Contraseña</FormLabel>
-                  <FormControl>
-                    <Input type="password" placeholder="••••••••" {...field} disabled={isSubmittingOrAuthLoading} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </CardContent>
-          <CardFooter className="flex flex-col space-y-4">
-            <Button type="submit" className="w-full" disabled={isSubmittingOrAuthLoading}>
-              {form.formState.isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Iniciar Sesión
-            </Button>
-            
-            <div className="relative w-full my-2">
-              <Separator />
-              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-card px-2 text-xs text-muted-foreground">
-                O
-              </span>
-            </div>
-
-            <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={isSubmittingOrAuthLoading}>
-              {authLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
-              Continuar con Google
-            </Button>
-            
-            <p className="text-sm text-muted-foreground">
-              ¿No tienes una cuenta?{' '}
-              <Link href="/register" className="font-medium text-primary hover:underline">
-                Regístrate aquí
-              </Link>
-            </p>
-          </CardFooter>
-        </form>
-      </Form>
+      <CardContent>
+          <Button variant="outline" className="w-full" onClick={handleGoogleSignIn} disabled={authLoading}>
+            {authLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
+            Continuar con Google
+          </Button>
+      </CardContent>
+      <CardFooter className="flex justify-center">
+        <p className="text-xs text-muted-foreground text-center px-4">
+          Tu cuenta de clínica se creará automáticamente en tu primer inicio de sesión.
+        </p>
+      </CardFooter>
     </Card>
   );
 }
