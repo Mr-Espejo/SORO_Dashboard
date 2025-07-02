@@ -12,7 +12,9 @@ import type {
   KnowledgeBaseClient,
   ClinicWhatsappSession,
   ClinicWhatsappSessionClient,
-  WhatsappStatus
+  WhatsappStatus,
+  ChatbotDailyStats,
+  ChatbotDailyStatsClient
 } from '@/types/firestore';
 import { 
   collection, 
@@ -302,4 +304,43 @@ export async function deleteWhatsappSession(clinicId: string): Promise<void> {
   if (!clinicId) return;
   const sessionRef = doc(whatsappSessionsCollection, clinicId);
   await deleteDoc(sessionRef);
+}
+
+
+// --- Chatbot Stats Service ---
+const chatbotStatsCollection = collection(db, 'chatbotStats');
+
+function toChatbotDailyStatsClient(stats: ChatbotDailyStats): ChatbotDailyStatsClient {
+    return {
+        ...stats,
+        id: stats.id!,
+        lastUpdatedAt: stats.lastUpdatedAt.toDate().toISOString(),
+    };
+}
+
+export async function getChatbotStatsForToday(clinicId: string): Promise<ChatbotDailyStatsClient | null> {
+    if (!clinicId) return null;
+    
+    const today = new Date();
+    const dateString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    
+    const statsDocRef = doc(chatbotStatsCollection, clinicId, 'daily', dateString);
+    const statsSnap = await getDoc(statsDocRef);
+
+    if (statsSnap.exists()) {
+        const statsData = { id: statsSnap.id, ...statsSnap.data() } as ChatbotDailyStats;
+        return toChatbotDailyStatsClient(statsData);
+    }
+    
+    // If no stats for today, return a default object with zeros
+    return {
+        id: dateString,
+        clinicId,
+        date: dateString,
+        messagesHandled: 0,
+        appointmentsScheduled: 0,
+        faqsAnswered: 0,
+        escalations: 0,
+        lastUpdatedAt: new Date().toISOString()
+    };
 }

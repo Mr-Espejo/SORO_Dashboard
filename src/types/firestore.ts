@@ -145,3 +145,20 @@ export interface ClinicWhatsappSessionClient extends Omit<ClinicWhatsappSession,
   lastUpdatedAt: string; // ISO string
   lastConnectionAttempt?: string | null; // ISO string
 }
+
+// --- Chatbot Stats Types ---
+export interface ChatbotDailyStats {
+  id?: string; // YYYY-MM-DD
+  clinicId: string;
+  date: string; // YYYY-MM-DD
+  messagesHandled: number;
+  appointmentsScheduled: number;
+  faqsAnswered: number;
+  escalations: number;
+  lastUpdatedAt: Timestamp;
+}
+
+export interface ChatbotDailyStatsClient extends Omit<ChatbotDailyStats, 'id' | 'lastUpdatedAt'> {
+    id: string;
+    lastUpdatedAt: string; // ISO String
+}

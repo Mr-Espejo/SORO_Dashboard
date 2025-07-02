@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Loader2, Bot, Settings, BarChart3, QrCode, CheckCircle, XCircle, LinkIcon, Info, Zap } from "lucide-react";
-import QRCodeStyling from "qrcode.react"; // Changed from qrcode.react as it provides more styling options.
+import QRCodeStyling from "qrcode.react";
 import Image from "next/image";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -14,9 +14,10 @@ import {
   generateWhatsappQrAction,
   disconnectWhatsappAction,
   getWhatsappConnectionStatusAction,
-  simulateWhatsappReadyAction, // For testing/prototype
+  simulateWhatsappReadyAction,
 } from '@/app/actions/whatsappActions';
-import type { WhatsappStatus } from '@/types/firestore';
+import { getTodayChatbotStatsAction } from '@/app/actions/chatbotActions';
+import type { WhatsappStatus, ChatbotDailyStatsClient } from '@/types/firestore';
 
 const POLLING_INTERVAL = 5000; // 5 seconds
 
@@ -26,9 +27,12 @@ export default function ChatbotPage() {
 
   const [status, setStatus] = useState<WhatsappStatus>('LOADING');
   const [qrCodeData, setQrCodeData] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false); // For button actions
+  const [isLoading, setIsLoading] = useState(false);
   const [pageError, setPageError] = useState<string | null>(null);
   const [pollingIntervalId, setPollingIntervalId] = useState<NodeJS.Timeout | null>(null);
+  
+  const [stats, setStats] = useState<ChatbotDailyStatsClient | null>(null);
+  const [isLoadingStats, setIsLoadingStats] = useState(false);
 
   const fetchStatus = useCallback(async (showLoadingSpinner = false) => {
     if (!user?.uid) {
@@ -64,8 +68,8 @@ export default function ChatbotPage() {
   }, [user?.uid, pollingIntervalId]);
 
   useEffect(() => {
-    fetchStatus(true); // Initial fetch with page loading indicator
-  }, [fetchStatus]); // fetchStatus is memoized with useCallback
+    fetchStatus(true);
+  }, [fetchStatus]);
 
   useEffect(() => {
     if (status === 'PENDING_QR_SCAN' && !pollingIntervalId && user?.uid) {
@@ -80,6 +84,23 @@ export default function ChatbotPage() {
     };
   }, [status, user?.uid, fetchStatus, pollingIntervalId]);
 
+  useEffect(() => {
+    if (status === 'CONNECTED' && user?.uid && !stats) {
+      setIsLoadingStats(true);
+      getTodayChatbotStatsAction(user.uid)
+        .then(result => {
+          if (result.success && result.stats) {
+            setStats(result.stats);
+          } else {
+            console.error("Failed to load chatbot stats:", result.error);
+            setStats(null); // Set to null on error to show 'Error' message
+          }
+        })
+        .finally(() => {
+          setIsLoadingStats(false);
+        });
+    }
+  }, [status, user?.uid, stats]);
 
   const handleConnect = async () => {
     if (!user?.uid) {
@@ -123,7 +144,7 @@ export default function ChatbotPage() {
         toast({ title: "Desconectado", description: result.message });
       } else {
         setPageError(result.error || "No se pudo desconectar.");
-        setStatus('ERROR'); // Or keep current status if preferred
+        setStatus('ERROR');
         toast({ title: "Error al Desconectar", description: result.error, variant: "destructive" });
       }
     } catch (error) {
@@ -135,20 +156,18 @@ export default function ChatbotPage() {
     }
   };
   
-  // For prototype/testing purposes
   const handleSimulateReady = async () => {
     if (!user?.uid) return;
     setIsLoading(true);
     const result = await simulateWhatsappReadyAction(user.uid);
     if (result.success) {
       toast({ title: "Simulación Exitosa", description: "WhatsApp marcado como conectado." });
-      fetchStatus(); // Re-fetch status to update UI
+      fetchStatus();
     } else {
       toast({ title: "Error Simulación", description: result.error, variant: "destructive" });
     }
     setIsLoading(false);
   };
-
 
   const renderStatusIndicator = () => {
     switch (status) {
@@ -167,11 +186,16 @@ export default function ChatbotPage() {
     }
   };
 
+  const renderStatValue = (value: number | undefined) => {
+    if (isLoadingStats) return <Loader2 className="h-5 w-5 animate-spin" />;
+    if (value === undefined) return <p className="font-semibold text-lg text-destructive">Error</p>;
+    return <p className="font-semibold text-lg">{value}</p>;
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
         <h2 className="text-2xl font-semibold font-headline">IA Conversacional SORO™</h2>
-        {/* <Button variant="outline"> <Settings className="mr-2 h-4 w-4" /> Configurar Chatbot </Button> */}
       </div>
 
       <Card className="shadow-lg">
@@ -213,7 +237,6 @@ export default function ChatbotPage() {
                 {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Regenerar QR
               </Button>
-              {/* Button for prototype/testing simulation */}
               <Button onClick={handleSimulateReady} variant="secondary" size="sm" disabled={isLoading} className="mt-2">
                 {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Zap className="mr-2 h-4 w-4" />}
                 Simular Conexión Exitosa (Test)
@@ -245,33 +268,33 @@ export default function ChatbotPage() {
             <CardContent className="grid md:grid-cols-2 gap-6">
             <div className="space-y-4">
                 <div className="space-y-2">
-                <Button className="w-full md:w-auto">
+                <Button className="w-full md:w-auto" disabled>
                     <BarChart3 className="mr-2 h-4 w-4" /> Ver Analíticas (Próximamente)
                 </Button>
-                <Button variant="secondary" className="w-full md:w-auto ml-0 md:ml-2 mt-2 md:mt-0">
+                <Button variant="secondary" className="w-full md:w-auto ml-0 md:ml-2 mt-2 md:mt-0" disabled>
                     Probar Flujo del Chatbot (Próximamente)
                 </Button>
                 </div>
                 <Card className="mt-4 bg-card/30">
                 <CardHeader>
-                    <CardTitle className="text-base">Estadísticas Rápidas (Ejemplo)</CardTitle>
+                    <CardTitle className="text-base">Estadísticas Rápidas (Hoy)</CardTitle>
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-2 text-sm">
                     <div>
-                    <p className="text-muted-foreground">Mensajes Gestionados (24h):</p>
-                    <p className="font-semibold text-lg">128</p>
+                        <p className="text-muted-foreground">Mensajes Gestionados:</p>
+                        {renderStatValue(stats?.messagesHandled)}
                     </div>
                     <div>
-                    <p className="text-muted-foreground">Citas Agendadas (24h):</p>
-                    <p className="font-semibold text-lg">7</p>
+                        <p className="text-muted-foreground">Citas Agendadas:</p>
+                        {renderStatValue(stats?.appointmentsScheduled)}
                     </div>
                     <div>
-                    <p className="text-muted-foreground">FAQs Respondidas (24h):</p>
-                    <p className="font-semibold text-lg">42</p>
+                        <p className="text-muted-foreground">FAQs Respondidas:</p>
+                        {renderStatValue(stats?.faqsAnswered)}
                     </div>
                     <div>
-                    <p className="text-muted-foreground">Escalaciones al Personal:</p>
-                    <p className="font-semibold text-lg">3</p>
+                        <p className="text-muted-foreground">Escalaciones al Personal:</p>
+                        {renderStatValue(stats?.escalations)}
                     </div>
                 </CardContent>
                 </Card>
