@@ -40,7 +40,12 @@ import {
 
 function toUserProfileClient(profile: UserProfile): UserProfileClient {
   return {
-    ...profile,
+    id: profile.id,
+    email: profile.email,
+    displayName: profile.displayName,
+    photoURL: profile.photoURL,
+    role: profile.role,
+    clinicId: profile.clinicId,
     createdAt: profile.createdAt.toDate().toISOString(),
     updatedAt: profile.updatedAt.toDate().toISOString(),
   };
@@ -48,9 +53,15 @@ function toUserProfileClient(profile: UserProfile): UserProfileClient {
 
 function toPatientClient(patient: Patient): PatientClient {
   return {
-    ...patient,
     id: patient.id!,
+    clinicId: patient.clinicId,
+    firstName: patient.firstName,
+    lastName: patient.lastName,
     dateOfBirth: patient.dateOfBirth.toDate().toISOString().split('T')[0],
+    contact: patient.contact,
+    address: patient.address,
+    medicalHistorySummary: patient.medicalHistorySummary,
+    createdBy: patient.createdBy,
     createdAt: patient.createdAt.toDate().toISOString(),
     updatedAt: patient.updatedAt.toDate().toISOString(),
   };
@@ -58,8 +69,16 @@ function toPatientClient(patient: Patient): PatientClient {
 
 function toAppointmentClient(appointment: Appointment): AppointmentClient {
   return {
-    ...appointment,
     id: appointment.id!,
+    clinicId: appointment.clinicId,
+    patientId: appointment.patientId,
+    patientName: appointment.patientName,
+    staffId: appointment.staffId,
+    staffName: appointment.staffName,
+    service: appointment.service,
+    status: appointment.status,
+    notes: appointment.notes,
+    createdBy: appointment.createdBy,
     startDateTime: appointment.startDateTime.toDate().toISOString(),
     endDateTime: appointment.endDateTime.toDate().toISOString(),
     createdAt: appointment.createdAt.toDate().toISOString(),
@@ -69,8 +88,13 @@ function toAppointmentClient(appointment: Appointment): AppointmentClient {
 
 function toFaqClient(faq: FAQ): FAQClient {
     return {
-      ...faq,
       id: faq.id!,
+      clinicId: faq.clinicId,
+      question: faq.question,
+      answer: faq.answer,
+      category: faq.category,
+      isActive: faq.isActive,
+      createdBy: faq.createdBy,
       createdAt: faq.createdAt.toDate().toISOString(),
       updatedAt: faq.updatedAt.toDate().toISOString(),
     };
@@ -78,8 +102,12 @@ function toFaqClient(faq: FAQ): FAQClient {
 
 function toClinicWhatsappSessionClient(session: ClinicWhatsappSession): ClinicWhatsappSessionClient {
   return {
-    ...session,
     id: session.id!,
+    clinicId: session.clinicId,
+    status: session.status,
+    qrData: session.qrData,
+    sessionData: session.sessionData,
+    errorMessage: session.errorMessage,
     lastUpdatedAt: session.lastUpdatedAt.toDate().toISOString(),
     lastConnectionAttempt: session.lastConnectionAttempt?.toDate().toISOString() || null,
   };
@@ -87,16 +115,23 @@ function toClinicWhatsappSessionClient(session: ClinicWhatsappSession): ClinicWh
 
 function toKnowledgeBaseClient(kb: KnowledgeBase): KnowledgeBaseClient {
   return {
-    ...kb,
-    id: kb.id!, 
+    id: kb.id!,
+    content: kb.content,
+    clinicId: kb.clinicId,
+    lastUpdatedBy: kb.lastUpdatedBy,
     lastUpdatedAt: kb.lastUpdatedAt.toDate().toISOString(),
   };
 }
 
 function toChatbotDailyStatsClient(stats: ChatbotDailyStats): ChatbotDailyStatsClient {
     return {
-        ...stats,
         id: stats.id!,
+        clinicId: stats.clinicId,
+        date: stats.date,
+        messagesHandled: stats.messagesHandled,
+        appointmentsScheduled: stats.appointmentsScheduled,
+        faqsAnswered: stats.faqsAnswered,
+        escalations: stats.escalations,
         lastUpdatedAt: stats.lastUpdatedAt.toDate().toISOString(),
     };
 }
@@ -126,7 +161,8 @@ export async function getUserProfile(userId: string): Promise<UserProfileClient 
   const userRef = doc(db, 'users', userId);
   const userSnap = await getDoc(userRef);
   if (userSnap.exists()) {
-    return toUserProfileClient(userSnap.data() as UserProfile);
+    // Cast to UserProfile to ensure type safety before passing to the serializer
+    return toUserProfileClient({ id: userSnap.id, ...userSnap.data() } as UserProfile);
   }
   return null;
 }
