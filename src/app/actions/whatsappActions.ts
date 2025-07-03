@@ -4,7 +4,8 @@
 import { 
   getUserProfile, 
   getWhatsappSession as getWhatsappSessionService,
-  sendCommandToWhatsappManager
+  sendCommandToWhatsappManager,
+  resetWhatsappSession as resetWhatsappSessionService,
 } from '@/services/firestoreService';
 import type { WhatsappStatus, ClinicWhatsappSessionClient } from '@/types/firestore';
 
@@ -53,9 +54,16 @@ export async function disconnectWhatsappAction(callingUserId: string): Promise<D
     }
     const clinicId = userProfile.clinicId;
 
+    // Send STOP command to kill any existing process
     await sendCommandToWhatsappManager(clinicId, 'STOP');
+
+    // Reset the session in Firestore to trigger the loading state on the frontend
+    await resetWhatsappSessionService(clinicId);
     
-    return { success: true, message: "Comando de detención enviado." };
+    // Immediately send a START command to get a new QR code
+    await sendCommandToWhatsappManager(clinicId, 'START');
+    
+    return { success: true, message: "Comando de reinicio enviado. El código QR aparecerá en breve." };
   } catch (error) {
     console.error("Error en disconnectWhatsappAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al desconectar.";

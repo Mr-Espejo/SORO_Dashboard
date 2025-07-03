@@ -261,6 +261,17 @@ export async function getWhatsappSession(clinicId: string): Promise<ClinicWhatsa
   return null;
 }
 
+export async function resetWhatsappSession(clinicId: string): Promise<void> {
+  const sessionRef = doc(db, 'whatsappSessions', clinicId);
+  await setDoc(sessionRef, {
+      status: 'LOADING',
+      lastUpdatedAt: serverTimestamp(),
+      qrData: null,
+      errorMessage: null,
+  }, { merge: true });
+}
+
+
 // --- WhatsApp Command Service ---
 const whatsappCommandsCollection = collection(db, 'whatsappCommands');
 
