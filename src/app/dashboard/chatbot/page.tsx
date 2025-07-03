@@ -46,7 +46,7 @@ export default function ChatbotPage() {
       if (result.success) {
         setStatus(result.status || 'DISCONNECTED');
         setQrCodeData(result.qrData || null);
-        setPageError(result.sessionClient?.errorMessage || null); // Show error messages from backend
+        setPageError(result.sessionClient?.errorMessage || null);
 
         if (result.status !== 'PENDING_QR_SCAN' && result.status !== 'LOADING' && pollingIntervalId) {
           clearInterval(pollingIntervalId);
@@ -146,7 +146,6 @@ export default function ChatbotPage() {
         toast({ title: "Desconectado", description: "La sesión ha sido terminada." });
       } else {
         setPageError(result.error || "No se pudo desconectar.");
-        // Don't set status to error, let the poller fetch the real state
         toast({ title: "Error al Desconectar", description: result.error, variant: "destructive" });
       }
     } catch (error) {
@@ -174,7 +173,7 @@ export default function ChatbotPage() {
     }
   };
 
-  const renderStatValue = (value: number | undefined) => {
+  const renderStatValue = (value: number | undefined | null) => {
     if (isLoadingStats) return <Loader2 className="h-5 w-5 animate-spin" />;
     if (value === undefined || value === null) return <p className="font-semibold text-lg">0</p>;
     return <p className="font-semibold text-lg">{value}</p>;
@@ -201,8 +200,13 @@ export default function ChatbotPage() {
               <XCircle className="h-4 w-4" />
               <AlertTitle>Error de Conexión del Bot</AlertTitle>
               <AlertDescription>
-                {pageError} <br />
-                Esto puede ocurrir si el bot no puede iniciarse. Por favor, revisa los logs de tu consola de backend para ver errores detallados (como 'Execution context was destroyed') e intenta reiniciar el servicio de backend.
+                {pageError}
+                {pageError?.includes('Execution context was destroyed') && (
+                  <div className="mt-2 text-xs bg-black/20 p-2 rounded-md">
+                    <p className="font-semibold">Sugerencia para este error:</p>
+                    <p>Este es un problema común de estabilidad de Puppeteer en tu backend. Asegúrate de que tu backend local tiene `puppeteer` como dependencia y estás usando los argumentos de lanzamiento recomendados (`--no-sandbox`, etc.). También intenta borrar la carpeta `.wwebjs_auth` y reiniciar el backend.</p>
+                  </div>
+                )}
               </AlertDescription>
             </Alert>
           )}
