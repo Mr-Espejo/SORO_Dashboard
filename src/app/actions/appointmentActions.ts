@@ -8,10 +8,9 @@ import {
   getAppointmentsByDateRange as getAppointmentsByDateRangeService,
   getUpcomingAppointments as getUpcomingAppointmentsService
 } from '@/services/firestoreService';
-import type { Appointment, AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
+import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
-// Zod Schema para la creación de citas (validación de entrada de la Server Action)
 const AppointmentCreateInputSchema = z.object({
   patientId: z.string().min(1, "El ID del paciente es requerido."),
   patientName: z.string().min(1, "El nombre del paciente es requerido."),
@@ -31,22 +30,6 @@ interface CreateAppointmentActionResult {
   error?: string;
   errorDetails?: z.ZodIssue[];
 }
-
-// Helper para convertir Appointment a AppointmentClient (serializar Timestamps)
-function toAppointmentClient(appointment: Appointment): AppointmentClient {
-  if (!appointment.id) {
-    throw new Error("Appointment ID is missing for client conversion");
-  }
-  return {
-    ...appointment,
-    id: appointment.id,
-    startDateTime: appointment.startDateTime.toDate().toISOString(),
-    endDateTime: appointment.endDateTime.toDate().toISOString(),
-    createdAt: appointment.createdAt.toDate().toISOString(),
-    updatedAt: appointment.updatedAt.toDate().toISOString(),
-  };
-}
-
 
 export async function createAppointmentAction(
   input: AppointmentCreateInput,
@@ -69,7 +52,7 @@ export async function createAppointmentAction(
 
     const { startDateTime, endDateTime, ...restOfInput } = validation.data;
 
-    const appointmentToCreate: Omit<Appointment, 'id' | 'createdAt' | 'updatedAt' | 'status'> = {
+    const appointmentToCreate = {
       ...restOfInput,
       startDateTime: Timestamp.fromDate(new Date(startDateTime)),
       endDateTime: Timestamp.fromDate(new Date(endDateTime)),
@@ -109,12 +92,11 @@ export async function getAppointmentsByDayAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    const targetDate = new Date(dateString + 'T00:00:00'); // Ensure parsing in local timezone initially, then UTC
+    const targetDate = new Date(dateString + 'T00:00:00');
     const startDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);
     const endDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59, 999);
 
-    const appointmentsDocs = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
-    const clientAppointments = appointmentsDocs.map(doc => toAppointmentClient(doc as Appointment));
+    const clientAppointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
     
     return { success: true, appointments: clientAppointments };
   } catch (error) {

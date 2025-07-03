@@ -42,10 +42,10 @@ export async function createFaqAction(
     const faqToCreate: Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'> = {
       question: validation.data.question,
       answer: validation.data.answer,
-      clinicId: userProfile.clinicId, // Use clinicId from user's profile
+      clinicId: userProfile.clinicId,
       createdBy: callingUserId,
-      isActive: true, // Default to active
-      category: "General", // Default category
+      isActive: true,
+      category: "General",
     };
 
     const createdFaq = await createFaqService(faqToCreate);

@@ -3,10 +3,9 @@
 
 import { z } from 'zod';
 import { getUserProfile, createPatient as createPatientService, getPatientsByClinic as getPatientsByClinicService } from '@/services/firestoreService';
-import type { Patient, PatientCreateInput, PatientClient } from '@/types/firestore';
+import type { PatientCreateInput, PatientClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
-// Zod Schema para la creación de pacientes
 const PatientCreateInputSchemaClient = z.object({
   firstName: z.string().min(1, "El nombre es requerido."),
   lastName: z.string().min(1, "El apellido es requerido."),
@@ -52,7 +51,7 @@ export async function createPatientAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    const patientToCreate: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'> = {
+    const patientToCreate = {
       ...validation.data,
       dateOfBirth: Timestamp.fromDate(new Date(validation.data.dateOfBirth)), 
       clinicId: userProfile.clinicId,
@@ -70,23 +69,9 @@ export async function createPatientAction(
   }
 }
 
-// Helper para convertir Patient con Timestamps a PatientClient
-function toPatientClient(patient: Patient): PatientClient {
-  if (!patient.id) {
-    throw new Error("Patient ID is missing for client conversion");
-  }
-  return {
-    ...patient,
-    id: patient.id,
-    dateOfBirth: patient.dateOfBirth.toDate().toISOString().split('T')[0], // Formato YYYY-MM-DD
-    createdAt: patient.createdAt.toDate().toISOString(),
-    updatedAt: patient.updatedAt.toDate().toISOString(),
-  };
-}
-
 interface GetPatientsActionResult {
   success: boolean;
-  patients?: PatientClient[]; // Usar PatientClient
+  patients?: PatientClient[];
   error?: string;
 }
 
@@ -101,8 +86,7 @@ export async function getPatientsAction(callingUserId: string): Promise<GetPatie
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    const patientsDocs = await getPatientsByClinicService(userProfile.clinicId); // Devuelve Patient[] (con Timestamps)
-    const clientPatients = patientsDocs.map(doc => toPatientClient(doc as Patient)); // Convertir a PatientClient
+    const clientPatients = await getPatientsByClinicService(userProfile.clinicId);
     return { success: true, patients: clientPatients };
   } catch (error) {
     console.error("Error en getPatientsAction:", error);

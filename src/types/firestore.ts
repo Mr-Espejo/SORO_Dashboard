@@ -1,4 +1,3 @@
-
 import type { Timestamp } from 'firebase/firestore';
 
 export interface UserProfile {
@@ -100,6 +99,12 @@ export interface FAQ {
   createdAt: Timestamp;
   updatedAt: Timestamp;
   createdBy: string; // UID del usuario que creó la FAQ
+}
+
+export interface FAQClient extends Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'> {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
 }
 
 export interface KnowledgeBase {

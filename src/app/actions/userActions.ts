@@ -3,9 +3,7 @@
 
 import { z } from 'zod';
 import { getUserProfile, createUserProfile } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfile, UserProfileClient } from '@/types/firestore';
-// Timestamp no es necesario aquí porque las funciones de servicio devuelven objetos con Timestamps,
-// y los convertiremos a strings.
+import type { AuthUserSyncData, UserProfileClient } from '@/types/firestore';
 
 const AuthUserSyncDataSchema = z.object({
   uid: z.string().min(1),
@@ -16,18 +14,9 @@ const AuthUserSyncDataSchema = z.object({
 
 interface SyncUserProfileResult {
   success: boolean;
-  profile?: UserProfileClient | null; // Usar UserProfileClient
+  profile?: UserProfileClient | null;
   error?: string;
   isNewUser?: boolean;
-}
-
-// Helper para convertir UserProfile con Timestamps a UserProfileClient con ISO strings
-function toUserProfileClient(profile: UserProfile): UserProfileClient {
-  return {
-    ...profile,
-    createdAt: profile.createdAt.toDate().toISOString(),
-    updatedAt: profile.updatedAt.toDate().toISOString(),
-  };
 }
 
 export async function syncUserProfile(
@@ -45,27 +34,25 @@ export async function syncUserProfile(
   }
 
   try {
-    let userProfileDoc = await getUserProfile(uid); // Devuelve UserProfile (con Timestamps) o null
+    let userProfile = await getUserProfile(uid);
     let isNewUser = false;
 
-    if (!userProfileDoc) {
+    if (!userProfile) {
+      isNewUser = true;
       const newUserProfileData = {
         email,
         displayName,
         photoURL,
         clinicId: uid, 
-        role: 'admin' as UserProfile['role'],
+        role: 'admin' as const,
       };
-      userProfileDoc = await createUserProfile(uid, newUserProfileData); // Devuelve UserProfile (con Timestamps)
-      isNewUser = true;
+      userProfile = await createUserProfile(uid, newUserProfileData);
     }
     
-    if (userProfileDoc) {
-      const clientProfile = toUserProfileClient(userProfileDoc);
-      return { success: true, profile: clientProfile, isNewUser };
+    if (userProfile) {
+      return { success: true, profile: userProfile, isNewUser };
     }
-    // Este caso teóricamente no debería ocurrir si userProfileDoc se obtiene o crea correctamente.
-    // createUserProfile devuelve UserProfile, no UserProfile | null.
+
     return { success: false, error: "No se pudo obtener o crear el perfil de usuario.", isNewUser: false };
 
   } catch (error) {

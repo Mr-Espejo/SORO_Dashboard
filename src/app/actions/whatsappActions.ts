@@ -6,19 +6,7 @@ import {
   getWhatsappSession as getWhatsappSessionService,
   sendCommandToWhatsappManager
 } from '@/services/firestoreService';
-import type { WhatsappStatus, ClinicWhatsappSessionClient, ClinicWhatsappSession } from '@/types/firestore';
-
-// Helper to convert ClinicWhatsappSession to ClinicWhatsappSessionClient
-function toClinicWhatsappSessionClient(session: ClinicWhatsappSession | null): ClinicWhatsappSessionClient | null {
-  if (!session) return null;
-  return {
-    ...session,
-    id: session.id!,
-    lastUpdatedAt: session.lastUpdatedAt.toDate().toISOString(),
-    lastConnectionAttempt: session.lastConnectionAttempt?.toDate().toISOString() || null,
-  };
-}
-
+import type { WhatsappStatus, ClinicWhatsappSessionClient } from '@/types/firestore';
 
 interface StartConnectionResult {
   success: boolean;
@@ -38,7 +26,6 @@ export async function startWhatsappConnectionAction(callingUserId: string): Prom
     }
     const clinicId = userProfile.clinicId;
 
-    // Send a 'START' command to the backend manager via Firestore
     await sendCommandToWhatsappManager(clinicId, 'START');
 
     return { success: true, message: "Comando de inicio enviado al gestor de bots. El código QR aparecerá en breve si es necesario." };
@@ -66,11 +53,7 @@ export async function disconnectWhatsappAction(callingUserId: string): Promise<D
     }
     const clinicId = userProfile.clinicId;
 
-    // Send a 'STOP' command to the backend manager
     await sendCommandToWhatsappManager(clinicId, 'STOP');
-    
-    // As a backup, you could also directly update the status here, but it's better to let the manager do it.
-    // For a faster UI response, we can assume the command will be processed.
     
     return { success: true, message: "Comando de detención enviado." };
   } catch (error) {
@@ -84,7 +67,7 @@ interface GetStatusResult {
   success: boolean;
   status?: WhatsappStatus;
   qrData?: string | null;
-  sessionClient?: ClinicWhatsappSessionClient | null; // For more detailed client data if needed
+  sessionClient?: ClinicWhatsappSessionClient | null;
   error?: string;
 }
 
@@ -104,8 +87,8 @@ export async function getWhatsappConnectionStatusAction(callingUserId: string): 
     return { 
       success: true, 
       status: session?.status || 'DISCONNECTED', 
-      qrData: session?.qrData,
-      sessionClient: toClinicWhatsappSessionClient(session)
+      qrData: session?.qrData || null,
+      sessionClient: session
     };
   } catch (error) {
     console.error("Error en getWhatsappConnectionStatusAction:", error);
