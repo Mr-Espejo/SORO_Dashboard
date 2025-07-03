@@ -46,7 +46,7 @@ export default function ChatbotPage() {
       if (result.success) {
         setStatus(result.status || 'DISCONNECTED');
         setQrCodeData(result.qrData || null);
-        if (result.status !== 'PENDING_QR_SCAN' && pollingIntervalId) {
+        if (result.status !== 'PENDING_QR_SCAN' && result.status !== 'LOADING' && pollingIntervalId) {
           clearInterval(pollingIntervalId);
           setPollingIntervalId(null);
         }
@@ -67,17 +67,16 @@ export default function ChatbotPage() {
   }, [user?.uid, pollingIntervalId]);
 
   useEffect(() => {
-    fetchStatus(true);
-  }, []); // Changed dependency to run once on mount
+    if(user?.uid) {
+      fetchStatus(true);
+    }
+  }, [user?.uid]);
 
   useEffect(() => {
-    // Start polling if we are pending a QR scan, or if the user just clicked connect
-    // and we expect a QR code to appear soon.
     if ((status === 'PENDING_QR_SCAN' || status === 'LOADING') && !pollingIntervalId && user?.uid) {
       const intervalId = setInterval(() => fetchStatus(false), POLLING_INTERVAL);
       setPollingIntervalId(intervalId);
     } else if (status !== 'PENDING_QR_SCAN' && status !== 'LOADING' && pollingIntervalId) {
-      // Stop polling if we are connected, disconnected, or in an error state.
       clearInterval(pollingIntervalId);
       setPollingIntervalId(null);
     }
@@ -95,7 +94,7 @@ export default function ChatbotPage() {
             setStats(result.stats);
           } else {
             console.error("Failed to load chatbot stats:", result.error);
-            setStats(null); // Set to null on error to show 'Error' message
+            setStats(null);
           }
         })
         .finally(() => {
@@ -111,12 +110,11 @@ export default function ChatbotPage() {
     }
     setIsLoading(true);
     setPageError(null);
-    setStatus('LOADING'); // Set status to loading to start polling immediately
+    setStatus('LOADING');
     try {
       const result = await startWhatsappConnectionAction(user.uid);
       if (result.success) {
         toast({ title: "Comando Enviado", description: result.message });
-        // The poller will now pick up the QR code when the backend creates it
       } else {
         setPageError(result.error || "No se pudo enviar el comando de inicio.");
         setStatus('ERROR');
@@ -143,7 +141,7 @@ export default function ChatbotPage() {
       if (result.success) {
         setStatus('DISCONNECTED');
         setQrCodeData(null);
-        toast({ title: "Desconectado", description: "Comando de detención enviado." });
+        toast({ title: "Desconectado", description: "La sesión ha sido terminada." });
       } else {
         setPageError(result.error || "No se pudo desconectar.");
         setStatus('ERROR');
@@ -177,7 +175,7 @@ export default function ChatbotPage() {
 
   const renderStatValue = (value: number | undefined) => {
     if (isLoadingStats) return <Loader2 className="h-5 w-5 animate-spin" />;
-    if (value === undefined) return <p className="font-semibold text-lg text-destructive">Error</p>;
+    if (value === undefined || value === null) return <p className="font-semibold text-lg">0</p>;
     return <p className="font-semibold text-lg">{value}</p>;
   };
 
@@ -200,8 +198,10 @@ export default function ChatbotPage() {
           {pageError && (
             <Alert variant="destructive">
               <XCircle className="h-4 w-4" />
-              <AlertTitle>Error</AlertTitle>
-              <AlertDescription>{pageError}</AlertDescription>
+              <AlertTitle>Error de Conexión</AlertTitle>
+              <AlertDescription>
+                {pageError} Si el problema persiste, es posible que el servicio del bot en el servidor necesite ser reiniciado.
+              </AlertDescription>
             </Alert>
           )}
 
