@@ -11,10 +11,9 @@ import Image from "next/image";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import {
-  generateWhatsappQrAction,
+  startWhatsappConnectionAction,
   disconnectWhatsappAction,
   getWhatsappConnectionStatusAction,
-  simulateWhatsappReadyAction,
 } from '@/app/actions/whatsappActions';
 import { getTodayChatbotStatsAction } from '@/app/actions/chatbotActions';
 import type { WhatsappStatus, ChatbotDailyStatsClient } from '@/types/firestore';
@@ -69,13 +68,16 @@ export default function ChatbotPage() {
 
   useEffect(() => {
     fetchStatus(true);
-  }, [fetchStatus]);
+  }, []); // Changed dependency to run once on mount
 
   useEffect(() => {
-    if (status === 'PENDING_QR_SCAN' && !pollingIntervalId && user?.uid) {
+    // Start polling if we are pending a QR scan, or if the user just clicked connect
+    // and we expect a QR code to appear soon.
+    if ((status === 'PENDING_QR_SCAN' || status === 'LOADING') && !pollingIntervalId && user?.uid) {
       const intervalId = setInterval(() => fetchStatus(false), POLLING_INTERVAL);
       setPollingIntervalId(intervalId);
-    } else if (status !== 'PENDING_QR_SCAN' && pollingIntervalId) {
+    } else if (status !== 'PENDING_QR_SCAN' && status !== 'LOADING' && pollingIntervalId) {
+      // Stop polling if we are connected, disconnected, or in an error state.
       clearInterval(pollingIntervalId);
       setPollingIntervalId(null);
     }
@@ -109,14 +111,14 @@ export default function ChatbotPage() {
     }
     setIsLoading(true);
     setPageError(null);
+    setStatus('LOADING'); // Set status to loading to start polling immediately
     try {
-      const result = await generateWhatsappQrAction(user.uid);
-      if (result.success && result.qrData) {
-        setQrCodeData(result.qrData);
-        setStatus('PENDING_QR_SCAN');
-        toast({ title: "Código QR Generado", description: result.message });
+      const result = await startWhatsappConnectionAction(user.uid);
+      if (result.success) {
+        toast({ title: "Comando Enviado", description: result.message });
+        // The poller will now pick up the QR code when the backend creates it
       } else {
-        setPageError(result.error || "No se pudo generar el código QR.");
+        setPageError(result.error || "No se pudo enviar el comando de inicio.");
         setStatus('ERROR');
         toast({ title: "Error al Conectar", description: result.error, variant: "destructive" });
       }
@@ -141,7 +143,7 @@ export default function ChatbotPage() {
       if (result.success) {
         setStatus('DISCONNECTED');
         setQrCodeData(null);
-        toast({ title: "Desconectado", description: result.message });
+        toast({ title: "Desconectado", description: "Comando de detención enviado." });
       } else {
         setPageError(result.error || "No se pudo desconectar.");
         setStatus('ERROR');
@@ -156,19 +158,6 @@ export default function ChatbotPage() {
     }
   };
   
-  const handleSimulateReady = async () => {
-    if (!user?.uid) return;
-    setIsLoading(true);
-    const result = await simulateWhatsappReadyAction(user.uid);
-    if (result.success) {
-      toast({ title: "Simulación Exitosa", description: "WhatsApp marcado como conectado." });
-      fetchStatus();
-    } else {
-      toast({ title: "Error Simulación", description: result.error, variant: "destructive" });
-    }
-    setIsLoading(false);
-  };
-
   const renderStatusIndicator = () => {
     switch (status) {
       case 'CONNECTED':
@@ -178,7 +167,7 @@ export default function ChatbotPage() {
       case 'DISCONNECTED':
         return <><XCircle className="h-5 w-5 text-red-500 mr-2" /> Chatbot Desconectado</>;
       case 'LOADING':
-        return <><Loader2 className="h-5 w-5 animate-spin mr-2" /> Cargando estado...</>;
+        return <><Loader2 className="h-5 w-5 animate-spin mr-2" /> Solicitando conexión...</>;
       case 'ERROR':
         return <><XCircle className="h-5 w-5 text-red-500 mr-2" /> Error de Conexión</>;
       default:
@@ -190,7 +179,7 @@ export default function ChatbotPage() {
     if (isLoadingStats) return <Loader2 className="h-5 w-5 animate-spin" />;
     if (value === undefined) return <p className="font-semibold text-lg text-destructive">Error</p>;
     return <p className="font-semibold text-lg">{value}</p>;
-  }
+  };
 
   return (
     <div className="space-y-6">
@@ -216,10 +205,10 @@ export default function ChatbotPage() {
             </Alert>
           )}
 
-          {status === 'DISCONNECTED' || status === 'ERROR' || status === 'LOADING' && !qrCodeData && (
+          {(status === 'DISCONNECTED' || status === 'ERROR') && (
             <Button onClick={handleConnect} disabled={isLoading || status === 'LOADING'} className="w-full md:w-auto">
               {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}
-              Conectar WhatsApp y Generar QR
+              Conectar WhatsApp
             </Button>
           )}
 
@@ -237,10 +226,6 @@ export default function ChatbotPage() {
                 {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Regenerar QR
               </Button>
-              <Button onClick={handleSimulateReady} variant="secondary" size="sm" disabled={isLoading} className="mt-2">
-                {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Zap className="mr-2 h-4 w-4" />}
-                Simular Conexión Exitosa (Test)
-              </Button>
             </div>
           )}
           
@@ -253,8 +238,7 @@ export default function ChatbotPage() {
         </CardContent>
         <CardFooter>
             <p className="text-xs text-muted-foreground">
-                Nota: Esta es una integración simulada. En un entorno real, `whatsapp-web.js` manejaría la conexión. 
-                El estado se sondea para simular actualizaciones.
+                Nota: La conexión es gestionada por un servicio de backend separado. El estado se actualiza mediante sondeo.
             </p>
         </CardFooter>
       </Card>

@@ -14,7 +14,8 @@ import type {
   ClinicWhatsappSessionClient,
   WhatsappStatus,
   ChatbotDailyStats,
-  ChatbotDailyStatsClient
+  ChatbotDailyStatsClient,
+  WhatsappCommand,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -304,6 +305,19 @@ export async function deleteWhatsappSession(clinicId: string): Promise<void> {
   if (!clinicId) return;
   const sessionRef = doc(whatsappSessionsCollection, clinicId);
   await deleteDoc(sessionRef);
+}
+
+// --- NEW: WhatsApp Command Service ---
+const whatsappCommandsCollection = collection(db, 'whatsappCommands');
+
+export async function sendCommandToWhatsappManager(clinicId: string, command: 'START' | 'STOP'): Promise<void> {
+    const commandData: Omit<WhatsappCommand, 'id'> = {
+        clinicId,
+        command,
+        createdAt: Timestamp.now(), // Client-side timestamp is fine for this
+    };
+    // Use addDoc to create a new command document with a unique ID
+    await addDoc(whatsappCommandsCollection, commandData);
 }
 
 

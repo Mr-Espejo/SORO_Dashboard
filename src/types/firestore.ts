@@ -146,6 +146,15 @@ export interface ClinicWhatsappSessionClient extends Omit<ClinicWhatsappSession,
   lastConnectionAttempt?: string | null; // ISO string
 }
 
+// Type for sending commands to the whatsapp backend manager
+export interface WhatsappCommand {
+    id?: string; // Firestore document ID
+    clinicId: string;
+    command: 'START' | 'STOP';
+    createdAt: Timestamp;
+}
+
+
 // --- Chatbot Stats Types ---
 export interface ChatbotDailyStats {
   id?: string; // YYYY-MM-DD

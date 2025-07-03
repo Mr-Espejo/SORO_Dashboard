@@ -1,15 +1,12 @@
 
 'use server';
 
-import { z } from 'zod';
 import { 
   getUserProfile, 
   getWhatsappSession as getWhatsappSessionService,
-  saveWhatsappSession as saveWhatsappSessionService,
-  // deleteWhatsappSession as deleteWhatsappSessionService // Not used yet, but good to have
+  sendCommandToWhatsappManager
 } from '@/services/firestoreService';
 import type { WhatsappStatus, ClinicWhatsappSessionClient, ClinicWhatsappSession } from '@/types/firestore';
-import { Timestamp } from 'firebase/firestore';
 
 // Helper to convert ClinicWhatsappSession to ClinicWhatsappSessionClient
 function toClinicWhatsappSessionClient(session: ClinicWhatsappSession | null): ClinicWhatsappSessionClient | null {
@@ -23,14 +20,13 @@ function toClinicWhatsappSessionClient(session: ClinicWhatsappSession | null): C
 }
 
 
-interface GenerateQrResult {
+interface StartConnectionResult {
   success: boolean;
-  qrData?: string;
   message?: string;
   error?: string;
 }
 
-export async function generateWhatsappQrAction(callingUserId: string): Promise<GenerateQrResult> {
+export async function startWhatsappConnectionAction(callingUserId: string): Promise<StartConnectionResult> {
   if (!callingUserId) {
     return { success: false, error: "Usuario no autenticado." };
   }
@@ -42,64 +38,16 @@ export async function generateWhatsappQrAction(callingUserId: string): Promise<G
     }
     const clinicId = userProfile.clinicId;
 
-    // --- SIMULATION: whatsapp-web.js QR generation ---
-    // In a real scenario, you would initialize a whatsapp-web.js client here.
-    // client.on('qr', (qr) => { /* save qr to Firestore, return to client */ });
-    // client.initialize();
-    const fakeQrData = `SIMULATED_QR_FOR_CLINIC_${clinicId}_${Date.now()}`;
-    // --- END SIMULATION ---
+    // Send a 'START' command to the backend manager via Firestore
+    await sendCommandToWhatsappManager(clinicId, 'START');
 
-    await saveWhatsappSessionService(clinicId, { 
-      status: 'PENDING_QR_SCAN', 
-      qrData: fakeQrData,
-      errorMessage: null, // Clear previous errors
-      sessionData: null, // Clear old session data
-    });
-
-    return { success: true, qrData: fakeQrData, message: "Escanee el código QR con WhatsApp." };
+    return { success: true, message: "Comando de inicio enviado al gestor de bots. El código QR aparecerá en breve si es necesario." };
   } catch (error) {
-    console.error("Error en generateWhatsappQrAction:", error);
-    const errorMessage = error instanceof Error ? error.message : "Error desconocido al generar QR.";
+    console.error("Error en startWhatsappConnectionAction:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al enviar el comando de inicio.";
     return { success: false, error: errorMessage };
   }
 }
-
-interface SimulateReadyResult {
-  success: boolean;
-  message?: string;
-  error?: string;
-}
-// This action is purely for prototyping to simulate the 'ready' event from whatsapp-web.js
-export async function simulateWhatsappReadyAction(callingUserId: string): Promise<SimulateReadyResult> {
-  if (!callingUserId) {
-    return { success: false, error: "Usuario no autenticado." };
-  }
-  try {
-    const userProfile = await getUserProfile(callingUserId);
-    if (!userProfile || !userProfile.clinicId) {
-      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
-    }
-    const clinicId = userProfile.clinicId;
-
-    // --- SIMULATION: whatsapp-web.js 'ready' event ---
-    // client.on('ready', () => { /* update status to CONNECTED */ });
-    // client.on('authenticated', (session) => { /* save session data */ });
-    // --- END SIMULATION ---
-
-    await saveWhatsappSessionService(clinicId, { 
-      status: 'CONNECTED', 
-      qrData: null, // QR no longer needed
-      // sessionData: "SIMULATED_SESSION_JSON_DATA" // In real app, save actual session
-      errorMessage: null,
-    });
-    return { success: true, message: "WhatsApp conectado (simulado)." };
-  } catch (error) {
-    console.error("Error en simulateWhatsappReadyAction:", error);
-    const errorMessage = error instanceof Error ? error.message : "Error desconocido en simulación.";
-    return { success: false, error: errorMessage };
-  }
-}
-
 
 interface DisconnectResult {
   success: boolean;
@@ -118,17 +66,13 @@ export async function disconnectWhatsappAction(callingUserId: string): Promise<D
     }
     const clinicId = userProfile.clinicId;
 
-    // --- SIMULATION: whatsapp-web.js client.destroy() or logout() ---
-    // await client.logout(); // or client.destroy();
-    // --- END SIMULATION ---
-
-    await saveWhatsappSessionService(clinicId, { 
-        status: 'DISCONNECTED', 
-        qrData: null, 
-        sessionData: null,
-        errorMessage: null,
-    });
-    return { success: true, message: "WhatsApp desconectado." };
+    // Send a 'STOP' command to the backend manager
+    await sendCommandToWhatsappManager(clinicId, 'STOP');
+    
+    // As a backup, you could also directly update the status here, but it's better to let the manager do it.
+    // For a faster UI response, we can assume the command will be processed.
+    
+    return { success: true, message: "Comando de detención enviado." };
   } catch (error) {
     console.error("Error en disconnectWhatsappAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al desconectar.";
