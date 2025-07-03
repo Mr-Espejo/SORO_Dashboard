@@ -46,6 +46,8 @@ export default function ChatbotPage() {
       if (result.success) {
         setStatus(result.status || 'DISCONNECTED');
         setQrCodeData(result.qrData || null);
+        setPageError(result.sessionClient?.errorMessage || null); // Show error messages from backend
+
         if (result.status !== 'PENDING_QR_SCAN' && result.status !== 'LOADING' && pollingIntervalId) {
           clearInterval(pollingIntervalId);
           setPollingIntervalId(null);
@@ -144,12 +146,11 @@ export default function ChatbotPage() {
         toast({ title: "Desconectado", description: "La sesión ha sido terminada." });
       } else {
         setPageError(result.error || "No se pudo desconectar.");
-        setStatus('ERROR');
+        // Don't set status to error, let the poller fetch the real state
         toast({ title: "Error al Desconectar", description: result.error, variant: "destructive" });
       }
     } catch (error) {
       setPageError("Error de red al intentar desconectar.");
-      setStatus('ERROR');
       toast({ title: "Error de Red", description: "No se pudo desconectar.", variant: "destructive" });
     } finally {
       setIsLoading(false);
@@ -163,7 +164,7 @@ export default function ChatbotPage() {
       case 'PENDING_QR_SCAN':
         return <><QrCode className="h-5 w-5 text-yellow-500 mr-2 animate-pulse" /> Esperando Escaneo QR</>;
       case 'DISCONNECTED':
-        return <><XCircle className="h-5 w-5 text-red-500 mr-2" /> Chatbot Desconectado</>;
+        return <><XCircle className="h-5 w-5 text-muted-foreground mr-2" /> Chatbot Desconectado</>;
       case 'LOADING':
         return <><Loader2 className="h-5 w-5 animate-spin mr-2" /> Solicitando conexión...</>;
       case 'ERROR':
@@ -198,9 +199,10 @@ export default function ChatbotPage() {
           {pageError && (
             <Alert variant="destructive">
               <XCircle className="h-4 w-4" />
-              <AlertTitle>Error de Conexión</AlertTitle>
+              <AlertTitle>Error de Conexión del Bot</AlertTitle>
               <AlertDescription>
-                {pageError} Si el problema persiste, es posible que el servicio del bot en el servidor necesite ser reiniciado.
+                {pageError} <br />
+                Esto puede ocurrir si el bot no puede iniciarse. Por favor, revisa los logs de tu consola de backend para ver errores detallados (como 'Execution context was destroyed') e intenta reiniciar el servicio de backend.
               </AlertDescription>
             </Alert>
           )}
