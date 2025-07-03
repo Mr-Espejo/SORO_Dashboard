@@ -57,13 +57,10 @@ export async function disconnectWhatsappAction(callingUserId: string): Promise<D
     // Send STOP command to kill any existing process
     await sendCommandToWhatsappManager(clinicId, 'STOP');
 
-    // Reset the session in Firestore to trigger the loading state on the frontend
+    // Reset the session in Firestore to show disconnected state on the frontend
     await resetWhatsappSessionService(clinicId);
     
-    // Immediately send a START command to get a new QR code
-    await sendCommandToWhatsappManager(clinicId, 'START');
-    
-    return { success: true, message: "Comando de reinicio enviado. El código QR aparecerá en breve." };
+    return { success: true, message: "Comando de desconexión enviado. La sesión ha sido terminada." };
   } catch (error) {
     console.error("Error en disconnectWhatsappAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al desconectar.";
@@ -79,7 +76,7 @@ interface GetStatusResult {
   error?: string;
 }
 
-export async function getWhatsappConnectionStatusAction(callingUserId: string): Promise<GetStatusResult> {
+export async function getWhatsappConnectionStatusAction(callingUserId:string): Promise<GetStatusResult> {
   if (!callingUserId) {
     return { success: false, error: "Usuario no autenticado.", status: 'DISCONNECTED' };
   }
