@@ -145,6 +145,7 @@ const patientsCollection = collection(db, 'patients');
 export async function createPatient(patientData: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'>): Promise<PatientClient> {
   const now = serverTimestamp();
   const docRef = await addDoc(patientsCollection, { ...patientData, createdAt: now, updatedAt: now });
+  // Since serverTimestamp() is a sentinel, we create a client-side timestamp for the immediate return
   const newPatient: Patient = { id: docRef.id, ...patientData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
   return toPatientClient(newPatient);
 }
