@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useTransition, useEffect } from 'react';
@@ -10,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { answerFAQ, type AnswerFAQInput, type AnswerFAQOutput } from '@/ai/flows/answer-faq';
 import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
-import { createFaqAction, type FaqCreateInput } from '@/app/actions/faqActions'; // Import new action
+import { createFaqAction, type FaqCreateInput } from '@/app/actions/faqActions';
 import { Loader2, Wand2, BookOpen, Lightbulb, Save, PlusCircle } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
@@ -27,7 +26,7 @@ const initialKnowledgeBaseText = `
 `.trim();
 
 export default function FaqHandlerPage() {
-  const { user } = useAuth(); // userProfile no es necesario aquí directamente si usamos user.uid
+  const { user } = useAuth();
   const [knowledgeBase, setKnowledgeBase] = useState<string>("");
   const [isLoadingKB, setIsLoadingKB] = useState<boolean>(true);
   const [question, setQuestion] = useState<string>("");
@@ -35,20 +34,20 @@ export default function FaqHandlerPage() {
   const [error, setError] = useState<string | null>(null);
   const [isAiPending, startAiTransition] = useTransition();
   const [isSavePending, startSaveTransition] = useTransition();
-  const [isSavingFaq, startSavingFaqTransition] = useTransition(); // New state for saving FAQ
+  const [isSavingFaq, startSavingFaqTransition] = useTransition();
   const { toast } = useToast();
 
   useEffect(() => {
     async function fetchKnowledgeBase() {
       if (user && user.uid) {
         setIsLoadingKB(true);
-        const clinicIdForKB = user.uid; 
+        const clinicIdForKB = user.uid;
         try {
           const kbData = await getKnowledgeBaseService(clinicIdForKB);
           if (kbData && kbData.content) {
             setKnowledgeBase(kbData.content);
           } else {
-            setKnowledgeBase(initialKnowledgeBaseText); 
+            setKnowledgeBase(initialKnowledgeBaseText);
             toast({
               title: "Base de Conocimientos Inicial",
               description: "Se ha cargado una base de conocimientos de ejemplo. Edítala y guárdala.",
@@ -74,14 +73,13 @@ export default function FaqHandlerPage() {
     fetchKnowledgeBase();
   }, [user, toast]);
 
-
   const handleGetAnswer = async () => {
-    if (!question.trim()) {
-      setError("Por favor, ingrese una pregunta.");
+    if (!user || !user.uid) {
+      toast({ title: "Error de autenticación", description: "Debes iniciar sesión para probar la IA.", variant: "destructive" });
       return;
     }
-    if (!knowledgeBase.trim()) {
-      setError("La base de conocimientos no puede estar vacía.");
+    if (!question.trim()) {
+      setError("Por favor, ingrese una pregunta.");
       return;
     }
 
@@ -92,7 +90,7 @@ export default function FaqHandlerPage() {
       try {
         const input: AnswerFAQInput = {
           question,
-          knowledgeBase,
+          clinicId: user.uid,
         };
         const result: AnswerFAQOutput = await answerFAQ(input);
         setAnswer(result.answer);
@@ -156,9 +154,6 @@ export default function FaqHandlerPage() {
           title: "FAQ Guardada",
           description: result.message || "La pregunta y respuesta han sido guardadas como FAQ.",
         });
-        // Optionally clear question/answer or disable button further
-        // setQuestion(""); 
-        // setAnswer(null);
       } else {
         toast({
           title: "Error al Guardar FAQ",
@@ -168,7 +163,6 @@ export default function FaqHandlerPage() {
       }
     });
   };
-
 
   if (isLoadingKB && user) {
      return (
@@ -215,7 +209,7 @@ export default function FaqHandlerPage() {
         <CardHeader>
           <CardTitle className="flex items-center"><Wand2 className="mr-2 h-6 w-6 text-primary" /> Preguntar a la IA</CardTitle>
           <CardDescription>
-            Pruebe el gestor de FAQ haciendo una pregunta basada en la base de conocimientos anterior.
+            Pruebe el gestor de FAQ haciendo una pregunta. La IA usará la base de conocimientos guardada.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -231,7 +225,7 @@ export default function FaqHandlerPage() {
               disabled={isAiPending || !user}
             />
           </div>
-          <Button onClick={handleGetAnswer} disabled={isAiPending || !knowledgeBase.trim() || !user || isLoadingKB} className="w-full md:w-auto">
+          <Button onClick={handleGetAnswer} disabled={isAiPending || !question.trim() || !user || isLoadingKB} className="w-full md:w-auto">
             {isAiPending ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : (
