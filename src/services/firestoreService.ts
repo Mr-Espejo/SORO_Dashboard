@@ -198,6 +198,25 @@ export async function getPatient(patientId: string, clinicId: string): Promise<P
   return null;
 }
 
+export async function getPatientByPhone(clinicId: string, phone: string): Promise<PatientClient | null> {
+    if (!clinicId || !phone) return null;
+    
+    const q = query(
+      patientsCollection, 
+      where('clinicId', '==', clinicId), 
+      where('contact.phone', '==', phone),
+      limit(1)
+    );
+    const snapshot = await getDocs(q);
+
+    if (snapshot.empty) {
+        return null;
+    }
+
+    const patientDoc = snapshot.docs[0];
+    return toPatientClient({ id: patientDoc.id, ...patientDoc.data() } as Patient);
+}
+
 export async function getPatientsByClinic(clinicId: string): Promise<PatientClient[]> {
   const q = query(patientsCollection, where('clinicId', '==', clinicId), orderBy('lastName', 'asc'));
   const snapshot = await getDocs(q);
