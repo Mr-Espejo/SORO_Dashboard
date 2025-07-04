@@ -18,7 +18,8 @@ import {
 import { getTodayChatbotStatsAction } from '@/app/actions/chatbotActions';
 import type { WhatsappStatus, ChatbotDailyStatsClient } from '@/types/firestore';
 
-const POLLING_INTERVAL = 5000; // 5 seconds
+const POLLING_INTERVAL = 5000; // 5 seconds for status
+const STATS_POLLING_INTERVAL = 10000; // 10 seconds for stats
 
 export default function ChatbotPage() {
   const { user } = useAuth();
@@ -32,6 +33,7 @@ export default function ChatbotPage() {
   
   const [stats, setStats] = useState<ChatbotDailyStatsClient | null>(null);
   const [isLoadingStats, setIsLoadingStats] = useState(false);
+  const [statsPollingIntervalId, setStatsPollingIntervalId] = useState<NodeJS.Timeout | null>(null);
 
   const fetchStatus = useCallback(async (showLoadingSpinner = false) => {
     if (!user?.uid) {
@@ -46,7 +48,14 @@ export default function ChatbotPage() {
       if (result.success) {
         setStatus(result.status || 'DISCONNECTED');
         setQrCodeData(result.qrData || null);
-        setPageError(result.sessionClient?.errorMessage || null);
+        
+        // Show specific error if provided, otherwise clear it.
+        const errorMessage = result.sessionClient?.errorMessage || null;
+        if (errorMessage && errorMessage.includes('Execution context was destroyed')) {
+             setPageError("Error de estabilidad del Bot (Execution context). Sugerencia: Detenga su backend local, borre la carpeta .wwebjs_auth y reinicie.");
+        } else {
+             setPageError(errorMessage);
+        }
 
         if (result.status !== 'PENDING_QR_SCAN' && result.status !== 'LOADING' && pollingIntervalId) {
           clearInterval(pollingIntervalId);
@@ -68,6 +77,26 @@ export default function ChatbotPage() {
     }
   }, [user?.uid, pollingIntervalId]);
 
+  const fetchStats = useCallback(async (showLoadingSpinner = false) => {
+      if (!user?.uid) return;
+      if (showLoadingSpinner) setIsLoadingStats(true);
+
+      try {
+          const result = await getTodayChatbotStatsAction(user.uid);
+          if (result.success) {
+              setStats(result.stats || null);
+          } else {
+              console.error("Failed to load chatbot stats:", result.error);
+              setStats(null);
+          }
+      } catch (err) {
+          console.error("Network error fetching stats:", err);
+      } finally {
+          if (showLoadingSpinner) setIsLoadingStats(false);
+      }
+  }, [user?.uid]);
+  
+  // Effect for fetching connection status
   useEffect(() => {
     if(user?.uid) {
       fetchStatus(true);
@@ -87,23 +116,21 @@ export default function ChatbotPage() {
     };
   }, [status, user?.uid, fetchStatus, pollingIntervalId]);
 
+  // Effect for fetching stats
   useEffect(() => {
-    if (status === 'CONNECTED' && user?.uid && !stats) {
-      setIsLoadingStats(true);
-      getTodayChatbotStatsAction(user.uid)
-        .then(result => {
-          if (result.success && result.stats) {
-            setStats(result.stats);
-          } else {
-            console.error("Failed to load chatbot stats:", result.error);
-            setStats(null);
-          }
-        })
-        .finally(() => {
-          setIsLoadingStats(false);
-        });
+    if (status === 'CONNECTED' && user?.uid && !statsPollingIntervalId) {
+        fetchStats(true); // Fetch immediately on connect
+        const intervalId = setInterval(() => fetchStats(false), STATS_POLLING_INTERVAL);
+        setStatsPollingIntervalId(intervalId);
+    } else if (status !== 'CONNECTED' && statsPollingIntervalId) {
+        clearInterval(statsPollingIntervalId);
+        setStatsPollingIntervalId(null);
+        setStats(null); // Clear stats when disconnected
     }
-  }, [status, user?.uid, stats]);
+    return () => {
+        if (statsPollingIntervalId) clearInterval(statsPollingIntervalId);
+    };
+  }, [status, user?.uid, fetchStats, statsPollingIntervalId]);
 
   const handleConnect = async () => {
     if (!user?.uid) {
@@ -117,6 +144,7 @@ export default function ChatbotPage() {
       const result = await startWhatsappConnectionAction(user.uid);
       if (result.success) {
         toast({ title: "Comando Enviado", description: result.message });
+        await fetchStatus(false); // Immediately fetch status
       } else {
         setPageError(result.error || "No se pudo enviar el comando de inicio.");
         setStatus('ERROR');
@@ -174,7 +202,7 @@ export default function ChatbotPage() {
   };
 
   const renderStatValue = (value: number | undefined | null) => {
-    if (isLoadingStats) return <Loader2 className="h-5 w-5 animate-spin" />;
+    if (isLoadingStats && stats === null) return <Loader2 className="h-5 w-5 animate-spin" />;
     if (value === undefined || value === null) return <p className="font-semibold text-lg">0</p>;
     return <p className="font-semibold text-lg">{value}</p>;
   };
@@ -201,12 +229,6 @@ export default function ChatbotPage() {
               <AlertTitle>Error de Conexión del Bot</AlertTitle>
               <AlertDescription>
                 {pageError}
-                {pageError?.includes('Execution context was destroyed') && (
-                  <div className="mt-2 text-xs bg-black/20 p-2 rounded-md">
-                    <p className="font-semibold">Sugerencia para este error:</p>
-                    <p>Este es un problema común de estabilidad de Puppeteer en tu backend. Asegúrate de que tu backend local tiene `puppeteer` como dependencia y estás usando los argumentos de lanzamiento recomendados (`--no-sandbox`, etc.). También intenta borrar la carpeta `.wwebjs_auth` y reiniciar el backend.</p>
-                  </div>
-                )}
               </AlertDescription>
             </Alert>
           )}
@@ -244,7 +266,7 @@ export default function ChatbotPage() {
         </CardContent>
         <CardFooter>
             <p className="text-xs text-muted-foreground">
-                Nota: La conexión es gestionada por un servicio de backend separado. El estado se actualiza mediante sondeo.
+                Nota: La conexión es gestionada por un servicio de backend separado. El estado se actualiza periódicamente.
             </p>
         </CardFooter>
       </Card>
@@ -306,3 +328,4 @@ export default function ChatbotPage() {
     </div>
   );
 }
+
