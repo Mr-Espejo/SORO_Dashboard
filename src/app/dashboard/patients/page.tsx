@@ -1,12 +1,12 @@
 
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PlusCircle, Search, User, Eye, Loader2 } from "lucide-react";
+import { PlusCircle, Search, User, Eye, Loader2, RotateCw } from "lucide-react";
 import Link from "next/link";
 import { getPatientsAction } from "@/app/actions/patientActions";
 import type { PatientClient } from '@/types/firestore';
@@ -19,35 +19,37 @@ export default function PatientsPage() {
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
+  const fetchPatients = useCallback(async () => {
+    if (!user || !user.uid) {
+      setFetchError("Usuario no autenticado. No se pueden cargar pacientes.");
+      setIsLoading(false);
+      setPatients([]);
+      return;
+    }
+
+    setIsLoading(true);
+    setFetchError(null);
+    try {
+      const result = await getPatientsAction(user.uid);
+      if (result.success && result.patients) {
+        setPatients(result.patients);
+      } else {
+        setFetchError(result.error || "Error desconocido al cargar pacientes.");
+        setPatients([]);
+      }
+    } catch (err) {
+      console.error("Error en getPatientsAction:", err);
+      setFetchError("Ocurrió un error al conectar con el servidor.");
+      setPatients([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [user]);
 
   useEffect(() => {
-    if (user && user.uid) {
-      setIsLoading(true);
-      setFetchError(null);
-      getPatientsAction(user.uid)
-        .then(result => {
-          if (result.success && result.patients) {
-            setPatients(result.patients);
-          } else {
-            setFetchError(result.error || "Error desconocido al cargar pacientes.");
-            setPatients([]); // Limpiar pacientes en caso de error
-          }
-        })
-        .catch(err => {
-          console.error("Error en getPatientsAction:", err);
-          setFetchError("Ocurrió un error al conectar con el servidor.");
-          setPatients([]);
-        })
-        .finally(() => {
-          setIsLoading(false);
-        });
-    } else if (!user && !isLoading) { // Solo actualiza si auth ya terminó y no hay usuario
-        setFetchError("Usuario no autenticado. No se pueden cargar pacientes.");
-        setIsLoading(false);
-        setPatients([]);
-    }
-    // No incluimos isLoading en las dependencias para evitar un bucle si user está cargando
-  }, [user]); 
+    fetchPatients();
+  }, [fetchPatients]);
+
 
   const filteredPatients = patients.filter(patient =>
     `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -72,7 +74,7 @@ export default function PatientsPage() {
           <CardDescription>Busque, vea y gestione los historiales clínicos de los pacientes.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center mb-4">
+          <div className="flex items-center mb-4 gap-2">
             <div className="relative w-full max-w-sm">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input 
@@ -84,6 +86,9 @@ export default function PatientsPage() {
                 disabled={isLoading || !!fetchError}
               />
             </div>
+            <Button variant="outline" size="icon" onClick={fetchPatients} disabled={isLoading} aria-label="Recargar lista">
+              {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RotateCw className="h-4 w-4" />}
+            </Button>
           </div>
 
           {isLoading && (
