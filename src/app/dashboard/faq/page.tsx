@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useState, useTransition, useEffect } from 'react';
@@ -8,7 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { getChatbotResponse, type ChatbotInput, type ChatbotResponse } from '@/ai/flows/chatbot-flow';
+import { getChatbotResponse } from '@/ai/flows/chatbot-flow';
+import type { ChatbotInput, ChatbotResponse } from '@/types/ai';
 import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
 import { Loader2, Wand2, BookOpen, Lightbulb, Save, Bot } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";

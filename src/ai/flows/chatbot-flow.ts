@@ -1,31 +1,17 @@
-
 'use server';
 
 /**
  * @fileOverview A multi-intent chatbot flow for a dental clinic.
  *
  * - getChatbotResponse - Main function to get a response from the chatbot.
- * - ChatbotInput - Input type for the chatbot.
- * - ChatbotResponse - Output type for the chatbot.
  */
 
 import {ai} from '@/ai/genkit';
 import {z} from 'genkit';
 import { getKnowledgeBase } from '@/services/firestoreService';
+import { ChatbotInputSchema, ChatbotResponseSchema, type ChatbotInput, type ChatbotResponse } from '@/types/ai';
 
-// Define schemas for input, output, and intents
-export const ChatbotInputSchema = z.object({
-  question: z.string().describe('The user\'s message to the chatbot.'),
-  clinicId: z.string().describe("The ID of the clinic."),
-  // conversationHistory: z.array(z.string()).optional().describe("History of the conversation."), // Optional for more context
-});
-export type ChatbotInput = z.infer<typeof ChatbotInputSchema>;
-
-export const ChatbotResponseSchema = z.object({
-  answer: z.string().describe('The chatbot\'s final response to the user.'),
-});
-export type ChatbotResponse = z.infer<typeof ChatbotResponseSchema>;
-
+// Define schemas for internal use
 const IntentSchema = z.object({
   intent: z.enum(['faq', 'schedule_appointment', 'greeting', 'other'])
     .describe('The primary intent of the user\'s message.'),
