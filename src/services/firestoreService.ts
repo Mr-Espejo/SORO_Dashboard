@@ -340,7 +340,6 @@ export async function sendCommandToWhatsappManager(clinicId: string, command: 'S
 }
 
 // --- Chatbot Stats Service ---
-const chatbotStatsCollection = collection(db, 'chatbotStats');
 
 export async function getChatbotStatsForToday(clinicId: string): Promise<ChatbotDailyStatsClient | null> {
     if (!clinicId) return null;
@@ -348,13 +347,15 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
     const today = new Date();
     const dateString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     
-    const statsDocRef = doc(chatbotStatsCollection, clinicId, 'daily', dateString);
+    // CORRECTED PATH: Reference the document in the subcollection correctly.
+    const statsDocRef = doc(db, 'chatbotStats', clinicId, 'daily', dateString);
     const statsSnap = await getDoc(statsDocRef);
 
     if (statsSnap.exists()) {
         return toChatbotDailyStatsClient({ id: statsSnap.id, ...statsSnap.data() } as ChatbotDailyStats);
     }
     
+    // Return a default object if no stats document exists for today.
     return {
         id: dateString,
         clinicId,

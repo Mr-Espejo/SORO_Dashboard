@@ -8,13 +8,16 @@ import { CalendarDays, Users, Bot, HelpCircle, Clock, HeartPulse, MessageSquare,
 import Link from "next/link";
 import { getPatientsAction } from "@/app/actions/patientActions";
 import { getUpcomingAppointmentsCountAction } from "@/app/actions/appointmentActions";
+import { getTodayChatbotStatsAction } from "@/app/actions/chatbotActions";
 import { useAuth } from '@/contexts/AuthContext';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import type { ChatbotDailyStatsClient } from '@/types/firestore';
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const [patientCount, setPatientCount] = useState<number | null>(null);
   const [upcomingAppointmentsCount, setUpcomingAppointmentsCount] = useState<number | null>(null);
+  const [chatbotStats, setChatbotStats] = useState<ChatbotDailyStatsClient | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,8 +28,9 @@ export default function DashboardPage() {
       Promise.all([
         getPatientsAction(user.uid),
         getUpcomingAppointmentsCountAction(user.uid),
+        getTodayChatbotStatsAction(user.uid),
       ])
-      .then(([patientResult, appointmentResult]) => {
+      .then(([patientResult, appointmentResult, statsResult]) => {
         if (patientResult.success && patientResult.patients) {
           setPatientCount(patientResult.patients.length);
         } else {
@@ -40,12 +44,22 @@ export default function DashboardPage() {
           setError(prev => prev ? `${prev}\nCitas: ${appointmentResult.error}` : `Citas: ${appointmentResult.error}`);
           setUpcomingAppointmentsCount(0); // Default to 0 on error
         }
+        
+        if (statsResult.success && statsResult.stats) {
+            setChatbotStats(statsResult.stats);
+        } else {
+            setError(prev => prev ? `${prev}\nEstadísticas del Bot: ${statsResult.error}` : `Estadísticas del Bot: ${statsResult.error}`);
+            // Provide a default object so the UI doesn't crash on null access
+            setChatbotStats({ id: '', clinicId: user.uid, date: '', messagesHandled: 0, faqsAnswered: 0, appointmentsScheduled: 0, escalations: 0, lastUpdatedAt: '' });
+        }
+
       })
       .catch(err => {
         console.error("Error fetching dashboard data:", err);
         setError("Error al cargar datos del panel.");
         setPatientCount(0);
         setUpcomingAppointmentsCount(0);
+        setChatbotStats({ id: '', clinicId: user.uid, date: '', messagesHandled: 0, faqsAnswered: 0, appointmentsScheduled: 0, escalations: 0, lastUpdatedAt: '' });
       })
       .finally(() => {
         setIsLoading(false);
@@ -54,20 +68,20 @@ export default function DashboardPage() {
         setError("Usuario no autenticado.");
         setIsLoading(false);
     }
-  }, [user]); //isLoading no es dependencia para evitar bucles
+  }, [user]);
 
   const renderStatValue = (value: number | null) => {
     if (isLoading) return <Loader2 className="h-5 w-5 animate-spin" />;
     if (value === null && error) return <span className="text-destructive text-sm">Error</span>;
-    if (value === null) return <Loader2 className="h-5 w-5 animate-spin" />; // Still loading specific stat or error
+    if (value === null) return <Loader2 className="h-5 w-5 animate-spin" />;
     return <div className="text-3xl font-bold">{value}</div>;
   };
   
   const summaryStats = [
     { title: "Citas Próximas", value: upcomingAppointmentsCount, icon: <CalendarDays className="h-6 w-6 text-primary" />, link: "/dashboard/appointments" },
     { title: "Pacientes Activos", value: patientCount, icon: <Users className="h-6 w-6 text-primary" />, link: "/dashboard/patients" },
-    { title: "Mensajes Nuevos (Bot)", value: 0, icon: <Bot className="h-6 w-6 text-primary" />, link: "/dashboard/chatbot" }, // Placeholder
-    { title: "FAQs Respondidas (Bot)", value: 0, icon: <HelpCircle className="h-6 w-6 text-primary" />, link: "/dashboard/faq" }, // Placeholder
+    { title: "Mensajes del Bot (Hoy)", value: chatbotStats?.messagesHandled ?? null, icon: <Bot className="h-6 w-6 text-primary" />, link: "/dashboard/chatbot" },
+    { title: "FAQs Respondidas (Hoy)", value: chatbotStats?.faqsAnswered ?? null, icon: <HelpCircle className="h-6 w-6 text-primary" />, link: "/dashboard/faq" },
   ];
 
   return (
@@ -76,7 +90,7 @@ export default function DashboardPage() {
          <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
             <AlertTitle>Error al Cargar Datos del Panel</AlertTitle>
-            <AlertDescription>{error}</AlertDescription>
+            <AlertDescription>{error.split('\n').map((line, i) => <p key={i}>{line}</p>)}</AlertDescription>
          </Alert>
       )}
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
