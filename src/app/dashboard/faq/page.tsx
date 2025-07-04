@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useTransition, useEffect } from 'react';
@@ -7,10 +8,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { answerFAQ, type AnswerFAQInput, type AnswerFAQOutput } from '@/ai/flows/answer-faq';
+import { getChatbotResponse, type ChatbotInput, type ChatbotResponse } from '@/ai/flows/chatbot-flow';
 import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
-import { createFaqAction, type FaqCreateInput } from '@/app/actions/faqActions';
-import { Loader2, Wand2, BookOpen, Lightbulb, Save, PlusCircle } from 'lucide-react';
+import { Loader2, Wand2, BookOpen, Lightbulb, Save, Bot } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
 import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService';
@@ -25,7 +25,7 @@ const initialKnowledgeBaseText = `
 - Hay estacionamiento disponible detrás del edificio de la clínica.
 `.trim();
 
-export default function FaqHandlerPage() {
+export default function ChatbotManagerPage() {
   const { user } = useAuth();
   const [knowledgeBase, setKnowledgeBase] = useState<string>("");
   const [isLoadingKB, setIsLoadingKB] = useState<boolean>(true);
@@ -34,16 +34,14 @@ export default function FaqHandlerPage() {
   const [error, setError] = useState<string | null>(null);
   const [isAiPending, startAiTransition] = useTransition();
   const [isSavePending, startSaveTransition] = useTransition();
-  const [isSavingFaq, startSavingFaqTransition] = useTransition();
   const { toast } = useToast();
 
   useEffect(() => {
     async function fetchKnowledgeBase() {
       if (user && user.uid) {
         setIsLoadingKB(true);
-        const clinicIdForKB = user.uid;
         try {
-          const kbData = await getKnowledgeBaseService(clinicIdForKB);
+          const kbData = await getKnowledgeBaseService(user.uid);
           if (kbData && kbData.content) {
             setKnowledgeBase(kbData.content);
           } else {
@@ -79,7 +77,7 @@ export default function FaqHandlerPage() {
       return;
     }
     if (!question.trim()) {
-      setError("Por favor, ingrese una pregunta.");
+      setError("Por favor, ingrese una pregunta o un saludo.");
       return;
     }
 
@@ -88,11 +86,13 @@ export default function FaqHandlerPage() {
 
     startAiTransition(async () => {
       try {
-        const input: AnswerFAQInput = {
+        const input: ChatbotInput = {
           question,
           clinicId: user.uid,
+          // En una conversación real, pasaríamos el historial
+          // conversationHistory: [], 
         };
-        const result: AnswerFAQOutput = await answerFAQ(input);
+        const result: ChatbotResponse = await getChatbotResponse(input);
         setAnswer(result.answer);
       } catch (e) {
         console.error("Error al obtener respuesta:", e);
@@ -133,37 +133,6 @@ export default function FaqHandlerPage() {
     });
   };
 
-  const handleSaveFaq = () => {
-    if (!user || !user.uid) {
-      toast({ title: "Error de Autenticación", description: "Debes iniciar sesión para guardar una FAQ.", variant: "destructive" });
-      return;
-    }
-    if (!question.trim() || !answer) {
-      toast({ title: "Error de Datos", description: "Se necesita una pregunta y una respuesta generada para guardar la FAQ.", variant: "destructive" });
-      return;
-    }
-
-    startSavingFaqTransition(async () => {
-      const faqInput: FaqCreateInput = {
-        question: question,
-        answer: answer,
-      };
-      const result = await createFaqAction(faqInput, user.uid);
-      if (result.success) {
-        toast({
-          title: "FAQ Guardada",
-          description: result.message || "La pregunta y respuesta han sido guardadas como FAQ.",
-        });
-      } else {
-        toast({
-          title: "Error al Guardar FAQ",
-          description: result.error || "No se pudo guardar la FAQ.",
-          variant: "destructive",
-        });
-      }
-    });
-  };
-
   if (isLoadingKB && user) {
      return (
         <div className="flex items-center justify-center space-x-2 h-60">
@@ -176,15 +145,15 @@ export default function FaqHandlerPage() {
   return (
     <div className="space-y-6">
       <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-semibold font-headline">Gestor de FAQ</h2>
+        <h2 className="text-2xl font-semibold font-headline">Configuración y Prueba del Chatbot</h2>
       </div>
 
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
           <CardDescription>
-            Actualice esta base de conocimientos con la información que sus pacientes preguntan con frecuencia.
-            La IA usará esto para responder preguntas.
+            La IA usará esta información para responder preguntas específicas de tu clínica.
+            Guarda los cambios antes de probar el bot.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -207,18 +176,18 @@ export default function FaqHandlerPage() {
 
       <Card className="shadow-lg">
         <CardHeader>
-          <CardTitle className="flex items-center"><Wand2 className="mr-2 h-6 w-6 text-primary" /> Preguntar a la IA</CardTitle>
+          <CardTitle className="flex items-center"><Bot className="mr-2 h-6 w-6 text-primary" /> Probar el Chatbot</CardTitle>
           <CardDescription>
-            Pruebe el gestor de FAQ haciendo una pregunta. La IA usará la base de conocimientos guardada.
+            Simula una conversación con el bot. Usará la última base de conocimientos guardada.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div>
-            <Label htmlFor="question">Pregunta del Paciente</Label>
+            <Label htmlFor="question">Mensaje del Paciente</Label>
             <Input
               id="question"
               type="text"
-              placeholder="Ej: ¿Cuál es su horario de atención?"
+              placeholder="Ej: Hola, ¿qué tal? o ¿Cuál es su horario?"
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               className="bg-card/50"
@@ -241,7 +210,7 @@ export default function FaqHandlerPage() {
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
           <AlertTitle>Generando Respuesta...</AlertTitle>
           <AlertDescription>
-            La IA está procesando su pregunta. Por favor espere un momento.
+            La IA está procesando tu mensaje. Por favor espere un momento.
           </AlertDescription>
         </Alert>
       )}
@@ -256,17 +225,11 @@ export default function FaqHandlerPage() {
       {answer && (
         <Card className="shadow-lg bg-primary/10 border-primary">
           <CardHeader>
-            <CardTitle className="text-primary">Respuesta Generada por IA</CardTitle>
+            <CardTitle className="text-primary">Respuesta del Chatbot</CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-foreground">{answer}</p>
           </CardContent>
-          <CardFooter>
-            <Button onClick={handleSaveFaq} disabled={isSavingFaq || !user}>
-              {isSavingFaq ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />}
-              Guardar como FAQ
-            </Button>
-          </CardFooter>
         </Card>
       )}
     </div>
