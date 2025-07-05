@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -42,8 +43,8 @@ function toUserProfileClient(profile: UserProfile): UserProfileClient {
   return {
     id: profile.id,
     email: profile.email,
-    displayName: profile.displayName,
-    photoURL: profile.photoURL,
+    displayName: profile.displayName ?? null,
+    photoURL: profile.photoURL ?? null,
     role: profile.role,
     clinicId: profile.clinicId,
     createdAt: profile.createdAt.toDate().toISOString(),
@@ -105,9 +106,9 @@ function toClinicWhatsappSessionClient(session: ClinicWhatsappSession): ClinicWh
     id: session.id!,
     clinicId: session.clinicId,
     status: session.status,
-    qrData: session.qrData,
-    sessionData: session.sessionData,
-    errorMessage: session.errorMessage,
+    qrData: session.qrData ?? null,
+    sessionData: session.sessionData ?? null,
+    errorMessage: session.errorMessage ?? null,
     lastUpdatedAt: session.lastUpdatedAt.toDate().toISOString(),
     lastConnectionAttempt: session.lastConnectionAttempt?.toDate().toISOString() || null,
   };
@@ -347,7 +348,8 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
     const today = new Date();
     const dateString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     
-    // CORRECTED PATH: Reference the document in the subcollection correctly.
+    console.log(`[Frontend] Buscando estadísticas para la clínica ${clinicId} en la fecha: ${dateString}`);
+    
     const statsDocRef = doc(db, 'chatbotStats', clinicId, 'daily', dateString);
     const statsSnap = await getDoc(statsDocRef);
 
@@ -355,7 +357,6 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
         return toChatbotDailyStatsClient({ id: statsSnap.id, ...statsSnap.data() } as ChatbotDailyStats);
     }
     
-    // Return a default object if no stats document exists for today.
     return {
         id: dateString,
         clinicId,
