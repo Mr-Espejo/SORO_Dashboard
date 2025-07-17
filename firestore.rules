@@ -1,80 +1,51 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // Helper function to check if the request is from an authenticated user
-    // and if the UID matches the document ID being accessed.
-    function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
-    }
-
-    // Helper function to validate data for a new user profile creation.
-    // This is used by the server action which might operate with request.auth == null.
-    function isValidNewUserProfileData(userId, data) {
-      return data.id == userId &&
-             data.email != null && // Email must exist
-             data.clinicId == userId && // For new admins, clinicId is their UID
-             data.role == 'admin' && // Default role for new sign-up
-             data.createdAt != null && // Timestamp should be there
-             data.updatedAt != null;
-    }
-
+  
+    // Allow users to read and write to their own profile document
     match /users/{userId} {
-      allow read: if isOwner(userId);
-
-      // Allow create if:
-      // 1. The user is creating their own profile (client-side authenticated SDK).
-      // OR
-      // 2. The data matches the structure of a new user profile being created
-      //    by our trusted server action (syncUserProfile). This part handles
-      //    the case where the server-side client SDK might have request.auth == null.
-      allow create: if isOwner(userId) || isValidNewUserProfileData(userId, request.resource.data);
-
-      allow update: if isOwner(userId)
-                    // Allow users to update only specific, non-critical fields
-                    && request.resource.data.diff(resource.data).affectedKeys()
-                       .hasOnly(['displayName', 'photoURL', 'updatedAt']);
-      allow delete: if false; // Generally, users should not delete their own profiles directly.
+      allow read, write: if request.auth != null && request.auth.uid == userId;
     }
 
+    // Allow authenticated users to read and write to collections associated with their clinic
+    // Assumes clinicId is stored on the document and the user's profile has a matching clinicId
+    function isUserInClinic(clinicId) {
+      return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == clinicId;
+    }
+
+    match /patients/{docId} {
+      allow read, write: if isUserInClinic(resource.data.clinicId);
+    }
+    
+    match /appointments/{docId} {
+      allow read, write: if isUserInClinic(resource.data.clinicId);
+    }
+
+    match /faqs/{docId} {
+      allow read, write: if isUserInClinic(resource.data.clinicId);
+    }
+
+    // Knowledge base is identified by clinicId (which is the user's UID for admins)
     match /knowledgeBases/{clinicId} {
-      // Clinic admin/staff can read and write their own clinic's knowledge base.
-      // Assumes user's profile (request.auth.token.clinicId) has clinicId.
-      // This requires custom claims or fetching user profile server-side to verify clinicId.
-      // For simplicity now, if request.auth.uid is the clinicId (admin's case).
-      allow read: if request.auth != null && request.auth.uid == clinicId;
-      allow write: if request.auth != null && request.auth.uid == clinicId;
+      allow read, write: if request.auth != null && request.auth.uid == clinicId;
     }
 
-    match /patients/{patientId} {
-      // Users can only interact with patients belonging to their clinic.
-      // This relies on fetching user profile server-side to get their actual clinicId
-      // and comparing it with resource.data.clinicId.
-      // For direct client access with rules, custom claims are better.
-      // Server Actions will enforce clinicId association.
-      allow read, write: if request.auth != null &&
-                           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == resource.data.clinicId;
-      allow create: if request.auth != null &&
-                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+    // Only the backend process should write to these collections.
+    // We deny client writes here for security.
+    match /whatsappSessions/{docId} {
+      allow read: if request.auth != null && request.auth.uid == resource.data.clinicId;
+      allow write: if false; 
     }
 
-    match /appointments/{appointmentId} {
-      // Similar logic to patients: check clinicId from user's profile.
-      allow read, write: if request.auth != null &&
-                           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == resource.data.clinicId;
-      allow create: if request.auth != null &&
-                      get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+    match /whatsappCommands/{docId} {
+      allow create: if request.auth != null; // Allow client to create commands
+      allow read, update, delete: if false; // Only backend should process/delete
     }
 
-    match /faqs/{faqId} {
-      // Assuming FAQs are managed per clinic.
-      allow read: if true; // Or restrict if FAQs are sensitive
-      allow write: if request.auth != null &&
-                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
-      allow create: if request.auth != null &&
-                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+    match /chatbotStats/{clinicId}/daily/{date} {
+      allow read: if isUserInClinic(clinicId);
+      allow write: if false; // Only backend should write stats
     }
   }
 }
