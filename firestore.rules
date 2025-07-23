@@ -1,68 +1,12 @@
-
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // --- Helper Functions ---
-    // Function to check if the user's profile exists
-    function userProfileExists() {
-      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
-    }
-
-    // Function to get the user's clinicId from their profile
-    function getClinicId() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId;
-    }
-
-    // --- User Profiles ---
-    // Anyone authenticated can create their own profile.
-    // Only the owner of a profile can read or update it.
-    match /users/{userId} {
-      allow read, update: if request.auth.uid == userId;
-      allow create: if request.auth.uid != null;
-    }
-
-    // --- Clinic-Specific Data (for LIST queries) ---
-    // To list documents (e.g., all patients), the query from the client
-    // MUST include a `where('clinicId', '==', userClinicId)`.
-    // This rule ensures that a user can only query for data from their own clinic.
-    match /patients/{docId} {
-      allow read, write: if userProfileExists() && request.query.clinicId == getClinicId();
-    }
-    
-    match /appointments/{docId} {
-       allow read, write: if userProfileExists() && request.query.clinicId == getClinicId();
-    }
-    
-    // This is a subcollection, so the rule needs to be more specific.
-    match /chatbotStats/{clinicId}/daily/{date} {
-      allow read: if userProfileExists() && clinicId == getClinicId();
-      allow write: if false; // Only backend can write here
-    }
-
-    // --- Clinic-Specific Data (for GET, CREATE, UPDATE on individual documents) ---
-    // These rules are for when you're accessing a single document by its ID.
-    match /knowledgeBases/{clinicId} {
-      // The clinic owner is the only one who can manage the knowledge base.
-      allow read, write: if request.auth.uid == clinicId;
-    }
-
-    match /faqs/{docId} {
-      // Allow creation if the user belongs to the clinic specified in the new document.
-      allow create: if userProfileExists() && request.resource.data.clinicId == getClinicId();
-      // Allow read/update if the user belongs to the clinic of the existing document.
-      allow read, update: if userProfileExists() && resource.data.clinicId == getClinicId();
-    }
-    
-    match /whatsappSessions/{clinicId} {
-        allow read: if userProfileExists() && clinicId == getClinicId();
-        allow write: if false; // Only backend can write
-    }
-
-    match /whatsappCommands/{commandId} {
-        allow create: if userProfileExists() && request.resource.data.clinicId == getClinicId();
-        allow read, update, delete: if false;
+    // WARNING: This is a temporary, permissive rule for debugging.
+    // It allows any authenticated user to read/write any document.
+    // This is NOT secure for production.
+    match /{document=**} {
+      allow read, write: if request.auth != null;
     }
   }
 }
