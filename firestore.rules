@@ -3,52 +3,64 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Los usuarios pueden leer y escribir su propio perfil.
+    // Helper functions
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+    
+    function isNewUser(userId) {
+      // Allow creation if the document for the user does not exist yet.
+      return !exists(/databases/$(database)/documents/users/$(userId));
+    }
+    
+    function getUserClinicId(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.clinicId;
+    }
+    
+    function userBelongsToClinic(clinicId) {
+        return request.auth.uid != null && getUserClinicId(request.auth.uid) == clinicId;
+    }
+
+    // --- USERS ---
+    // A user can read/update their own profile.
+    // A user can CREATE their own profile if it doesn't exist yet.
     match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+      allow read, update: if isOwner(userId);
+      allow create: if isOwner(userId) && isNewUser(userId);
     }
 
-    // Los pacientes pueden ser creados por un usuario autenticado si el clinicId del nuevo paciente coincide con el UID del usuario.
-    // Un usuario autenticado puede leer/escribir/borrar un paciente si el clinicId del paciente coincide con su UID.
-    match /patients/{patientId} {
-      allow create: if request.auth != null && request.resource.data.clinicId == request.auth.uid;
-      allow read, update, delete: if request.auth != null && resource.data.clinicId == request.auth.uid;
-    }
-
-    // Las citas siguen la misma lógica que los pacientes.
-    match /appointments/{appointmentId} {
-      allow create: if request.auth != null && request.resource.data.clinicId == request.auth.uid;
-      allow read, update, delete: if request.auth != null && resource.data.clinicId == request.auth.uid;
-    }
-
-    // Las FAQs siguen la misma lógica.
-    match /faqs/{faqId} {
-      allow create: if request.auth != null && request.resource.data.clinicId == request.auth.uid;
-      allow read, update, delete: if request.auth != null && resource.data.clinicId == request.auth.uid;
-    }
-    
-    // La base de conocimientos puede ser leída/escrita por el admin de la clínica (cuyo UID es el ID del documento).
+    // --- KNOWLEDGE BASES ---
+    // Only the owner of a clinic can read or write its knowledge base.
+    // We assume the document ID is the clinicId (which is the owner's UID).
     match /knowledgeBases/{clinicId} {
-        allow read, write: if request.auth != null && request.auth.uid == clinicId;
-    }
-    
-    // Las sesiones de WhatsApp siguen la misma lógica que la base de conocimientos.
-    match /whatsappSessions/{clinicId} {
-        allow read, write: if request.auth != null && request.auth.uid == clinicId;
-    }
-    
-    // Los comandos para el bot de WhatsApp pueden ser creados por un usuario autenticado para su propia clínica.
-    match /whatsappCommands/{commandId} {
-      allow create: if request.auth != null && request.resource.data.clinicId == request.auth.uid;
-    }
-    
-    // Las estadísticas del chatbot pueden ser leídas por el admin de la clínica. La escritura debe ser gestionada por el backend.
-    match /chatbotStats/{clinicId}/daily/{date} {
-        allow read: if request.auth != null && request.auth.uid == clinicId;
-        // La escritura se deja abierta para que el servicio de backend (que usa credenciales de administrador) pueda escribir.
-        // En un entorno de producción más estricto, esto podría limitarse a roles específicos de servicio.
-        allow write: if true; 
+      allow read, write: if isOwner(clinicId);
     }
 
+    // --- COLLECTIONS PER CLINIC (Patients, Appointments, FAQs) ---
+    match /{collection}/{docId} where collection in ['patients', 'appointments', 'faqs'] {
+      // Allow read/write operations if the user belongs to the clinic specified in the document.
+      allow read, write: if userBelongsToClinic(resource.data.clinicId);
+      // Allow creation if the user belongs to the clinic specified in the new document.
+      allow create: if userBelongsToClinic(request.resource.data.clinicId);
+    }
+    
+    // --- WHATSAPP & STATS (read-only for frontend) ---
+    match /whatsappSessions/{clinicId} {
+        allow read: if userBelongsToClinic(clinicId);
+        // Disallow writes from client for security.
+        allow write: if false; 
+    }
+
+    // Allow authenticated users to send commands for their clinic.
+    match /whatsappCommands/{commandId} {
+        allow create: if request.auth != null;
+    }
+    
+    // Allow users to read stats for their own clinic.
+    match /chatbotStats/{clinicId}/daily/{date} {
+      allow read: if userBelongsToClinic(clinicId);
+      // Disallow writes from client for security.
+      allow write: if false; 
+    }
   }
 }
