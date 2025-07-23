@@ -32,8 +32,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
-        // If user is logged in, try to fetch their Firestore profile.
-        // This makes sure the profile is always fresh.
         const profileSyncResult = await syncUserProfile({
             uid: currentUser.uid,
             email: currentUser.email,
@@ -44,17 +42,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (profileSyncResult.success && profileSyncResult.profile) {
             setUserProfile(profileSyncResult.profile);
         } else {
-            // ** FIX **: Don't treat a failed sync as a critical error.
-            // This can happen if the user is new and the profile doesn't exist yet,
-            // or if rules are still propagating. Allow the user to proceed.
-            // The app can function with just the basic auth 'user' object.
+            // This is a normal condition for a brand new user whose profile
+            // hasn't been created yet. We don't need to show a scary error.
+            // The profile will be created on the first sign-in action.
             setUserProfile(null);
-            console.warn("Could not sync user profile. This is expected for new users or if rules are strict. Error:", profileSyncResult.error);
+            // Only log an error if it's NOT a permissions issue, as that's expected.
+            if (profileSyncResult.error && !profileSyncResult.error.includes('permissions')) {
+               console.error("Error syncing user profile on auth state change:", profileSyncResult.error);
+            }
         }
       } else {
         setUserProfile(null); // Clear profile on logout
       }
       setLoading(false);
+      // Redirection logic
       if (currentUser && (pathname === '/login' || pathname === '/register')) {
         router.push('/dashboard');
       } else if (!currentUser && pathname && pathname.startsWith('/dashboard')) {
@@ -80,7 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const profileSyncResult = await syncUserProfile(authUserData);
 
         if (profileSyncResult.success && profileSyncResult.profile) {
-          setUserProfile(profileSyncResult.profile); // Set profile in context
+          setUserProfile(profileSyncResult.profile);
           if (profileSyncResult.isNewUser) {
              toast({
                 title: "¡Cuenta Creada!",
@@ -91,9 +92,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             title: "Inicio de Sesión Exitoso",
             description: `¡Bienvenido de nuevo, ${result.user.displayName || result.user.email}!`,
           });
-          // onAuthStateChanged handles redirection
+          // onAuthStateChanged will handle redirection.
         } else {
-          // A sync failure on first sign-in is a bigger problem than on refresh.
           console.error("Critical error syncing Firestore profile on login:", profileSyncResult.error);
           toast({
             title: "Error Crítico de Perfil",
@@ -114,9 +114,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       setUser(null); 
       setUserProfile(null);
-      setLoading(false);
+    } finally {
+        // onAuthStateChanged will set loading to false.
     }
-    // setLoading(false) is handled by onAuthStateChanged.
   };
 
   const logout = async () => {
