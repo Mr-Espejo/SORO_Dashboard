@@ -219,7 +219,7 @@ export async function getPatientByPhone(clinicId: string, phone: string): Promis
 }
 
 export async function getPatientsByClinic(clinicId: string): Promise<PatientClient[]> {
-  const q = query(patientsCollection, where('clinicId', '==', clinicId), orderBy('lastName', 'asc'));
+  const q = query(collection(db, 'patients'), where('clinicId', '==', clinicId), orderBy('lastName', 'asc'));
   const snapshot = await getDocs(q);
   return snapshot.docs.map(doc => toPatientClient({ id: doc.id, ...doc.data() } as Patient));
 }
@@ -348,6 +348,7 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
     const today = new Date();
     const dateString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     
+    // La ruta correcta a la subcolección es 'chatbotStats/{clinicId}/daily/{dateString}'
     const statsDocRef = doc(db, 'chatbotStats', clinicId, 'daily', dateString);
     const statsSnap = await getDoc(statsDocRef);
 
