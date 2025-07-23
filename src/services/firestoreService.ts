@@ -254,7 +254,6 @@ export async function getAppointmentsByDateRange(clinicId: string, startDate: Da
     orderBy('startDateTime', 'asc')
   );
   const snapshot = await getDocs(q);
-  // No hay conversión a Client, pero las funciones de acción lo hacen. Para consistencia, lo hacemos aquí.
   return snapshot.docs.map(doc => toAppointmentClient({ id: doc.id, ...doc.data() } as Appointment));
 }
 

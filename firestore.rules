@@ -5,63 +5,69 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // --- Helper Functions ---
-    function isOwner(userId) {
-      return request.auth != null && request.auth.uid == userId;
-    }
-
-    function getUserClinicId() {
-      // Gets the clinic ID from the requesting user's profile document.
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId;
+    // Safely gets the clinicId from a user's profile document.
+    function getClinicId(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.clinicId;
     }
 
     // --- User Profiles ---
-    // A user can create their own profile.
-    // A user can only read or update their own profile.
+    // Users can create their own profile upon signing up.
+    // Users can only read and update their own profile.
     match /users/{userId} {
-      allow read, update: if isOwner(userId);
+      allow read, update: if request.auth.uid == userId;
       allow create: if request.auth.uid != null;
     }
 
-    // --- Patients, Appointments, FAQs ---
-    // Allow list/read/write access if the query's clinicId matches the user's clinicId.
-    // This rule works for collection queries because it checks a condition on the query itself,
-    // not on each individual resource.
-    match /patients/{docId} {
-      allow read, write: if request.auth.token.email_verified && request.query.clinicId == getUserClinicId();
-      allow create: if request.auth.token.email_verified && request.resource.data.clinicId == getUserClinicId();
-    }
+    // --- Clinic Data Collections ---
+    // These rules apply to collections where documents contain a 'clinicId' field.
+    // The key principle is: a user can only query for a list of documents
+    // if their query *explicitly* filters by the clinicId they belong to.
     
-    match /appointments/{docId} {
-        allow read, write: if request.auth.token.email_verified && request.query.clinicId == getUserClinicId();
-        allow create: if request.auth.token.email_verified && request.resource.data.clinicId == getUserClinicId();
+    // Patients Collection
+    match /patients/{patientId} {
+      allow read, write: if getClinicId(request.auth.uid) == resource.data.clinicId;
+      allow create: if getClinicId(request.auth.uid) == request.resource.data.clinicId;
     }
-    
-    match /faqs/{docId} {
-        allow read, write: if request.auth.token.email_verified && request.query.clinicId == getUserClinicId();
-        allow create: if request.auth.token.email_verified && request.resource.data.clinicId == getUserClinicId();
+
+    // Appointments Collection
+    match /appointments/{appointmentId} {
+      allow read, write: if getClinicId(request.auth.uid) == resource.data.clinicId;
+      allow create: if getClinicId(request.auth.uid) == request.resource.data.clinicId;
     }
-    
-    // --- Knowledge Base ---
-    // The document ID is the clinicId. Only the clinic owner can manage it.
+
+    // FAQs Collection
+    match /faqs/{faqId} {
+      allow read, write: if getClinicId(request.auth.uid) == resource.data.clinicId;
+      allow create: if getClinicId(request.auth.uid) == request.resource.data.clinicId;
+    }
+
+    // --- Singleton & Subcollection Data ---
+
+    // Knowledge Base: The document ID is the clinicId.
+    // Only the clinic owner (whose UID is the clinicId) can manage it.
     match /knowledgeBases/{clinicId} {
-      allow read, write: if isOwner(clinicId);
+      allow read, write: if request.auth.uid == clinicId;
     }
 
-    // --- WhatsApp Integration ---
+    // WhatsApp Session: The document ID is the clinicId.
+    // Any user from that clinic can read the session status.
     match /whatsappSessions/{clinicId} {
-      allow read: if request.auth.token.email_verified && getUserClinicId() == clinicId;
-      allow write: if false; // Only backend can write.
+      allow read: if getClinicId(request.auth.uid) == clinicId;
+      allow write: if false; // Only backend can write here.
     }
 
+    // WhatsApp Commands:
+    // Any authenticated user can create a command for their own clinic.
     match /whatsappCommands/{commandId} {
-      allow create: if request.auth.token.email_verified && request.resource.data.clinicId == getUserClinicId();
-      allow read, update, delete: if false;
+      allow create: if getClinicId(request.auth.uid) == request.resource.data.clinicId;
+      allow read, update, delete: if false; // No other operations allowed from client.
     }
 
-    // --- Chatbot Statistics (Subcollection) ---
+    // Chatbot Stats Subcollection:
+    // Users can read daily stats for their own clinic.
     match /chatbotStats/{clinicId}/daily/{date} {
-      allow read: if request.auth.token.email_verified && clinicId == getUserClinicId();
-      allow write: if false; // Only backend can write.
+      allow read: if getClinicId(request.auth.uid) == clinicId;
+      allow write: if false; // Only backend can write here.
     }
   }
 }
