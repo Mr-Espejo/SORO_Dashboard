@@ -254,6 +254,7 @@ export async function getAppointmentsByDateRange(clinicId: string, startDate: Da
     orderBy('startDateTime', 'asc')
   );
   const snapshot = await getDocs(q);
+  // No hay conversión a Client, pero las funciones de acción lo hacen. Para consistencia, lo hacemos aquí.
   return snapshot.docs.map(doc => toAppointmentClient({ id: doc.id, ...doc.data() } as Appointment));
 }
 
@@ -348,8 +349,6 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
     const today = new Date();
     const dateString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     
-    console.log(`[Frontend] Buscando estadísticas para la clínica ${clinicId} en la fecha: ${dateString}`);
-    
     const statsDocRef = doc(db, 'chatbotStats', clinicId, 'daily', dateString);
     const statsSnap = await getDoc(statsDocRef);
 
@@ -357,6 +356,7 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
         return toChatbotDailyStatsClient({ id: statsSnap.id, ...statsSnap.data() } as ChatbotDailyStats);
     }
     
+    // Return a default object if no stats document exists for today
     return {
         id: dateString,
         clinicId,
