@@ -2,11 +2,14 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // WARNING: This is a temporary, permissive rule for debugging.
-    // It allows any authenticated user to read/write any document.
-    // This is NOT secure for production.
+    // TEMPORARY DEBUGGING RULE - NOT FOR PRODUCTION
+    // This rule allows any authenticated user to read and write to the entire database.
+    // It is used to verify that the application code is correct and that the
+    // issue lies within the security rules themselves.
     match /{document=**} {
       allow read, write: if request.auth != null;
     }
   }
 }
+
+    
