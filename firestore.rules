@@ -4,8 +4,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // --- Helper Function ---
-    // Checks if the requesting user's UID matches the clinicId in the document.
-    // This is the core logic for securing clinic-specific data.
+    // Checks if the requesting user's UID matches the clinicId provided.
     function isClinicOwner(clinicId) {
       return request.auth.uid == clinicId;
     }
@@ -18,24 +17,34 @@ service cloud.firestore {
       allow create: if request.auth.uid == userId;
     }
 
-    // --- Patients ---
-    // Access is granted if the patient's clinicId matches the user's UID.
-    // List queries are allowed only if they include `where('clinicId', '==', request.auth.uid)`.
+    // --- Patients Collection ---
     match /patients/{patientId} {
-      allow read, write: if isClinicOwner(resource.data.clinicId);
-      allow create: if isClinicOwner(request.resource.data.clinicId);
-    }
+      // Rule for getting a SINGLE document.
+      // Access is granted if the patient document's clinicId matches the user's UID.
+      allow get: if isClinicOwner(get(/databases/$(database)/documents/patients/$(patientId)).data.clinicId);
 
-    // --- Appointments ---
-    // Access is granted if the appointment's clinicId matches the user's UID.
+      // Rule for LISTING documents (queries).
+      // This allows a query only if it includes `where('clinicId', '==', request.auth.uid)`.
+      // It does NOT look at individual document data. This is the key to fixing the dashboard.
+      allow list: if isClinicOwner(request.query.filters.clinicId);
+      
+      // Rule for CREATING a document.
+      allow create: if isClinicOwner(request.resource.data.clinicId);
+      
+      // Rule for UPDATING/DELETING a document.
+      allow update, delete: if isClinicOwner(get(/databases/$(database)/documents/patients/$(patientId)).data.clinicId);
+    }
+    
+    // --- Appointments Collection ---
     match /appointments/{appointmentId} {
+      // A user can read/write an appointment if they own the clinic associated with it.
       allow read, write: if isClinicOwner(resource.data.clinicId);
       allow create: if isClinicOwner(request.resource.data.clinicId);
     }
     
-    // --- FAQs ---
-    // Access is granted if the FAQ's clinicId matches the user's UID.
+    // --- FAQs Collection ---
     match /faqs/{faqId} {
+      // A user can read/write an FAQ if they own the clinic associated with it.
       allow read, write: if isClinicOwner(resource.data.clinicId);
       allow create: if isClinicOwner(request.resource.data.clinicId);
     }
@@ -48,7 +57,7 @@ service cloud.firestore {
 
     // --- WhatsApp Session Status ---
     // The document ID is the clinicId.
-    // Only the backend can write to this document, but clinic members can read it.
+    // Only the backend can write to this document, but the clinic owner can read it.
     match /whatsappSessions/{clinicId} {
       allow read: if isClinicOwner(clinicId);
       allow write: if false; 
@@ -56,7 +65,6 @@ service cloud.firestore {
 
     // --- WhatsApp Commands ---
     // A user can create a command for their own clinic.
-    // Commands cannot be read or updated by clients.
     match /whatsappCommands/{commandId} {
       allow create: if isClinicOwner(request.resource.data.clinicId);
       allow read, update, delete: if false;
