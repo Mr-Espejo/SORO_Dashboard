@@ -1,3 +1,4 @@
+
 rules_version = '2';
 
 service cloud.firestore {
@@ -8,65 +9,66 @@ service cloud.firestore {
       return request.auth.uid == userId;
     }
 
-    function isSignedIn() {
-      return request.auth.uid != null;
-    }
-
-    function getUserClinicId() {
+    function getClinicId() {
+      // Gets the clinic ID from the requesting user's profile.
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId;
     }
 
     function isClinicMember(clinicId) {
-      return isSignedIn() && getUserClinicId() == clinicId;
+      // Checks if the requesting user belongs to the specified clinic.
+      return request.auth != null && getClinicId() == clinicId;
     }
 
-    // --- Collections Rules ---
-
-    // USERS: Users can create their own profile and only read/update their own data.
+    // --- User Profiles ---
+    // A user can create their own profile.
+    // A user can only read or update their own profile.
     match /users/{userId} {
       allow read, update: if isOwner(userId);
-      allow create: if isSignedIn();
-    }
-    
-    // PATIENTS: Clinic members can manage patient records for their own clinic.
-    match /patients/{patientId} {
-      allow read, write: if isClinicMember(resource.data.clinicId);
-      allow create: if isClinicMember(request.resource.data.clinicId);
-    }
-    
-    // APPOINTMENTS: Clinic members can manage appointments for their own clinic.
-    match /appointments/{appointmentId} {
-      allow read, write: if isClinicMember(resource.data.clinicId);
-      allow create: if isClinicMember(request.resource.data.clinicId);
-    }
-    
-    // FAQS: Clinic members can manage FAQs for their own clinic.
-    match /faqs/{faqId} {
-      allow read, write: if isClinicMember(resource.data.clinicId);
-      allow create: if isClinicMember(request.resource.data.clinicId);
-    }
-    
-    // KNOWLEDGE BASES: Clinic members can read/write the knowledge base for their own clinic.
-    match /knowledgeBases/{clinicId} {
-      allow read, write: if isClinicMember(clinicId);
+      allow create: if request.auth.uid != null;
     }
 
-    // WHATSAPP SESSIONS: Clinic members can read the session status for their clinic. Writes are disabled from client.
-    match /whatsappSessions/{clinicId} {
-      allow read: if isClinicMember(clinicId);
-      allow write: if false; 
+    // --- Clinic-Specific Data Collections ---
+    
+    match /patients/{docId} {
+      allow read, write: if isClinicMember(resource.data.clinicId);
+      allow create: if isClinicMember(request.resource.data.clinicId);
+    }
+
+    match /appointments/{docId} {
+      allow read, write: if isClinicMember(resource.data.clinicId);
+      allow create: if isClinicMember(request.resource.data.clinicId);
     }
     
-    // WHATSAPP COMMANDS: Clinic members can create commands for their clinic.
+    match /faqs/{docId} {
+      allow read, write: if isClinicMember(resource.data.clinicId);
+      allow create: if isClinicMember(request.resource.data.clinicId);
+    }
+
+    // --- Knowledge Base ---
+    // The document ID is the clinicId. Only the owner can manage it.
+    match /knowledgeBases/{clinicId} {
+      allow read, write: if isOwner(clinicId);
+    }
+
+    // --- WhatsApp Integration ---
+    
+    // The document ID is the clinicId.
+    match /whatsappSessions/{clinicId} {
+      allow read: if isClinicMember(clinicId);
+      allow write: if false; // Only backend can write.
+    }
+
     match /whatsappCommands/{commandId} {
       allow create: if isClinicMember(request.resource.data.clinicId);
       allow read, update, delete: if false;
     }
 
-    // CHATBOT STATS: Clinic members can read stats for their clinic. Writes are disabled from client.
+    // --- Chatbot Statistics ---
+    
+    // The document ID is the clinicId.
     match /chatbotStats/{clinicId}/daily/{date} {
       allow read: if isClinicMember(clinicId);
-      allow write: if false;
+      allow write: if false; // Only backend can write.
     }
   }
 }
