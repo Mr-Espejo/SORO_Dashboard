@@ -32,24 +32,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
       if (currentUser) {
-        // If user is logged in, try to fetch their Firestore profile
-        // This could also be done once after login, but doing it here ensures it's fresh
-        // if profile sync happens elsewhere or for robustness.
-        // For performance, consider if this is needed on every auth state change.
+        // If user is logged in, try to fetch their Firestore profile.
+        // This makes sure the profile is always fresh.
         const profileSyncResult = await syncUserProfile({
             uid: currentUser.uid,
             email: currentUser.email,
             displayName: currentUser.displayName,
             photoURL: currentUser.photoURL,
         });
+
         if (profileSyncResult.success && profileSyncResult.profile) {
             setUserProfile(profileSyncResult.profile);
         } else {
-            // If profile sync fails here after user is already authenticated,
-            // it's a problem. Could log out or show error.
-            // For now, we'll allow proceeding without profile, DashboardLayout might restrict.
+            // ** FIX **: Don't treat a failed sync as a critical error.
+            // This can happen if the user is new and the profile doesn't exist yet,
+            // or if rules are still propagating. Allow the user to proceed.
+            // The app can function with just the basic auth 'user' object.
             setUserProfile(null);
-            console.error("Error refreshing user profile on auth state change:", profileSyncResult.error);
+            console.warn("Could not sync user profile. This is expected for new users or if rules are strict. Error:", profileSyncResult.error);
         }
       } else {
         setUserProfile(null); // Clear profile on logout
@@ -62,7 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
     return () => unsubscribe();
-  }, [router, pathname]); // router and pathname are dependencies.
+  }, [router, pathname]);
 
   const signInWithGoogle = async () => {
     setLoading(true);
@@ -76,9 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           displayName: result.user.displayName,
           photoURL: result.user.photoURL,
         };
-        // syncUserProfile is now also called by onAuthStateChanged,
-        // but calling it here ensures profile is created/updated immediately on new sign-in,
-        // and we get the toast messages for new user creation.
+        
         const profileSyncResult = await syncUserProfile(authUserData);
 
         if (profileSyncResult.success && profileSyncResult.profile) {
@@ -93,26 +91,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             title: "Inicio de Sesión Exitoso",
             description: `¡Bienvenido de nuevo, ${result.user.displayName || result.user.email}!`,
           });
-          // onAuthStateChanged will handle setUser, setLoading(false) and redirection.
+          // onAuthStateChanged handles redirection
         } else {
-          console.error("Error crítico al sincronizar perfil de Firestore:", profileSyncResult.error);
+          // A sync failure on first sign-in is a bigger problem than on refresh.
+          console.error("Critical error syncing Firestore profile on login:", profileSyncResult.error);
           toast({
             title: "Error Crítico de Perfil",
             description: `No se pudo configurar tu perfil de clínica: ${profileSyncResult.error || 'Error desconocido.'}. Se cerrará la sesión.`,
             variant: "destructive",
             duration: 7000, 
           });
-          await signOut(auth); // Forzar cierre de sesión
-          // onAuthStateChanged se encargará de setUser(null), setLoading(false) y redirección a login.
+          await signOut(auth);
           return; 
         }
-      } else {
-         // This case is unlikely if signInWithPopup resolves without error and no user.
-         // If it happens, onAuthStateChanged should handle it.
-         setLoading(false); // Ensure loading stops if we somehow get here.
       }
     } catch (error) {
-      console.error("Error al iniciar sesión con Google:", error);
+      console.error("Error signing in with Google:", error);
       toast({
         title: "Error de Inicio de Sesión",
         description: "No se pudo iniciar sesión con Google. Por favor, inténtalo de nuevo.",
@@ -120,29 +114,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       setUser(null); 
       setUserProfile(null);
-      setLoading(false); // Ensure loading stops on error.
+      setLoading(false);
     }
-    // setLoading(false) is handled by onAuthStateChanged in happy path, or explicitly in error/critical failure.
+    // setLoading(false) is handled by onAuthStateChanged.
   };
 
   const logout = async () => {
     setLoading(true);
     try {
       await signOut(auth);
-      // onAuthStateChanged will handle setUser(null), setUserProfile(null), and setLoading(false)
       toast({
         title: "Sesión Cerrada",
         description: "Has cerrado sesión exitosamente.",
       });
       router.push('/login'); 
     } catch (error) {
-      console.error("Error al cerrar sesión:", error);
+      console.error("Error logging out:", error);
       toast({
         title: "Error al Cerrar Sesión",
         description: "No se pudo cerrar la sesión. Por favor, inténtalo de nuevo.",
         variant: "destructive",
       });
-      setLoading(false); // Ensure loading stops on error.
+      setLoading(false);
     }
   };
 
@@ -156,7 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 export function useAuth() {
   const context = useContext(AuthContext);
   if (context === undefined) {
-    throw new Error('useAuth debe usarse dentro de un AuthProvider');
+    throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
 }
