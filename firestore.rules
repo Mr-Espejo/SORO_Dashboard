@@ -3,43 +3,69 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- User Profiles ---
-    // Users can read/write their own profile document.
-    match /users/{userId} {
-      allow read, update: if request.auth.uid == userId;
-      // Any authenticated user can create their own profile document,
-      // but only using their own UID as the document ID.
-      allow create: if request.auth.uid != null && request.resource.id == request.auth.uid;
+    // --- Helper Function ---
+    // Checks if the requesting user's UID matches the clinicId in the document.
+    // This is the core logic for securing clinic-specific data.
+    function isClinicOwner(clinicId) {
+      return request.auth.uid == clinicId;
     }
 
-    // --- Clinic-Specific Collections (Patients, Appointments, etc.) ---
-    // Rules for collections where documents have a `clinicId` field.
-    // This rule allows a user to perform list queries (e.g., get all patients)
-    // ONLY if the query includes `where('clinicId', '==', request.auth.uid)`.
-    // It also secures individual document access.
-    match /{collection}/{docId}
-      where collection in ['patients', 'appointments', 'faqs', 'whatsappSessions', 'whatsappCommands'] {
-        function isClinicOwner() {
-          return request.auth.uid == request.resource.data.clinicId;
-        }
+    // --- User Profiles ---
+    // A user can only read or update their own profile.
+    // They can create it only if the document ID matches their UID.
+    match /users/{userId} {
+      allow read, update: if request.auth.uid == userId;
+      allow create: if request.auth.uid == userId;
+    }
 
-        // Allow list/read/create if the user's UID matches the document's clinicId.
-        allow read, create: if request.auth.uid != null && isClinicOwner();
-        
-        // Allow update/delete on existing documents if the user owns the clinic data.
-        allow update, delete: if request.auth.uid != null && get(/databases/$(database)/documents/$(collection)/$(docId)).data.clinicId == request.auth.uid;
+    // --- Patients ---
+    // Access is granted if the patient's clinicId matches the user's UID.
+    // List queries are allowed only if they include `where('clinicId', '==', request.auth.uid)`.
+    match /patients/{patientId} {
+      allow read, write: if isClinicOwner(resource.data.clinicId);
+      allow create: if isClinicOwner(request.resource.data.clinicId);
+    }
+
+    // --- Appointments ---
+    // Access is granted if the appointment's clinicId matches the user's UID.
+    match /appointments/{appointmentId} {
+      allow read, write: if isClinicOwner(resource.data.clinicId);
+      allow create: if isClinicOwner(request.resource.data.clinicId);
+    }
+    
+    // --- FAQs ---
+    // Access is granted if the FAQ's clinicId matches the user's UID.
+    match /faqs/{faqId} {
+      allow read, write: if isClinicOwner(resource.data.clinicId);
+      allow create: if isClinicOwner(request.resource.data.clinicId);
     }
 
     // --- Knowledge Base ---
-    // The document ID *is* the clinicId, so only the owner can manage it.
+    // The document ID is the clinicId. Only the owner can manage it.
     match /knowledgeBases/{clinicId} {
-      allow read, write: if request.auth.uid == clinicId;
+      allow read, write: if isClinicOwner(clinicId);
     }
-    
+
+    // --- WhatsApp Session Status ---
+    // The document ID is the clinicId.
+    // Only the backend can write to this document, but clinic members can read it.
+    match /whatsappSessions/{clinicId} {
+      allow read: if isClinicOwner(clinicId);
+      allow write: if false; 
+    }
+
+    // --- WhatsApp Commands ---
+    // A user can create a command for their own clinic.
+    // Commands cannot be read or updated by clients.
+    match /whatsappCommands/{commandId} {
+      allow create: if isClinicOwner(request.resource.data.clinicId);
+      allow read, update, delete: if false;
+    }
+
     // --- Chatbot Statistics ---
-    // This is a subcollection. The user must own the parent clinicId.
+    // This is a subcollection. The user must own the parent clinicId to read stats.
     match /chatbotStats/{clinicId}/daily/{date} {
-      allow read: if request.auth.uid == clinicId;
+      allow read: if isClinicOwner(clinicId);
       allow write: if false; // Only backend can write.
     }
   }
