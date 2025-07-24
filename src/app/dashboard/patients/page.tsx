@@ -10,6 +10,7 @@ import Link from "next/link";
 import { getPatientsAction } from "@/app/actions/patientActions";
 import type { PatientClient } from '@/types/firestore';
 import { useAuth } from '@/contexts/AuthContext';
+import { format } from 'date-fns';
 
 export default function PatientsPage() {
   const { user } = useAuth();
@@ -72,6 +73,16 @@ export default function PatientsPage() {
   const getPatientFullName = (patient: PatientClient) => {
     return `${patient.firstName || ''} ${patient.lastName || ''}`.trim();
   }
+  
+  const formatLastInteraction = (isoDate: string) => {
+    if (!isoDate) return 'N/A';
+    try {
+        return format(new Date(isoDate), 'dd/MM/yyyy p');
+    } catch(e) {
+        return 'Fecha inválida';
+    }
+  };
+
 
   return (
     <div className="space-y-6">
@@ -112,7 +123,7 @@ export default function PatientsPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Nombre</TableHead>
-                    <TableHead>Fecha de Nacimiento</TableHead>
+                    <TableHead>Fecha de Última Interacción</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Teléfono</TableHead>
                     <TableHead className="text-right">Acciones</TableHead>
@@ -120,16 +131,14 @@ export default function PatientsPage() {
                 </TableHeader>
                 <TableBody>
                   {isLoading ? (
-                     Array.from({ length: 5 }).map((_, i) => (
-                        <TableRow key={`loading-${i}`}>
-                           <TableCell colSpan={5} className="p-4">
-                              <div className="flex items-center space-x-2">
-                                <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                                <span>Cargando pacientes...</span>
-                              </div>
-                           </TableCell>
-                        </TableRow>
-                     ))
+                     <TableRow>
+                        <TableCell colSpan={5} className="p-4 text-center">
+                           <div className="flex items-center justify-center space-x-2">
+                             <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                             <span>Cargando pacientes...</span>
+                           </div>
+                        </TableCell>
+                     </TableRow>
                   ) : fetchError ? (
                     <TableRow>
                       <TableCell colSpan={5} className="text-center text-destructive py-8">
@@ -148,7 +157,7 @@ export default function PatientsPage() {
                     filteredPatients.map((patient) => (
                       <TableRow key={patient.id} className="hover:bg-muted/50">
                         <TableCell className="font-medium">{getPatientFullName(patient)}</TableCell>
-                        <TableCell>{patient.dateOfBirth}</TableCell>
+                        <TableCell>{formatLastInteraction(patient.updatedAt)}</TableCell>
                         <TableCell>{patient.contact?.email || 'N/A'}</TableCell>
                         <TableCell>{patient.contact?.phone || 'N/A'}</TableCell>
                         <TableCell className="text-right">
