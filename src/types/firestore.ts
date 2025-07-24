@@ -9,6 +9,17 @@ export interface UserProfile {
   clinicId: string; // ID de la clínica a la que pertenece el usuario. Para un admin, puede ser su propio UID.
   createdAt: Timestamp;
   updatedAt: Timestamp;
+  // NEW: Information for staff members who are doctors
+  staffInfo?: {
+    isDoctor: boolean;
+    specialty?: string; // e.g., "General Dentistry", "Orthodontics"
+    workingHours?: { // Optional: define specific working hours
+      [day in 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday']?: {
+        start: string; // "HH:MM" format (e.g., "09:00")
+        end: string;   // "HH:MM" format (e.g., "18:00")
+      }[];
+    };
+  };
 }
 
 // Client-safe version of UserProfile with string timestamps
