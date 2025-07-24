@@ -176,3 +176,22 @@ export interface ChatbotDailyStatsClient extends Omit<ChatbotDailyStats, 'id' | 
     id: string;
     lastUpdatedAt: string; // ISO String
 }
+
+
+// --- Activity Log Types ---
+export type ActivityLogType = 'patient_created' | 'appointment_created' | 'faq_added' | 'kb_updated' | 'bot_connected' | 'bot_disconnected';
+
+export interface ActivityLog {
+  id?: string;
+  clinicId: string;
+  userId: string; // UID of user who performed action
+  userDisplayName: string; // Denormalized for easy display
+  type: ActivityLogType;
+  message: string;
+  timestamp: Timestamp;
+}
+
+export interface ActivityLogClient extends Omit<ActivityLog, 'id' | 'timestamp'> {
+  id: string;
+  timestamp: string; // ISO String
+}

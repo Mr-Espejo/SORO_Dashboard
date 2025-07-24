@@ -6,7 +6,8 @@ import { getUserProfile } from '@/services/firestoreService';
 import { 
   createAppointment as createAppointmentService,
   getAppointmentsByDateRange as getAppointmentsByDateRangeService,
-  getUpcomingAppointments as getUpcomingAppointmentsService
+  getUpcomingAppointments as getUpcomingAppointmentsService,
+  createActivityLog
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -61,6 +62,17 @@ export async function createAppointmentAction(
     };
 
     const createdAppointment = await createAppointmentService(appointmentToCreate);
+
+    // Create an activity log
+    await createActivityLog({
+      clinicId: userProfile.clinicId,
+      userId: callingUserId,
+      userDisplayName: userProfile.displayName || userProfile.email,
+      type: 'appointment_created',
+      message: `Nueva cita agendada para ${validation.data.patientName} a las ${new Date(startDateTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`,
+    });
+
+
     return { success: true, appointmentId: createdAppointment.id, message: "Cita creada exitosamente." };
   } catch (error) {
     console.error("Error en createAppointmentAction:", error);

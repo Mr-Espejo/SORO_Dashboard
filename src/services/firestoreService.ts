@@ -20,6 +20,8 @@ import type {
   ChatbotDailyStats,
   ChatbotDailyStatsClient,
   WhatsappCommand,
+  ActivityLog,
+  ActivityLogClient,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -134,6 +136,18 @@ function toChatbotDailyStatsClient(stats: ChatbotDailyStats): ChatbotDailyStatsC
         faqsAnswered: stats.faqsAnswered,
         escalations: stats.escalations,
         lastUpdatedAt: stats.lastUpdatedAt.toDate().toISOString(),
+    };
+}
+
+function toActivityLogClient(log: ActivityLog): ActivityLogClient {
+    return {
+        id: log.id!,
+        clinicId: log.clinicId,
+        userId: log.userId,
+        userDisplayName: log.userDisplayName,
+        type: log.type,
+        message: log.message,
+        timestamp: log.timestamp.toDate().toISOString(),
     };
 }
 
@@ -369,4 +383,23 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
     };
 }
 
-    
+// --- Activity Log Service ---
+const activityLogsCollection = collection(db, 'activityLogs');
+
+export async function createActivityLog(logData: Omit<ActivityLog, 'id' | 'timestamp'>): Promise<void> {
+  await addDoc(activityLogsCollection, {
+    ...logData,
+    timestamp: serverTimestamp(),
+  });
+}
+
+export async function getRecentActivityLogs(clinicId: string, limitCount: number = 5): Promise<ActivityLogClient[]> {
+  const q = query(
+    activityLogsCollection,
+    where('clinicId', '==', clinicId),
+    orderBy('timestamp', 'desc'),
+    limit(limitCount)
+  );
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => toActivityLogClient({ id: doc.id, ...doc.data() } as ActivityLog));
+}

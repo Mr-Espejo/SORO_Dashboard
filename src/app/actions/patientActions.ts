@@ -2,7 +2,7 @@
 'use server';
 
 import { z } from 'zod';
-import { getUserProfile, createPatient as createPatientService, getPatientsByClinic as getPatientsByClinicService } from '@/services/firestoreService';
+import { getUserProfile, createPatient as createPatientService, getPatientsByClinic as getPatientsByClinicService, createActivityLog } from '@/services/firestoreService';
 import type { PatientCreateInput, PatientClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
@@ -61,6 +61,16 @@ export async function createPatientAction(
     };
 
     const createdPatient = await createPatientService(patientToCreate);
+
+    // Create an activity log
+    await createActivityLog({
+      clinicId: userProfile.clinicId,
+      userId: callingUserId,
+      userDisplayName: userProfile.displayName || userProfile.email,
+      type: 'patient_created',
+      message: `Nuevo paciente registrado: ${validation.data.firstName} ${validation.data.lastName}.`,
+    });
+
     return { success: true, patientId: createdPatient.id, message: "Paciente creado exitosamente." };
   } catch (error) {
     console.error("Error en createPatientAction:", error);
