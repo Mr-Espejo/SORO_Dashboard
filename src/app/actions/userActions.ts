@@ -2,14 +2,19 @@
 'use server';
 
 import { z } from 'zod';
-import { getUserProfile, createUserProfile } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfileClient } from '@/types/firestore';
+import { getUserProfile, createUserProfile, getAllUsersByClinic, updateUserProfile as updateUserProfileService } from '@/services/firestoreService';
+import type { AuthUserSyncData, UserProfileClient, UserProfile } from '@/types/firestore';
 
 const AuthUserSyncDataSchema = z.object({
   uid: z.string().min(1),
   email: z.string().email().nullable(),
   displayName: z.string().nullable(),
   photoURL: z.string().url().nullable(),
+});
+
+const StaffUpdateInputSchema = z.object({
+  isDoctor: z.boolean(),
+  specialty: z.string().optional(),
 });
 
 interface SyncUserProfileResult {
@@ -58,6 +63,79 @@ export async function syncUserProfile(
   } catch (error) {
     console.error("Error en syncUserProfile:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al sincronizar el perfil de usuario.";
+    return { success: false, error: errorMessage };
+  }
+}
+
+interface GetStaffResult {
+  success: boolean;
+  staff?: UserProfileClient[];
+  error?: string;
+}
+
+export async function getStaffAction(callingUserId: string): Promise<GetStaffResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+    const staff = await getAllUsersByClinic(userProfile.clinicId);
+    return { success: true, staff };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener el personal.";
+    return { success: false, error: errorMessage };
+  }
+}
+
+interface UpdateStaffInfoResult {
+  success: boolean;
+  error?: string;
+}
+
+export async function updateStaffInfoAction(
+  targetUserId: string,
+  data: { isDoctor: boolean; specialty?: string },
+  callingUserId: string
+): Promise<UpdateStaffInfoResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+
+  const validation = StaffUpdateInputSchema.safeParse(data);
+  if (!validation.success) {
+    return { success: false, error: "Datos para actualizar inválidos." };
+  }
+
+  try {
+    // Check if the calling user has permission (is admin of the same clinic)
+    const callingUserProfile = await getUserProfile(callingUserId);
+    const targetUserProfile = await getUserProfile(targetUserId);
+
+    if (!callingUserProfile || !targetUserProfile) {
+      return { success: false, error: "No se pudo encontrar el perfil de uno de los usuarios." };
+    }
+    if (callingUserProfile.clinicId !== targetUserProfile.clinicId) {
+      return { success: false, error: "No tienes permiso para modificar a este usuario." };
+    }
+    
+    // For now, we only allow admins to change roles. This can be expanded later.
+    if(callingUserProfile.role !== 'admin'){
+        return { success: false, error: "Solo los administradores pueden modificar la información del personal." };
+    }
+
+    const staffInfo: UserProfile['staffInfo'] = {
+      isDoctor: validation.data.isDoctor,
+      specialty: validation.data.specialty || '',
+    };
+    
+    await updateUserProfileService(targetUserId, { staffInfo });
+    
+    return { success: true };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el personal.";
     return { success: false, error: errorMessage };
   }
 }

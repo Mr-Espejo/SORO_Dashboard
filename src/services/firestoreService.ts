@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -49,6 +48,7 @@ function toUserProfileClient(profile: UserProfile): UserProfileClient {
     photoURL: profile.photoURL ?? null,
     role: profile.role,
     clinicId: profile.clinicId,
+    staffInfo: profile.staffInfo,
     createdAt: profile.createdAt.toDate().toISOString(),
     updatedAt: profile.updatedAt.toDate().toISOString(),
   };
@@ -164,6 +164,7 @@ export async function createUserProfile(userId: string, data: { email: string; d
     photoURL: data.photoURL || null,
     role: data.role,
     clinicId: data.clinicId,
+    staffInfo: { isDoctor: false, specialty: '' },
     createdAt: now,
     updatedAt: now,
   };
@@ -176,7 +177,6 @@ export async function getUserProfile(userId: string): Promise<UserProfileClient 
   const userRef = doc(db, 'users', userId);
   const userSnap = await getDoc(userRef);
   if (userSnap.exists()) {
-    // Cast to UserProfile to ensure type safety before passing to the serializer
     return toUserProfileClient({ id: userSnap.id, ...userSnap.data() } as UserProfile);
   }
   return null;
@@ -190,13 +190,20 @@ export async function updateUserProfile(userId: string, data: Partial<Omit<UserP
   });
 }
 
+export async function getAllUsersByClinic(clinicId: string): Promise<UserProfileClient[]> {
+  const usersRef = collection(db, 'users');
+  const q = query(usersRef, where('clinicId', '==', clinicId));
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => toUserProfileClient({ id: doc.id, ...doc.data() } as UserProfile));
+}
+
+
 // --- Patient Service ---
 const patientsCollection = collection(db, 'patients');
 
 export async function createPatient(patientData: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'>): Promise<PatientClient> {
   const now = serverTimestamp();
   const docRef = await addDoc(patientsCollection, { ...patientData, createdAt: now, updatedAt: now });
-  // Since serverTimestamp() is a sentinel, we create a client-side timestamp for the immediate return
   const newPatient: Patient = { id: docRef.id, ...patientData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
   return toPatientClient(newPatient);
 }
@@ -362,7 +369,6 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
     const today = new Date();
     const dateString = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     
-    // La ruta correcta a la subcolección es 'chatbotStats/{clinicId}/daily/{dateString}'
     const statsDocRef = doc(db, 'chatbotStats', clinicId, 'daily', dateString);
     const statsSnap = await getDoc(statsDocRef);
 
@@ -370,7 +376,6 @@ export async function getChatbotStatsForToday(clinicId: string): Promise<Chatbot
         return toChatbotDailyStatsClient({ id: statsSnap.id, ...statsSnap.data() } as ChatbotDailyStats);
     }
     
-    // Return a default object if no stats document exists for today
     return {
         id: dateString,
         clinicId,

@@ -56,7 +56,6 @@ export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'cre
   dateOfBirth: string; // YYYY-MM-DD string
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
-   // Nested objects like contact and address are assumed to be plain already.
 }
 
 
@@ -102,7 +101,7 @@ export interface AppointmentClient extends Omit<Appointment, 'id' | 'startDateTi
 
 export interface FAQ {
   id?: string; // Firestore document ID
-  clinicId: string; // Opcional si las FAQs son globales o específicas por clínica
+  clinicId: string;
   question: string;
   answer: string;
   category?: string;
