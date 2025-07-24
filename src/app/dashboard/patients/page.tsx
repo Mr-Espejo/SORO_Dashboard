@@ -1,7 +1,6 @@
-
 "use client";
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,16 +13,16 @@ import { useAuth } from '@/contexts/AuthContext';
 
 export default function PatientsPage() {
   const { user } = useAuth();
-  const [patients, setPatients] = useState<PatientClient[]>([]);
+  const [allPatients, setAllPatients] = useState<PatientClient[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
 
-  const fetchPatients = useCallback(async () => {
-    if (!user || !user.uid) {
+  const fetchPatients = React.useCallback(async () => {
+    if (!user?.uid) {
       setFetchError("Usuario no autenticado. No se pueden cargar pacientes.");
       setIsLoading(false);
-      setPatients([]);
+      setAllPatients([]);
       return;
     }
 
@@ -32,15 +31,15 @@ export default function PatientsPage() {
     try {
       const result = await getPatientsAction(user.uid);
       if (result.success && result.patients) {
-        setPatients(result.patients);
+        setAllPatients(result.patients);
       } else {
         setFetchError(result.error || "Error desconocido al cargar pacientes.");
-        setPatients([]);
+        setAllPatients([]);
       }
     } catch (err) {
       console.error("Error en getPatientsAction:", err);
       setFetchError("Ocurrió un error al conectar con el servidor.");
-      setPatients([]);
+      setAllPatients([]);
     } finally {
       setIsLoading(false);
     }
@@ -50,12 +49,29 @@ export default function PatientsPage() {
     fetchPatients();
   }, [fetchPatients]);
 
+  const filteredPatients = useMemo(() => {
+    if (!searchTerm) {
+      return allPatients;
+    }
+    return allPatients.filter(patient => {
+      const fullName = `${patient.firstName} ${patient.lastName}`.toLowerCase();
+      const email = patient.contact?.email?.toLowerCase() || '';
+      const phone = patient.contact?.phone?.toLowerCase() || '';
+      const dob = patient.dateOfBirth?.toLowerCase() || '';
+      const lowerCaseSearchTerm = searchTerm.toLowerCase();
 
-  const filteredPatients = patients.filter(patient =>
-    `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (patient.contact?.email && patient.contact.email.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    patient.dateOfBirth?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+      return (
+        fullName.includes(lowerCaseSearchTerm) ||
+        email.includes(lowerCaseSearchTerm) ||
+        phone.includes(lowerCaseSearchTerm) ||
+        dob.includes(lowerCaseSearchTerm)
+      );
+    });
+  }, [allPatients, searchTerm]);
+  
+  const getPatientFullName = (patient: PatientClient) => {
+    return `${patient.firstName || ''} ${patient.lastName || ''}`.trim();
+  }
 
   return (
     <div className="space-y-6">
@@ -91,57 +107,63 @@ export default function PatientsPage() {
             </Button>
           </div>
 
-          {isLoading && (
-            <div className="flex items-center justify-center space-x-2 py-8">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-              <p>Cargando pacientes...</p>
-            </div>
-          )}
-
-          {!isLoading && fetchError && (
-            <div className="text-center py-8 text-destructive">
-              <User className="mx-auto h-12 w-12 mb-2" />
-              {fetchError}
-            </div>
-          )}
-
-          {!isLoading && !fetchError && filteredPatients.length === 0 && (
-            <div className="text-center py-8 text-muted-foreground">
-              <User className="mx-auto h-12 w-12 mb-2" />
-              {searchTerm ? `No se encontraron pacientes que coincidan con "${searchTerm}".` : "No se encontraron pacientes. Añada su primer paciente para comenzar."}
-            </div>
-          )}
-
-          {!isLoading && !fetchError && filteredPatients.length > 0 && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nombre</TableHead>
-                  <TableHead>Fecha de Nacimiento</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Teléfono</TableHead>
-                  <TableHead className="text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredPatients.map((patient) => (
-                  <TableRow key={patient.id} className="hover:bg-muted/50">
-                    <TableCell className="font-medium">{patient.firstName} {patient.lastName}</TableCell>
-                    <TableCell>{patient.dateOfBirth}</TableCell>
-                    <TableCell>{patient.contact?.email || 'N/A'}</TableCell>
-                    <TableCell>{patient.contact?.phone || 'N/A'}</TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/dashboard/patients/${patient.id}`}>
-                           <Eye className="mr-1 h-4 w-4" /> Ver Historial
-                        </Link>
-                      </Button>
-                    </TableCell>
+          <div className="overflow-x-auto">
+             <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Nombre</TableHead>
+                    <TableHead>Fecha de Nacimiento</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Teléfono</TableHead>
+                    <TableHead className="text-right">Acciones</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                     Array.from({ length: 5 }).map((_, i) => (
+                        <TableRow key={`loading-${i}`}>
+                           <TableCell colSpan={5} className="p-4">
+                              <div className="flex items-center space-x-2">
+                                <Loader2 className="h-5 w-5 animate-spin text-primary" />
+                                <span>Cargando pacientes...</span>
+                              </div>
+                           </TableCell>
+                        </TableRow>
+                     ))
+                  ) : fetchError ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center text-destructive py-8">
+                        <User className="mx-auto h-12 w-12 mb-2" />
+                        {fetchError}
+                      </TableCell>
+                    </TableRow>
+                  ) : filteredPatients.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="text-center text-muted-foreground py-8">
+                        <User className="mx-auto h-12 w-12 mb-2" />
+                        {searchTerm ? `No se encontraron pacientes que coincidan con "${searchTerm}".` : "No se encontraron pacientes. Añada su primer paciente para comenzar."}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    filteredPatients.map((patient) => (
+                      <TableRow key={patient.id} className="hover:bg-muted/50">
+                        <TableCell className="font-medium">{getPatientFullName(patient)}</TableCell>
+                        <TableCell>{patient.dateOfBirth}</TableCell>
+                        <TableCell>{patient.contact?.email || 'N/A'}</TableCell>
+                        <TableCell>{patient.contact?.phone || 'N/A'}</TableCell>
+                        <TableCell className="text-right">
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/dashboard/patients/${patient.id}`}>
+                               <Eye className="mr-1 h-4 w-4" /> Ver Historial
+                            </Link>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
         </CardContent>
       </Card>
     </div>
