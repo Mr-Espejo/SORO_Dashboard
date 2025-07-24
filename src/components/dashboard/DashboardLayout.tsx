@@ -41,7 +41,7 @@ const navItems = [
   { href: "/dashboard", label: "Panel Principal", icon: <LayoutDashboard />, tooltip: "Panel Principal" },
   { href: "/dashboard/appointments", label: "Citas", icon: <CalendarDays />, tooltip: "Citas" },
   { href: "/dashboard/patients", label: "Pacientes", icon: <Users />, tooltip: "Pacientes" },
-  { href: "/dashboard/chatbot", label: "Chatbot IA", icon: <Bot />, tooltip: "Chatbot IA" },
+  { href: "/dashboard/chatbot", label: "Whatsapp IA", icon: <Bot />, tooltip: "Whatsapp IA" },
   { href: "/dashboard/faq", label: "Gestor FAQ", icon: <HelpCircle />, tooltip: "Gestor FAQ" },
   { href: "/dashboard/post-treatment", label: "Post-Tratamiento", icon: <HeartPulse />, tooltip: "Cuidado Post-Tratamiento" },
 ];
