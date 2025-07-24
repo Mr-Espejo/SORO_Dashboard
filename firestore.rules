@@ -3,69 +3,61 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // --- Helper Function ---
+    function isClinicOwner(clinicId) {
+      return request.auth.uid == clinicId;
+    }
+
     // --- User Profiles ---
-    // A user can read/write their own profile document.
     match /users/{userId} {
       allow read, update: if request.auth.uid == userId;
-      // Any authenticated user can create their own profile document,
-      // but only using their own UID as the document ID.
-      allow create: if request.auth.uid != null && request.resource.id == request.auth.uid;
+      allow create: if request.auth.uid == userId;
     }
 
     // --- Patients ---
     match /patients/{patientId} {
-      // Allow reading a single patient document if the user belongs to the clinic.
-      allow get: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == resource.data.clinicId;
-      
-      // Allow listing patients ONLY if the query is filtered by the user's clinicId.
-      allow list: if request.auth != null && request.query.get('where', [['clinicId', '==', get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId]]);
-      
-      // Allow creating/updating/deleting a patient if the user belongs to the clinic.
-      allow create, update, delete: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+      allow get: if isClinicOwner(resource.data.clinicId);
+      allow list: if isClinicOwner(request.query.resource.data.clinicId);
+      allow write: if isClinicOwner(request.resource.data.clinicId);
     }
 
     // --- Appointments ---
     match /appointments/{appointmentId} {
-      // Allow reading a single appointment document if the user belongs to the clinic.
-      allow get: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == resource.data.clinicId;
-
-      // Allow listing appointments ONLY if the query is filtered by the user's clinicId.
-      allow list: if request.auth != null && request.query.get('where', [['clinicId', '==', get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId]]);
-
-      // Allow creating/updating/deleting an appointment if the user belongs to the clinic.
-      allow create, update, delete: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+      allow get: if isClinicOwner(resource.data.clinicId);
+      allow list: if isClinicOwner(request.query.resource.data.clinicId);
+      allow write: if isClinicOwner(request.resource.data.clinicId);
     }
     
     // --- FAQs ---
     match /faqs/{faqId} {
-      allow get, list: if request.auth != null; // FAQs can be public for authenticated users
-      allow create, update, delete: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+      allow get: if isClinicOwner(resource.data.clinicId);
+      allow list: if isClinicOwner(request.query.resource.data.clinicId);
+      allow write: if isClinicOwner(request.resource.data.clinicId);
     }
 
     // --- Knowledge Base ---
-    // The document ID is the clinicId. Only the owner can manage it.
     match /knowledgeBases/{clinicId} {
-      allow read, write: if request.auth.uid == clinicId;
+      allow read, write: if isClinicOwner(clinicId);
     }
 
     // --- WhatsApp Session Status ---
+    // CORRECTED RULE: The clinic owner (which the bot backend should be authenticated as)
+    // can read AND WRITE to their own session document. This is required for the bot
+    // to update its status, QR code, and error messages.
     match /whatsappSessions/{clinicId} {
-      allow read: if request.auth.uid == clinicId;
-      allow write: if false; // Only backend can write.
+      allow read, write: if isClinicOwner(clinicId);
     }
 
     // --- WhatsApp Commands ---
     match /whatsappCommands/{commandId} {
-      allow create: if get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == request.resource.data.clinicId;
+      allow create: if isClinicOwner(request.resource.data.clinicId);
       allow read, update, delete: if false;
     }
 
-    // --- Chatbot Statistics (Subcollection) ---
+    // --- Chatbot Statistics ---
     match /chatbotStats/{clinicId}/daily/{date} {
-      allow get: if request.auth.uid == clinicId;
-      // Allow listing stats ONLY if the query is filtered by the user's clinicId on the parent document.
-      allow list: if request.auth.uid == clinicId;
-      allow write: if false; // Only backend can write.
+      allow read: if isClinicOwner(clinicId);
+      allow write: if false; // Only a trusted backend (Admin SDK) should write stats.
     }
   }
 }
