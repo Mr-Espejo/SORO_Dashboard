@@ -1,32 +1,49 @@
+
 import type { Timestamp } from 'firebase/firestore';
+
+export type UserRole = 'admin' | 'staff' | 'patient_manager';
 
 export interface UserProfile {
   id: string; // UID from Firebase Auth
   email: string;
   displayName?: string | null;
   photoURL?: string | null;
-  role: 'admin' | 'staff' | 'patient_manager'; // Ejemplo de roles
+  role: UserRole;
   clinicId: string; // ID de la clínica a la que pertenece el usuario. Para un admin, puede ser su propio UID.
   createdAt: Timestamp;
   updatedAt: Timestamp;
-  // NEW: Information for staff members who are doctors
   staffInfo?: {
     isDoctor: boolean;
-    specialty?: string; // e.g., "General Dentistry", "Orthodontics"
-    workingHours?: { // Optional: define specific working hours
+    specialty?: string;
+    workingHours?: {
       [day in 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday']?: {
-        start: string; // "HH:MM" format (e.g., "09:00")
-        end: string;   // "HH:MM" format (e.g., "18:00")
+        start: string;
+        end: string;
       }[];
     };
   };
 }
 
-// Client-safe version of UserProfile with string timestamps
 export interface UserProfileClient extends Omit<UserProfile, 'createdAt' | 'updatedAt'> {
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
 }
+
+export interface UserInvitation {
+    id?: string;
+    email: string;
+    clinicId: string;
+    role: UserRole;
+    status: 'pending' | 'accepted';
+    createdAt: Timestamp;
+    invitedBy: string; // UID of admin who sent invite
+}
+
+export interface UserInvitationClient extends Omit<UserInvitation, 'id' | 'createdAt'> {
+    id: string;
+    createdAt: string; // ISO string
+}
+
 
 export interface Patient {
   id?: string; // Firestore document ID
@@ -50,48 +67,42 @@ export interface Patient {
   createdBy: string; // UID del usuario que creó/registró al paciente
 }
 
-// Client-safe version of Patient with string timestamps/dates
 export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'createdAt' | 'updatedAt'> {
-  id: string; // Ensure ID is always present for client-side lists
+  id: string; 
   dateOfBirth: string; // YYYY-MM-DD string
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
 }
 
-
-// Input para creación de Paciente desde el cliente/Server Action
 export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth'> & {
-  dateOfBirth: string; // Se recibirá como string YYYY-MM-DD desde el formulario
+  dateOfBirth: string; 
 };
 
 
 export interface Appointment {
-  id?: string; // Firestore document ID
+  id?: string; 
   clinicId: string;
-  patientId: string; // Debería ser el ID del documento del paciente en Firestore
-  patientName: string; // Denormalizado para fácil visualización, podría incluir firstName y lastName
-  staffId?: string; // UID del personal asignado (opcional)
-  staffName?: string; // Denormalizado (opcional)
+  patientId: string; 
+  patientName: string;
+  staffId?: string;
+  staffName?: string;
   startDateTime: Timestamp;
   endDateTime: Timestamp;
-  service: string; // Ej: "Revisión General", "Limpieza Dental"
+  service: string; 
   status: 'scheduled' | 'confirmed' | 'cancelled_patient' | 'cancelled_clinic' | 'completed' | 'no_show';
   notes?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
-  createdBy: string; // UID del usuario que creó la cita
+  createdBy: string; 
 }
 
-// Input para creación de Cita desde el cliente/Server Action
-// Las fechas/horas se recibirán como strings desde los inputs datetime-local
 export type AppointmentCreateInput = Omit<Appointment, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'startDateTime' | 'endDateTime' | 'status'> & {
-  startDateTime: string; // e.g., "2024-07-30T10:00"
-  endDateTime: string;   // e.g., "2024-07-30T11:00"
+  startDateTime: string; 
+  endDateTime: string;   
 };
 
-// Client-safe version of Appointment with string timestamps
 export interface AppointmentClient extends Omit<Appointment, 'id' | 'startDateTime' | 'endDateTime' | 'createdAt' | 'updatedAt'> {
-  id: string; // Ensure ID is always present
+  id: string; 
   startDateTime: string; // ISO string
   endDateTime: string;   // ISO string
   createdAt: string;     // ISO string
@@ -100,7 +111,7 @@ export interface AppointmentClient extends Omit<Appointment, 'id' | 'startDateTi
 
 
 export interface FAQ {
-  id?: string; // Firestore document ID
+  id?: string;
   clinicId: string;
   question: string;
   answer: string;
@@ -108,7 +119,7 @@ export interface FAQ {
   isActive: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
-  createdBy: string; // UID del usuario que creó la FAQ
+  createdBy: string;
 }
 
 export interface FAQClient extends Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'> {
@@ -118,21 +129,18 @@ export interface FAQClient extends Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'> {
 }
 
 export interface KnowledgeBase {
-  id?: string; // Will be the clinicId (or user.uid for admin)
+  id?: string;
   content: string;
-  clinicId: string; // Redundant if id is clinicId, but good for queries if ever needed
+  clinicId: string;
   lastUpdatedAt: Timestamp;
-  lastUpdatedBy: string; // userId of the user who last updated it
+  lastUpdatedBy: string;
 }
 
-// Client-safe version of KnowledgeBase
 export interface KnowledgeBaseClient extends Omit<KnowledgeBase, 'lastUpdatedAt'> {
   id: string;
   lastUpdatedAt: string; // ISO string
 }
 
-
-// Datos del usuario de Firebase Auth para sincronizar/crear perfil
 export interface AuthUserSyncData {
   uid: string;
   email: string | null;
@@ -140,41 +148,36 @@ export interface AuthUserSyncData {
   photoURL: string | null;
 }
 
-// --- WhatsApp Integration Types ---
 export type WhatsappStatus = 'DISCONNECTED' | 'PENDING_QR_SCAN' | 'CONNECTED' | 'ERROR' | 'LOADING';
 
 export interface ClinicWhatsappSession {
-  id?: string; // Firestore document ID, same as clinicId
+  id?: string;
   clinicId: string;
   status: WhatsappStatus;
-  qrData?: string | null; // The string data for QR code generation
-  sessionData?: string | null; // Placeholder for actual whatsapp-web.js session JSON
+  qrData?: string | null;
+  sessionData?: string | null;
   lastUpdatedAt: Timestamp;
   lastConnectionAttempt?: Timestamp | null;
   errorMessage?: string | null;
 }
 
-// Client-safe version of ClinicWhatsappSession
 export interface ClinicWhatsappSessionClient extends Omit<ClinicWhatsappSession, 'lastUpdatedAt' | 'lastConnectionAttempt'> {
   id: string;
   lastUpdatedAt: string; // ISO string
   lastConnectionAttempt?: string | null; // ISO string
 }
 
-// Type for sending commands to the whatsapp backend manager
 export interface WhatsappCommand {
-    id?: string; // Firestore document ID
+    id?: string;
     clinicId: string;
     command: 'START' | 'STOP';
     createdAt: Timestamp;
 }
 
-
-// --- Chatbot Stats Types ---
 export interface ChatbotDailyStats {
-  id?: string; // YYYY-MM-DD
+  id?: string;
   clinicId: string;
-  date: string; // YYYY-MM-DD
+  date: string;
   messagesHandled: number;
   appointmentsScheduled: number;
   faqsAnswered: number;
@@ -187,15 +190,13 @@ export interface ChatbotDailyStatsClient extends Omit<ChatbotDailyStats, 'id' | 
     lastUpdatedAt: string; // ISO String
 }
 
-
-// --- Activity Log Types ---
 export type ActivityLogType = 'patient_created' | 'appointment_created' | 'faq_added' | 'kb_updated' | 'bot_connected' | 'bot_disconnected';
 
 export interface ActivityLog {
   id?: string;
   clinicId: string;
-  userId: string; // UID of user who performed action
-  userDisplayName: string; // Denormalized for easy display
+  userId: string;
+  userDisplayName: string;
   type: ActivityLogType;
   message: string;
   timestamp: Timestamp;

@@ -21,6 +21,8 @@ import type {
   WhatsappCommand,
   ActivityLog,
   ActivityLogClient,
+  UserInvitation,
+  UserInvitationClient,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -151,6 +153,18 @@ function toActivityLogClient(log: ActivityLog): ActivityLogClient {
     };
 }
 
+function toUserInvitationClient(invitation: UserInvitation): UserInvitationClient {
+    return {
+        id: invitation.id!,
+        email: invitation.email,
+        clinicId: invitation.clinicId,
+        role: invitation.role,
+        status: invitation.status,
+        invitedBy: invitation.invitedBy,
+        createdAt: invitation.createdAt.toDate().toISOString(),
+    };
+}
+
 
 // --- User Profile Service ---
 
@@ -195,6 +209,46 @@ export async function getAllUsersByClinic(clinicId: string): Promise<UserProfile
   const q = query(usersRef, where('clinicId', '==', clinicId));
   const snapshot = await getDocs(q);
   return snapshot.docs.map(doc => toUserProfileClient({ id: doc.id, ...doc.data() } as UserProfile));
+}
+
+
+// --- Invitation Service ---
+const invitationsCollection = collection(db, 'invitations');
+
+export async function createInvitation(invitationData: Omit<UserInvitation, 'id'>): Promise<void> {
+    await addDoc(invitationsCollection, invitationData);
+}
+
+export async function findInvitationByEmail(email: string): Promise<UserInvitation | null> {
+    const q = query(
+        invitationsCollection,
+        where('email', '==', email),
+        where('status', '==', 'pending'),
+        limit(1)
+    );
+    const snapshot = await getDocs(q);
+    if (snapshot.empty) {
+        return null;
+    }
+    const doc = snapshot.docs[0];
+    return { id: doc.id, ...doc.data() } as UserInvitation;
+}
+
+export async function getPendingInvitationsByClinic(clinicId: string): Promise<UserInvitationClient[]> {
+    const q = query(
+        invitationsCollection,
+        where('clinicId', '==', clinicId),
+        where('status', '==', 'pending'),
+        orderBy('createdAt', 'desc')
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map(doc => toUserInvitationClient({ id: doc.id, ...doc.data() } as UserInvitation));
+}
+
+
+export async function deleteInvitation(invitationId: string): Promise<void> {
+    const invitationRef = doc(db, 'invitations', invitationId);
+    await deleteDoc(invitationRef);
 }
 
 

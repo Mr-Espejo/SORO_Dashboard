@@ -2,8 +2,18 @@
 'use server';
 
 import { z } from 'zod';
-import { getUserProfile, createUserProfile, getAllUsersByClinic, updateUserProfile as updateUserProfileService } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfileClient, UserProfile } from '@/types/firestore';
+import { 
+  getUserProfile, 
+  createUserProfile, 
+  getAllUsersByClinic, 
+  updateUserProfile as updateUserProfileService,
+  findInvitationByEmail,
+  createInvitation,
+  deleteInvitation,
+  getPendingInvitationsByClinic,
+} from '@/services/firestoreService';
+import type { AuthUserSyncData, UserProfileClient, UserProfile, UserRole, UserInvitationClient } from '@/types/firestore';
+import { Timestamp } from 'firebase/firestore';
 
 const AuthUserSyncDataSchema = z.object({
   uid: z.string().min(1),
@@ -15,6 +25,11 @@ const AuthUserSyncDataSchema = z.object({
 const StaffUpdateInputSchema = z.object({
   isDoctor: z.boolean(),
   specialty: z.string().optional(),
+});
+
+const InviteUserSchema = z.object({
+    email: z.string().email({ message: "El correo electrónico no es válido." }),
+    role: z.enum(['admin', 'staff', 'patient_manager']),
 });
 
 interface SyncUserProfileResult {
@@ -44,14 +59,22 @@ export async function syncUserProfile(
 
     if (!userProfile) {
       isNewUser = true;
+      const invitation = await findInvitationByEmail(email);
+      const clinicId = invitation ? invitation.clinicId : uid; // Use inviter's clinicId or new one
+      const role = invitation ? invitation.role : 'admin';
+
       const newUserProfileData = {
         email,
         displayName,
         photoURL,
-        clinicId: uid, 
-        role: 'admin' as const,
+        clinicId, 
+        role,
       };
       userProfile = await createUserProfile(uid, newUserProfileData);
+
+      if (invitation) {
+        await deleteInvitation(invitation.id);
+      }
     }
     
     if (userProfile) {
@@ -110,7 +133,6 @@ export async function updateStaffInfoAction(
   }
 
   try {
-    // Check if the calling user has permission (is admin of the same clinic)
     const callingUserProfile = await getUserProfile(callingUserId);
     const targetUserProfile = await getUserProfile(targetUserId);
 
@@ -120,8 +142,6 @@ export async function updateStaffInfoAction(
     if (callingUserProfile.clinicId !== targetUserProfile.clinicId) {
       return { success: false, error: "No tienes permiso para modificar a este usuario." };
     }
-    
-    // For now, we only allow admins to change roles. This can be expanded later.
     if(callingUserProfile.role !== 'admin'){
         return { success: false, error: "Solo los administradores pueden modificar la información del personal." };
     }
@@ -138,4 +158,74 @@ export async function updateStaffInfoAction(
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el personal.";
     return { success: false, error: errorMessage };
   }
+}
+
+interface InviteUserResult {
+    success: boolean;
+    error?: string;
+}
+export async function inviteUserAction(email: string, role: UserRole, callingUserId: string): Promise<InviteUserResult> {
+    if(!callingUserId) {
+        return { success: false, error: 'Usuario no autenticado.'};
+    }
+
+    const validation = InviteUserSchema.safeParse({ email, role });
+    if (!validation.success) {
+        return { success: false, error: validation.error.errors.map(e => e.message).join(', ') };
+    }
+
+    try {
+        const adminProfile = await getUserProfile(callingUserId);
+        if (!adminProfile || adminProfile.role !== 'admin') {
+            return { success: false, error: 'Solo los administradores pueden invitar usuarios.' };
+        }
+        
+        const existingInvitation = await findInvitationByEmail(email);
+        if (existingInvitation && existingInvitation.clinicId === adminProfile.clinicId) {
+            return { success: false, error: 'Ya existe una invitación pendiente para este correo.'};
+        }
+        
+        // You might want to check if a user with this email already exists in any clinic
+        // For now, we keep it simple.
+
+        await createInvitation({
+            email,
+            role,
+            clinicId: adminProfile.clinicId,
+            invitedBy: callingUserId,
+            status: 'pending',
+            createdAt: Timestamp.now()
+        });
+        
+        return { success: true };
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al crear la invitación.";
+        return { success: false, error: errorMessage };
+    }
+}
+
+
+interface GetPendingInvitesResult {
+    success: boolean;
+    invitations?: UserInvitationClient[];
+    error?: string;
+}
+
+export async function getPendingInvitesAction(callingUserId: string): Promise<GetPendingInvitesResult> {
+    if(!callingUserId) {
+        return { success: false, error: 'Usuario no autenticado.'};
+    }
+    
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile) {
+            return { success: false, error: 'Perfil de usuario no encontrado.' };
+        }
+        
+        const invitations = await getPendingInvitationsByClinic(userProfile.clinicId);
+        return { success: true, invitations };
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener invitaciones.";
+        return { success: false, error: errorMessage };
+    }
 }

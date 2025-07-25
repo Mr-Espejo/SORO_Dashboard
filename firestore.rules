@@ -1,63 +1,102 @@
+
 rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // --- Helper Function ---
+  
+    // Helper function to check if the user is the owner of the clinic document
     function isClinicOwner(clinicId) {
       return request.auth.uid == clinicId;
     }
-
-    // --- User Profiles ---
-    match /users/{userId} {
-      allow read, update: if request.auth.uid == userId;
-      allow create: if request.auth.uid == userId;
-    }
-
-    // --- Patients ---
-    match /patients/{patientId} {
-      allow get: if isClinicOwner(resource.data.clinicId);
-      allow list: if isClinicOwner(request.query.resource.data.clinicId);
-      allow write: if isClinicOwner(request.resource.data.clinicId);
-    }
-
-    // --- Appointments ---
-    match /appointments/{appointmentId} {
-      allow get: if isClinicOwner(resource.data.clinicId);
-      allow list: if isClinicOwner(request.query.resource.data.clinicId);
-      allow write: if isClinicOwner(request.resource.data.clinicId);
+    
+    // Helper function to check if the user belongs to the clinic
+    function isMemberOfClinic(clinicId) {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == clinicId;
     }
     
-    // --- FAQs ---
+    // Helper function to check if the user is an admin of the clinic
+    function isAdminOfClinic(clinicId) {
+      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return userDoc.clinicId == clinicId && userDoc.role == 'admin';
+    }
+
+    // Users can read their own profile, admins can read profiles within their clinic.
+    // Users can create their own profile upon first sign-in.
+    match /users/{userId} {
+      allow read: if request.auth.uid == userId || isAdminOfClinic(get(/databases/$(database)/documents/users/$(userId)).data.clinicId);
+      allow create: if request.auth.uid == userId;
+      allow update: if request.auth.uid == userId || isAdminOfClinic(resource.data.clinicId);
+    }
+    
+    // Only authenticated users who are members of the clinic can read patient data.
+    // Writing is allowed for members of the clinic.
+    match /patients/{patientId} {
+      allow get: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
+      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
+      allow write: if request.auth != null && isMemberOfClinic(request.resource.data.clinicId);
+    }
+    
+    // Only authenticated users who are members of the clinic can read appointment data.
+    // Writing is allowed for members of the clinic.
+    match /appointments/{appointmentId} {
+      allow get: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
+      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
+      allow write: if request.auth != null && isMemberOfClinic(request.resource.data.clinicId);
+    }
+    
+    // Only members of the clinic can read FAQs.
+    // Writing is allowed for members of the clinic.
     match /faqs/{faqId} {
-      allow get: if isClinicOwner(resource.data.clinicId);
-      allow list: if isClinicOwner(request.query.resource.data.clinicId);
-      allow write: if isClinicOwner(request.resource.data.clinicId);
+      allow get: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
+      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
+      allow write: if request.auth != null && isMemberOfClinic(request.resource.data.clinicId);
     }
-
-    // --- Knowledge Base ---
+    
+    // The knowledge base is public to read for the AI, but only the clinic owner/admin can write.
     match /knowledgeBases/{clinicId} {
-      allow read, write: if isClinicOwner(clinicId);
+      allow read: if true; // Public read access for the AI
+      allow write: if request.auth != null && isAdminOfClinic(clinicId);
     }
 
-    // --- WhatsApp Session Status ---
-    // CORRECTED RULE: The clinic owner (which the bot backend should be authenticated as)
-    // can read AND WRITE to their own session document. This is required for the bot
-    // to update its status, QR code, and error messages.
+    // --- WhatsApp and Bot Related Rules ---
+    // The clinic owner can read their session status.
+    // Writes are only allowed from the backend service, which is a trusted environment.
+    // For this prototype, we allow the clinic owner to write for starting the session.
     match /whatsappSessions/{clinicId} {
-      allow read, write: if isClinicOwner(clinicId);
+      allow read: if request.auth != null && isClinicOwner(clinicId);
+      allow write: if request.auth != null && isClinicOwner(clinicId); // Simplified for prototype
     }
-
-    // --- WhatsApp Commands ---
+    
+    // Only the backend can create commands. No direct client access.
+    // We will allow an authenticated user to create a command for their clinic.
     match /whatsappCommands/{commandId} {
-      allow create: if isClinicOwner(request.resource.data.clinicId);
-      allow read, update, delete: if false;
+      allow create: if request.auth != null && isClinicOwner(request.resource.data.clinicId);
+      allow read, update, delete: if false; // No one can read/update/delete commands
+    }
+    
+    // Stats are read-only for clinic members, written only by the backend.
+    match /chatbotStats/{clinicId}/daily/{date} {
+      allow read: if request.auth != null && isMemberOfClinic(clinicId);
+      allow write: if false; // Should only be written by a trusted server process.
+    }
+    
+    // Activity Logs are read-only for clinic members.
+    match /activityLogs/{logId} {
+      allow read: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
+      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
+      allow write: if false; // Only written by trusted server actions.
     }
 
-    // --- Chatbot Statistics ---
-    match /chatbotStats/{clinicId}/daily/{date} {
-      allow read: if isClinicOwner(clinicId);
-      allow write: if false; // Only a trusted backend (Admin SDK) should write stats.
+    // Invitations can be created by clinic admins.
+    // They can be read by the invited user (to check for invites) or by clinic admins.
+    match /invitations/{invitationId} {
+        allow create: if request.auth != null && isAdminOfClinic(request.resource.data.clinicId);
+        allow read: if request.auth != null && 
+                     (isAdminOfClinic(resource.data.clinicId) || request.auth.token.email == resource.data.email);
+        allow list: if request.auth != null && isAdminOfClinic(request.query.filters[0].value);
+        allow delete: if request.auth != null && isAdminOfClinic(get(/databases/$(database)/documents/invitations/$(invitationId)).data.clinicId);
     }
+
   }
 }

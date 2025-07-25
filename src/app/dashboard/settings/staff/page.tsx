@@ -1,19 +1,21 @@
 
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { getStaffAction, updateStaffInfoAction } from '@/app/actions/userActions';
-import type { UserProfileClient } from '@/types/firestore';
+import { getStaffAction, updateStaffInfoAction, inviteUserAction, getPendingInvitesAction } from '@/app/actions/userActions';
+import type { UserProfileClient, UserInvitationClient, UserRole } from '@/types/firestore';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Loader2, ArrowLeft, Users, Save, ShieldCheck } from 'lucide-react';
+import { Loader2, ArrowLeft, Users, Save, ShieldCheck, UserPlus, Mail, Clock } from 'lucide-react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 
 type StaffMember = UserProfileClient & {
   isModified?: boolean;
@@ -23,34 +25,51 @@ export default function StaffManagementPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
+  const [invitations, setInvitations] = useState<UserInvitationClient[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<UserRole>('staff');
+  const [isInviting, startInviteTransition] = useTransition();
+
+  const fetchStaffAndInvites = React.useCallback(async (uid: string) => {
+    setIsLoading(true);
+    try {
+      const [staffResult, invitesResult] = await Promise.all([
+        getStaffAction(uid),
+        getPendingInvitesAction(uid)
+      ]);
+
+      if (staffResult.success && staffResult.staff) {
+        setStaffList(staffResult.staff.map(s => ({ ...s, isModified: false })));
+      } else {
+        toast({ title: "Error al cargar personal", description: staffResult.error, variant: "destructive" });
+      }
+
+      if (invitesResult.success && invitesResult.invitations) {
+        setInvitations(invitesResult.invitations);
+      } else {
+        toast({ title: "Error al cargar invitaciones", description: invitesResult.error, variant: "destructive" });
+      }
+    } catch (error) {
+       toast({ title: "Error", description: "Ocurrió un error al cargar los datos.", variant: "destructive" });
+    } finally {
+      setIsLoading(false);
+    }
+  }, [toast]);
 
   useEffect(() => {
     if (user?.uid) {
-      setIsLoading(true);
-      getStaffAction(user.uid)
-        .then(result => {
-          if (result.success && result.staff) {
-            setStaffList(result.staff.map(s => ({ ...s, isModified: false })));
-          } else {
-            toast({
-              title: "Error al cargar personal",
-              description: result.error || "No se pudo obtener la lista de personal.",
-              variant: "destructive",
-            });
-          }
-        })
-        .finally(() => setIsLoading(false));
+      fetchStaffAndInvites(user.uid);
     }
-  }, [user, toast]);
+  }, [user, fetchStaffAndInvites]);
+
 
   const handleStaffChange = (userId: string, field: 'isDoctor' | 'specialty', value: any) => {
     setStaffList(prevList =>
       prevList.map(staff => {
         if (staff.id === userId) {
           const newStaffInfo = { ...staff.staffInfo, [field]: value };
-          // Ensure specialty is removed if not a doctor
           if (field === 'isDoctor' && !value) {
             newStaffInfo.specialty = '';
           }
@@ -110,11 +129,30 @@ export default function StaffManagementPage() {
         description: `Se guardaron los cambios para ${successCount} miembro(s) del personal.`,
       });
     }
-
-    // Reset modification state
     setStaffList(prev => prev.map(s => ({...s, isModified: false})));
   };
 
+  const handleInviteUser = () => {
+    if (!user?.uid || !inviteEmail) return;
+
+    startInviteTransition(async () => {
+        const result = await inviteUserAction(inviteEmail, inviteRole, user.uid);
+        if(result.success) {
+            toast({
+                title: 'Invitación Enviada',
+                description: `${inviteEmail} ha sido invitado a unirse a tu clínica.`,
+            });
+            setInviteEmail('');
+            if (user?.uid) await fetchStaffAndInvites(user.uid);
+        } else {
+            toast({
+                title: 'Error al Invitar',
+                description: result.error,
+                variant: 'destructive',
+            });
+        }
+    });
+  }
 
   return (
     <div className="space-y-6">
@@ -128,6 +166,61 @@ export default function StaffManagementPage() {
           </Link>
         </Button>
       </div>
+      
+      <Card className="shadow-lg">
+        <CardHeader>
+          <CardTitle className="flex items-center"><UserPlus className="mr-2 h-6 w-6 text-primary" /> Invitar Nuevo Personal</CardTitle>
+          <CardDescription>
+            Invita a nuevos miembros a tu clínica. Se les pedirá que inicien sesión con su cuenta de Google.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+            <div className="flex flex-col sm:flex-row items-end gap-4">
+                <div className="w-full sm:flex-grow">
+                    <Label htmlFor="inviteEmail">Correo Electrónico</Label>
+                    <Input id="inviteEmail" type="email" placeholder="email@ejemplo.com" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} disabled={isInviting} />
+                </div>
+                <div className="w-full sm:w-auto">
+                    <Label htmlFor="inviteRole">Rol</Label>
+                     <Select onValueChange={(value: UserRole) => setInviteRole(value)} defaultValue={inviteRole} disabled={isInviting}>
+                      <SelectTrigger id="inviteRole" className="w-full sm:w-[180px]">
+                        <SelectValue placeholder="Seleccionar rol" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="staff">Personal</SelectItem>
+                        <SelectItem value="admin">Admin</SelectItem>
+                      </SelectContent>
+                    </Select>
+                </div>
+                <Button onClick={handleInviteUser} disabled={isInviting || !inviteEmail}>
+                    {isInviting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
+                    Enviar Invitación
+                </Button>
+            </div>
+        </CardContent>
+         {invitations.length > 0 && (
+            <>
+            <Separator className="my-4" />
+            <CardContent>
+                 <h3 className="text-lg font-medium mb-2">Invitaciones Pendientes</h3>
+                 <div className="space-y-2">
+                    {invitations.map(invite => (
+                        <div key={invite.id} className="flex items-center justify-between p-2 bg-muted/50 rounded-md">
+                            <div className="flex items-center gap-2">
+                                <Clock className="h-4 w-4 text-muted-foreground"/>
+                                <div>
+                                    <p className="text-sm font-medium">{invite.email}</p>
+                                    <p className="text-xs text-muted-foreground">Rol Asignado: {invite.role}</p>
+                                </div>
+                            </div>
+                            <span className="text-xs text-muted-foreground">Pendiente</span>
+                        </div>
+                    ))}
+                 </div>
+            </CardContent>
+            </>
+         )}
+      </Card>
 
       <Card className="shadow-lg">
         <CardHeader>
