@@ -23,6 +23,9 @@ import type {
   ActivityLogClient,
   UserInvitation,
   UserInvitationClient,
+  Doctor,
+  DoctorClient,
+  DoctorCreateInput,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -54,6 +57,19 @@ function toUserProfileClient(profile: UserProfile): UserProfileClient {
     createdAt: profile.createdAt.toDate().toISOString(),
     updatedAt: profile.updatedAt.toDate().toISOString(),
   };
+}
+
+function toDoctorClient(doctor: Doctor): DoctorClient {
+    return {
+        id: doctor.id!,
+        clinicId: doctor.clinicId,
+        name: doctor.name,
+        specialty: doctor.specialty,
+        email: doctor.email,
+        phone: doctor.phone,
+        createdAt: doctor.createdAt.toDate().toISOString(),
+        updatedAt: doctor.updatedAt.toDate().toISOString(),
+    };
 }
 
 function toPatientClient(patient: Patient): PatientClient {
@@ -250,6 +266,29 @@ export async function deleteInvitation(invitationId: string): Promise<void> {
     const invitationRef = doc(db, 'invitations', invitationId);
     await deleteDoc(invitationRef);
 }
+
+
+// --- Doctor Service ---
+const doctorsCollection = collection(db, 'doctors');
+
+export async function createDoctor(clinicId: string, doctorData: DoctorCreateInput): Promise<DoctorClient> {
+    const now = serverTimestamp();
+    const docRef = await addDoc(doctorsCollection, {
+        ...doctorData,
+        clinicId,
+        createdAt: now,
+        updatedAt: now,
+    });
+    const newDoctor: Doctor = { id: docRef.id, clinicId, ...doctorData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
+    return toDoctorClient(newDoctor);
+}
+
+export async function getDoctorsByClinic(clinicId: string): Promise<DoctorClient[]> {
+    const q = query(doctorsCollection, where('clinicId', '==', clinicId), orderBy('name', 'asc'));
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map(doc => toDoctorClient({ id: doc.id, ...doc.data() } as Doctor));
+}
+
 
 
 // --- Patient Service ---

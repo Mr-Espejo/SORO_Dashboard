@@ -44,6 +44,25 @@ export interface UserInvitationClient extends Omit<UserInvitation, 'id' | 'creat
     createdAt: string; // ISO string
 }
 
+export interface Doctor {
+  id?: string;
+  clinicId: string;
+  name: string;
+  specialty: string;
+  email?: string;
+  phone?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface DoctorClient extends Omit<Doctor, 'id' | 'createdAt' | 'updatedAt'> {
+    id: string;
+    createdAt: string; // ISO string
+    updatedAt: string; // ISO string
+}
+
+export type DoctorCreateInput = Omit<Doctor, 'id' | 'clinicId' | 'createdAt' | 'updatedAt'>;
+
 
 export interface Patient {
   id?: string; // Firestore document ID

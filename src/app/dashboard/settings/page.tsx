@@ -45,11 +45,18 @@ export default function SettingsPage() {
           <CardDescription>Gestiona roles de usuario y acceso del personal a la plataforma.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-             <Button variant="outline" asChild>
-              <Link href="/dashboard/settings/staff">
-                <Users className="mr-2 h-4 w-4" /> Gestionar Acceso del Personal
-              </Link>
-            </Button>
+            <div className="space-x-2">
+                <Button variant="outline" asChild>
+                    <Link href="/dashboard/settings/staff">
+                        <Users className="mr-2 h-4 w-4" /> Gestionar Personal del Panel
+                    </Link>
+                </Button>
+                 <Button variant="outline" asChild>
+                    <Link href="/dashboard/settings/doctors">
+                        <Users className="mr-2 h-4 w-4" /> Gestionar Doctores del Bot
+                    </Link>
+                </Button>
+            </div>
             <div className="flex items-center justify-between pt-4 border-t">
                 <Label htmlFor="twoFactorAuth">Autenticación de Dos Factores (2FA)</Label>
                 <Switch id="twoFactorAuth" disabled />

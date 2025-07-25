@@ -1,13 +1,13 @@
+
 const { db, Timestamp } = require('../config/firebase');
 
 /**
- * Obtiene la lista de usuarios que son doctores en una clínica.
+ * Obtiene la lista de doctores de la colección 'doctors' para una clínica.
  */
 async function getAvailableDoctors(clinicId) {
-    const usersRef = db.collection('users');
-    const snapshot = await usersRef
+    const doctorsRef = db.collection('doctors');
+    const snapshot = await doctorsRef
         .where('clinicId', '==', clinicId)
-        .where('staffInfo.isDoctor', '==', true)
         .get();
 
     if (snapshot.empty) {
@@ -19,8 +19,8 @@ async function getAvailableDoctors(clinicId) {
         const data = doc.data();
         doctors.push({
             id: doc.id,
-            name: data.displayName || 'Doctor sin nombre',
-            specialty: data.staffInfo.specialty || 'General',
+            name: data.name || 'Doctor sin nombre',
+            specialty: data.specialty || 'General',
         });
     });
     return doctors;
