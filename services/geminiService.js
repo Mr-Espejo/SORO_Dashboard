@@ -1,3 +1,4 @@
+
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const genAI = new GoogleGenerativeAI("AIzaSyDzvLQN3I5asasxCSn-Hgh9XhwbWzkSV9g");
 
