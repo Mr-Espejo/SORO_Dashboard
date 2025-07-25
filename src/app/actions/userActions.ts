@@ -7,12 +7,8 @@ import {
   createUserProfile, 
   getAllUsersByClinic, 
   updateUserProfile as updateUserProfileService,
-  findInvitationByEmail,
-  createInvitation,
-  deleteInvitation,
-  getPendingInvitationsByClinic,
 } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfileClient, UserProfile, UserRole, UserInvitationClient } from '@/types/firestore';
+import type { AuthUserSyncData, UserProfileClient, UserProfile } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 const AuthUserSyncDataSchema = z.object({
@@ -27,10 +23,6 @@ const StaffUpdateInputSchema = z.object({
   specialty: z.string().optional(),
 });
 
-const InviteUserSchema = z.object({
-    email: z.string().email({ message: "El correo electrónico no es válido." }),
-    role: z.enum(['admin', 'staff', 'patient_manager']),
-});
 
 interface SyncUserProfileResult {
   success: boolean;
@@ -59,9 +51,9 @@ export async function syncUserProfile(
 
     if (!userProfile) {
       isNewUser = true;
-      const invitation = await findInvitationByEmail(email);
-      const clinicId = invitation ? invitation.clinicId : uid; // Use inviter's clinicId or new one
-      const role = invitation ? invitation.role : 'admin';
+      // For a new user, their clinicId is their own UID, and they are the admin.
+      const clinicId = uid; 
+      const role = 'admin';
 
       const newUserProfileData = {
         email,
@@ -71,10 +63,6 @@ export async function syncUserProfile(
         role,
       };
       userProfile = await createUserProfile(uid, newUserProfileData);
-
-      if (invitation) {
-        await deleteInvitation(invitation.id);
-      }
     }
     
     if (userProfile) {
@@ -158,74 +146,4 @@ export async function updateStaffInfoAction(
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el personal.";
     return { success: false, error: errorMessage };
   }
-}
-
-interface InviteUserResult {
-    success: boolean;
-    error?: string;
-}
-export async function inviteUserAction(email: string, role: UserRole, callingUserId: string): Promise<InviteUserResult> {
-    if(!callingUserId) {
-        return { success: false, error: 'Usuario no autenticado.'};
-    }
-
-    const validation = InviteUserSchema.safeParse({ email, role });
-    if (!validation.success) {
-        return { success: false, error: validation.error.errors.map(e => e.message).join(', ') };
-    }
-
-    try {
-        const adminProfile = await getUserProfile(callingUserId);
-        if (!adminProfile || adminProfile.role !== 'admin') {
-            return { success: false, error: 'Solo los administradores pueden invitar usuarios.' };
-        }
-        
-        const existingInvitation = await findInvitationByEmail(email);
-        if (existingInvitation && existingInvitation.clinicId === adminProfile.clinicId) {
-            return { success: false, error: 'Ya existe una invitación pendiente para este correo.'};
-        }
-        
-        // You might want to check if a user with this email already exists in any clinic
-        // For now, we keep it simple.
-
-        await createInvitation({
-            email,
-            role,
-            clinicId: adminProfile.clinicId,
-            invitedBy: callingUserId,
-            status: 'pending',
-            createdAt: Timestamp.now()
-        });
-        
-        return { success: true };
-    } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Error desconocido al crear la invitación.";
-        return { success: false, error: errorMessage };
-    }
-}
-
-
-interface GetPendingInvitesResult {
-    success: boolean;
-    invitations?: UserInvitationClient[];
-    error?: string;
-}
-
-export async function getPendingInvitesAction(callingUserId: string): Promise<GetPendingInvitesResult> {
-    if(!callingUserId) {
-        return { success: false, error: 'Usuario no autenticado.'};
-    }
-    
-    try {
-        const userProfile = await getUserProfile(callingUserId);
-        if (!userProfile) {
-            return { success: false, error: 'Perfil de usuario no encontrado.' };
-        }
-        
-        const invitations = await getPendingInvitationsByClinic(userProfile.clinicId);
-        return { success: true, invitations };
-    } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener invitaciones.";
-        return { success: false, error: errorMessage };
-    }
 }
