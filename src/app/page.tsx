@@ -87,7 +87,7 @@ export default function HomePage() {
       <section className="py-16 md:py-24 bg-slate-900">
         <div className="container mx-auto px-4 text-center">
            <Image 
-            src="https://placehold.co/1200x600.png" 
+            src="https://firebasestorage.googleapis.com/v0/b/soro-c3b3e.firebasestorage.app/o/Whisk_0d37195c27%20(1).png?alt=media&token=7098afbc-27ac-4126-8268-f5dc565464c2" 
             alt="Vista Previa del Panel de SORO" 
             width={1200} 
             height={600} 
