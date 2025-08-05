@@ -51,7 +51,7 @@ export default function HomePage() {
           </p>
           <div className="space-x-4">
             <Button size="lg" asChild>
-              <Link href="/login">Solicitar una Demostración</Link>
+              <Link href="/booking">Solicitar una Demostración</Link>
             </Button>
             <Button size="lg" variant="outline" asChild>
               <Link href="/#features">Más Información</Link>
