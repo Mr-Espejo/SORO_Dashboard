@@ -115,8 +115,10 @@ export default function HomePage() {
           <p className="text-lg text-muted-foreground mb-8">
             Nuestro equipo está listo para ayudarte a explorar cómo SORO™ puede beneficiar a tu clínica. Contáctanos para una consulta personalizada.
           </p>
-          <Button size="lg" variant="outline">
-            <MailIcon className="mr-2 h-5 w-5" /> Contactar a Ventas
+          <Button size="lg" variant="outline" asChild>
+            <Link href="https://api.whatsapp.com/send/?phone=%2B573192992780&text=Hola%2C+me+gustar%C3%ADa+obtener+m%C3%A1s+informaci%C3%B3n+sobre+SORO.&type=phone_number&app_absent=0" target="_blank" rel="noopener noreferrer">
+              <MailIcon className="mr-2 h-5 w-5" /> Contactar a Ventas
+            </Link>
           </Button>
         </div>
       </section>
