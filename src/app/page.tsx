@@ -1,3 +1,4 @@
+
 import Image from 'next/image';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { Button } from '@/components/ui/button';
@@ -101,7 +102,7 @@ export default function HomePage() {
             Únete al creciente número de profesionales dentales que eligen SORO™ para optimizar su práctica.
           </p>
           <Button size="lg" asChild>
-            <Link href="/login">Comienza Hoy Mismo</Link>
+            <Link href="/booking">Comienza Hoy Mismo</Link>
           </Button>
         </div>
       </section>

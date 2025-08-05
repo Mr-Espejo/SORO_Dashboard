@@ -28,7 +28,7 @@ export function CalendlyWidget() {
   return (
     <div 
       className="calendly-inline-widget" 
-      data-url="https://calendly.com/sistemaparaodontologos/30min?primary_color=2dd2b7" 
+      data-url="https://calendly.com/sistemaparaodontologos/15min?primary_color=2dd2b7" 
       style={{ minWidth: '320px', height: '700px' }}
     ></div>
   );
