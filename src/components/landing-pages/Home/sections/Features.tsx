@@ -12,7 +12,7 @@ export const Features: React.FC = () => {
       icon: <Phone className="h-6 w-6" />,
       title: 'WhatsApp',
       description: 'Respuesta automática a mensajes de WhatsApp con tu chatbot personalizado.',
-      image: 'https://images.pexels.com/photos/5644599/pexels-photo-5644599.jpeg?auto=compress&cs=tinysrgb&w=800',
+      image: 'https://firebasestorage.googleapis.com/v0/b/soro-c3b3e.firebasestorage.app/o/Whisk_0d37195c27%20(1).png?alt=media&token=7098afbc-27ac-4126-8268-f5dc565464c2',
     },
     {
       id: 'web',

@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import Link from 'next/link';
 
 export const FAQ: React.FC = () => {
   const [openItem, setOpenItem] = useState<number | null>(0);
@@ -78,9 +79,11 @@ export const FAQ: React.FC = () => {
             <p className="text-gray-600 mb-6">
               Estamos aquí para ayudarte. Agenda una llamada de consulta gratuita y resolveremos todas tus dudas.
             </p>
-            <button className="bg-teal-500 hover:bg-teal-600 text-white px-6 py-3 rounded-md transition-colors font-medium">
-              Contactar a un Especialista
-            </button>
+            <Link href="/booking">
+              <button className="bg-teal-500 hover:bg-teal-600 text-white px-6 py-3 rounded-md transition-colors font-medium">
+                Solicitar una Demostración
+              </button>
+            </Link>
           </div>
         </div>
       </div>

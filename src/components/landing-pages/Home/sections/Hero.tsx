@@ -6,7 +6,7 @@ export const Hero: React.FC = () => {
   const navigate = useNavigate();
 
   const handleDemoClick = () => {
-    navigate('/vsl');
+    navigate('/booking');
   };
 
   const scrollToFeatures = () => {
