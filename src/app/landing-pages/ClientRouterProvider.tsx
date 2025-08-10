@@ -10,7 +10,7 @@ function App() {
   return (
     <Routes>
       {/* Add a route for the /landing-pages path */}
-      <Route path="/landing-pages" element={<Home />} />
+      <Route path="/demo" element={<Home />} />
       {/* <Route path="/vsl" element={<VSLPage />} /> */}
       {/* You might also want a route for the root path if /landing-pages
           is not the only entry point for this router */}

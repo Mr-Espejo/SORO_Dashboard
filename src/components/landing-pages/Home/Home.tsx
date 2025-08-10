@@ -7,7 +7,8 @@ import { Features } from './sections/Features';
 import { Pricing } from './sections/Pricing';
 import { Testimonials } from './sections/Testimonials';
 import { FAQ } from './sections/FAQ';
-import { Footer } from './sections/Footer';
+//Footer Verdadero import { Footer } from './sections/Footer';
+import { PublicFooter } from '../../layout/PublicFooter';
 
 const Home = () => {
   return (
@@ -31,8 +32,10 @@ const Home = () => {
           <Testimonials />
         </section>
         <FAQ />
-      </main>
-      <Footer />
+      {/* </main>
+      <Footer /> */}
+      </main> 
+      <PublicFooter />
     </div>
   );
 };
