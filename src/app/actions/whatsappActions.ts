@@ -65,7 +65,8 @@ export async function disconnectWhatsappAction(callingUserId: string): Promise<D
     await resetWhatsappSessionService(clinicId);
     
     return { success: true, message: "Comando de desconexión enviado. La sesión ha sido terminada." };
-  } catch (error) {
+  } catch (error)
+ {
     console.error("Error en disconnectWhatsappAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al desconectar.";
     return { success: false, error: errorMessage };
@@ -102,6 +103,16 @@ export async function getWhatsappConnectionStatusAction(callingUserId:string): P
       };
     }
     
+    // Si el estado es de error, pero no hay un mensaje de error explícito, usamos uno genérico.
+    if(session.status === 'ERROR' && !session.errorMessage){
+         return {
+            success: true,
+            status: 'ERROR',
+            qrData: null,
+            sessionClient: {...session, errorMessage: "La sesión del bot encontró un error desconocido. Intenta forzar el reseteo." }
+         }
+    }
+    
     return { 
       success: true, 
       status: session.status || 'DISCONNECTED', 
@@ -112,5 +123,33 @@ export async function getWhatsappConnectionStatusAction(callingUserId:string): P
     console.error("Error en getWhatsappConnectionStatusAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener estado.";
     return { success: false, error: errorMessage, status: 'ERROR' };
+  }
+}
+
+interface ResetSessionResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+}
+
+export async function resetWhatsappSessionAction(callingUserId: string): Promise<ResetSessionResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+    const clinicId = userProfile.clinicId;
+
+    await sendCommandToWhatsappManager(clinicId, 'STOP');
+    await resetWhatsappSessionService(clinicId);
+
+    return { success: true, message: "La sesión ha sido reseteada exitosamente." };
+  } catch (error) {
+    console.error("Error en resetWhatsappSessionAction:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al resetear la sesión.";
+    return { success: false, error: errorMessage };
   }
 }

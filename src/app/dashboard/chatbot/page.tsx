@@ -14,9 +14,16 @@ import {
   startWhatsappConnectionAction,
   disconnectWhatsappAction,
   getWhatsappConnectionStatusAction,
+  resetWhatsappSessionAction, // Importar la nueva acción
 } from '@/app/actions/whatsappActions';
 import { getTodayChatbotStatsAction } from '@/app/actions/chatbotActions';
 import type { WhatsappStatus, ChatbotDailyStatsClient } from '@/types/firestore';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 
 const POLLING_INTERVAL = 5000; // 5 seconds for status
 const STATS_POLLING_INTERVAL = 10000; // 10 seconds for stats
@@ -184,6 +191,33 @@ export default function ChatbotPage() {
       setIsLoading(false);
     }
   };
+
+  const handleForceReset = async () => {
+    if (!user?.uid) {
+      toast({ title: "Error", description: "Usuario no autenticado.", variant: "destructive" });
+      return;
+    }
+    setIsLoading(true);
+    setPageError(null);
+    try {
+      const result = await resetWhatsappSessionAction(user.uid);
+      if (result.success) {
+        setStatus('DISCONNECTED');
+        setQrCodeData(null);
+        toast({ title: "Sesión Reseteada", description: "La sesión ha sido limpiada. Puedes intentar conectar de nuevo.", variant: "default" });
+      } else {
+        setPageError(result.error || "No se pudo resetear la sesión.");
+        toast({ title: "Error al Resetear", description: result.error, variant: "destructive" });
+        setStatus('ERROR');
+      }
+    } catch (error) {
+      setPageError("Error de red al resetear la sesión.");
+      toast({ title: "Error de Red", description: "No se pudo resetear la sesión.", variant: "destructive" });
+      setStatus('ERROR');
+    } finally {
+      setIsLoading(false);
+    }
+  };
   
   const renderStatusIndicator = () => {
     switch (status) {
@@ -209,123 +243,139 @@ export default function ChatbotPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-semibold font-headline">IA Conversacional SORO™</h2>
-      </div>
+    <TooltipProvider>
+      <div className="space-y-6">
+        <div className="flex justify-between items-center">
+          <h2 className="text-2xl font-semibold font-headline">IA Conversacional SORO™</h2>
+        </div>
 
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center"><LinkIcon className="mr-2 h-6 w-6 text-primary" /> Conexión de WhatsApp</CardTitle>
-          <CardDescription>Conecta tu número de WhatsApp para activar el chatbot para tu clínica.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="flex items-center p-3 rounded-md bg-muted">
-            <p className="font-semibold text-lg">{renderStatusIndicator()}</p>
-          </div>
-
-          {pageError && (
-            <Alert variant="destructive">
-              <XCircle className="h-4 w-4" />
-              <AlertTitle>Error de Conexión del Bot</AlertTitle>
-              <AlertDescription>
-                {pageError}
-              </AlertDescription>
-            </Alert>
-          )}
-
-          {(status === 'DISCONNECTED' || status === 'ERROR') && (
-            <Button onClick={handleConnect} disabled={isLoading || status === 'LOADING'} className="w-full md:w-auto">
-              {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}
-              Conectar WhatsApp
-            </Button>
-          )}
-
-          {status === 'PENDING_QR_SCAN' && qrCodeData && (
-            <div className="flex flex-col items-center space-y-4 p-4 border rounded-md">
-              <h3 className="text-lg font-semibold">Escanea este Código QR</h3>
-              <p className="text-sm text-muted-foreground text-center">
-                Abre WhatsApp en tu teléfono, ve a <span className="font-semibold">Ajustes &gt; Dispositivos Vinculados</span> y presiona <span className="font-semibold">"Vincular un dispositivo"</span>.
-              </p>
-              <div className="p-2 bg-white rounded-md shadow-md inline-block">
-                <QRCodeStyling value={qrCodeData} size={256} level="H" />
+        <Card className="shadow-lg">
+          <CardHeader>
+            <div className="flex justify-between items-start">
+              <div>
+                <CardTitle className="flex items-center"><LinkIcon className="mr-2 h-6 w-6 text-primary" /> Conexión de WhatsApp</CardTitle>
+                <CardDescription>Conecta tu número de WhatsApp para activar el chatbot para tu clínica.</CardDescription>
               </div>
-              <p className="text-xs text-muted-foreground">El chatbot se activará automáticamente una vez escaneado.</p>
-              <Button onClick={handleConnect} variant="outline" disabled={isLoading}>
-                {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                Regenerar QR
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="icon" onClick={handleForceReset} disabled={isLoading}>
+                    <Zap className="h-5 w-5 text-yellow-500" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Forzar Reseteo de Sesión</p>
+                </TooltipContent>
+              </Tooltip>
             </div>
-          )}
-          
-          {status === 'CONNECTED' && (
-            <Button onClick={handleDisconnect} variant="destructive" disabled={isLoading} className="w-full md:w-auto">
-              {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <XCircle className="mr-2 h-4 w-4" />}
-              Desconectar WhatsApp
-            </Button>
-          )}
-        </CardContent>
-        <CardFooter>
-            <p className="text-xs text-muted-foreground">
-                Nota: La conexión es gestionada por un servicio de backend separado. El estado se actualiza periódicamente.
-            </p>
-        </CardFooter>
-      </Card>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="flex items-center p-3 rounded-md bg-muted">
+              <p className="font-semibold text-lg">{renderStatusIndicator()}</p>
+            </div>
 
-      {status === 'CONNECTED' && (
-         <Card className="shadow-lg">
-            <CardHeader>
-            <CardTitle className="flex items-center"><Bot className="mr-2 h-6 w-6 text-primary" /> Resumen del Chatbot</CardTitle>
-            <CardDescription>El chatbot está activo y ayudando a los pacientes.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid md:grid-cols-2 gap-6">
-            <div className="space-y-4">
-                <div className="space-y-2">
-                <Button className="w-full md:w-auto" disabled>
-                    <BarChart3 className="mr-2 h-4 w-4" /> Ver Analíticas (Próximamente)
-                </Button>
-                <Button variant="secondary" className="w-full md:w-auto ml-0 md:ml-2 mt-2 md:mt-0" disabled>
-                    Probar Flujo del Chatbot (Próximamente)
-                </Button>
+            {pageError && (
+              <Alert variant="destructive">
+                <XCircle className="h-4 w-4" />
+                <AlertTitle>Error de Conexión del Bot</AlertTitle>
+                <AlertDescription>
+                  {pageError}
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {(status === 'DISCONNECTED' || status === 'ERROR') && (
+              <Button onClick={handleConnect} disabled={isLoading || status === 'LOADING'} className="w-full md:w-auto">
+                {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Bot className="mr-2 h-4 w-4" />}
+                Conectar WhatsApp
+              </Button>
+            )}
+
+            {status === 'PENDING_QR_SCAN' && qrCodeData && (
+              <div className="flex flex-col items-center space-y-4 p-4 border rounded-md">
+                <h3 className="text-lg font-semibold">Escanea este Código QR</h3>
+                <p className="text-sm text-muted-foreground text-center">
+                  Abre WhatsApp en tu teléfono, ve a <span className="font-semibold">Ajustes &gt; Dispositivos Vinculados</span> y presiona <span className="font-semibold">"Vincular un dispositivo"</span>.
+                </p>
+                <div className="p-2 bg-white rounded-md shadow-md inline-block">
+                  <QRCodeStyling value={qrCodeData} size={256} level="H" />
                 </div>
-                <Card className="mt-4 bg-card/30">
-                <CardHeader>
-                    <CardTitle className="text-base">Estadísticas Rápidas (Hoy)</CardTitle>
-                </CardHeader>
-                <CardContent className="grid grid-cols-2 gap-2 text-sm">
-                    <div>
-                        <p className="text-muted-foreground">Mensajes Gestionados:</p>
-                        {renderStatValue(stats?.messagesHandled)}
-                    </div>
-                    <div>
-                        <p className="text-muted-foreground">Citas Agendadas:</p>
-                        {renderStatValue(stats?.appointmentsScheduled)}
-                    </div>
-                    <div>
-                        <p className="text-muted-foreground">FAQs Respondidas:</p>
-                        {renderStatValue(stats?.faqsAnswered)}
-                    </div>
-                    <div>
-                        <p className="text-muted-foreground">Escalaciones al Personal:</p>
-                        {renderStatValue(stats?.escalations)}
-                    </div>
-                </CardContent>
-                </Card>
-            </div>
-            <div>
-                <Image 
-                src="https://placehold.co/600x450.png" 
-                alt="Vista Previa del Chatbot de WhatsApp" 
-                width={600} 
-                height={450} 
-                className="rounded-lg shadow-md border border-border"
-                data-ai-hint="chatbot telefono"
-                />
-                <p className="text-xs text-muted-foreground text-center mt-2">Representación visual de la interacción del chatbot.</p>
-            </div>
-            </CardContent>
+                <p className="text-xs text-muted-foreground">El chatbot se activará automáticamente una vez escaneado.</p>
+                <Button onClick={handleConnect} variant="outline" disabled={isLoading}>
+                  {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Regenerar QR
+                </Button>
+              </div>
+            )}
+            
+            {status === 'CONNECTED' && (
+              <Button onClick={handleDisconnect} variant="destructive" disabled={isLoading} className="w-full md:w-auto">
+                {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <XCircle className="mr-2 h-4 w-4" />}
+                Desconectar WhatsApp
+              </Button>
+            )}
+          </CardContent>
+          <CardFooter>
+              <p className="text-xs text-muted-foreground">
+                  Nota: La conexión es gestionada por un servicio de backend separado. El estado se actualiza periódicamente.
+              </p>
+          </CardFooter>
         </Card>
-      )}
-    </div>
+
+        {status === 'CONNECTED' && (
+          <Card className="shadow-lg">
+              <CardHeader>
+              <CardTitle className="flex items-center"><Bot className="mr-2 h-6 w-6 text-primary" /> Resumen del Chatbot</CardTitle>
+              <CardDescription>El chatbot está activo y ayudando a los pacientes.</CardDescription>
+              </CardHeader>
+              <CardContent className="grid md:grid-cols-2 gap-6">
+              <div className="space-y-4">
+                  <div className="space-y-2">
+                  <Button className="w-full md:w-auto" disabled>
+                      <BarChart3 className="mr-2 h-4 w-4" /> Ver Analíticas (Próximamente)
+                  </Button>
+                  <Button variant="secondary" className="w-full md:w-auto ml-0 md:ml-2 mt-2 md:mt-0" disabled>
+                      Probar Flujo del Chatbot (Próximamente)
+                  </Button>
+                  </div>
+                  <Card className="mt-4 bg-card/30">
+                  <CardHeader>
+                      <CardTitle className="text-base">Estadísticas Rápidas (Hoy)</CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid grid-cols-2 gap-2 text-sm">
+                      <div>
+                          <p className="text-muted-foreground">Mensajes Gestionados:</p>
+                          {renderStatValue(stats?.messagesHandled)}
+                      </div>
+                      <div>
+                          <p className="text-muted-foreground">Citas Agendadas:</p>
+                          {renderStatValue(stats?.appointmentsScheduled)}
+                      </div>
+                      <div>
+                          <p className="text-muted-foreground">FAQs Respondidas:</p>
+                          {renderStatValue(stats?.faqsAnswered)}
+                      </div>
+                      <div>
+                          <p className="text-muted-foreground">Escalaciones al Personal:</p>
+                          {renderStatValue(stats?.escalations)}
+                      </div>
+                  </CardContent>
+                  </Card>
+              </div>
+              <div>
+                  <Image 
+                  src="https://placehold.co/600x450.png" 
+                  alt="Vista Previa del Chatbot de WhatsApp" 
+                  width={600} 
+                  height={450} 
+                  className="rounded-lg shadow-md border border-border"
+                  data-ai-hint="chatbot telefono"
+                  />
+                  <p className="text-xs text-muted-foreground text-center mt-2">Representación visual de la interacción del chatbot.</p>
+              </div>
+              </CardContent>
+          </Card>
+        )}
+      </div>
+    </TooltipProvider>
   );
 }
