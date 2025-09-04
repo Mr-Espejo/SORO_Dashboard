@@ -27,6 +27,10 @@ export async function startWhatsappConnectionAction(callingUserId: string): Prom
     }
     const clinicId = userProfile.clinicId;
 
+    // Antes de iniciar, reseteamos cualquier estado antiguo para evitar conflictos.
+    await resetWhatsappSessionService(clinicId);
+    
+    // Ahora enviamos el comando de inicio.
     await sendCommandToWhatsappManager(clinicId, 'START');
 
     return { success: true, message: "Comando de inicio enviado al gestor de bots. El código QR aparecerá en breve si es necesario." };
@@ -89,10 +93,19 @@ export async function getWhatsappConnectionStatusAction(callingUserId:string): P
 
     const session = await getWhatsappSessionService(clinicId);
     
+    if (!session) {
+      return {
+        success: true,
+        status: 'DISCONNECTED',
+        qrData: null,
+        sessionClient: null,
+      };
+    }
+    
     return { 
       success: true, 
-      status: session?.status || 'DISCONNECTED', 
-      qrData: session?.qrData || null,
+      status: session.status || 'DISCONNECTED', 
+      qrData: session.qrData || null,
       sessionClient: session
     };
   } catch (error) {

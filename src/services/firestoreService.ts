@@ -379,10 +379,12 @@ export async function getWhatsappSession(clinicId: string): Promise<ClinicWhatsa
 export async function resetWhatsappSession(clinicId: string): Promise<void> {
   const sessionRef = doc(db, 'whatsappSessions', clinicId);
   await setDoc(sessionRef, {
+      clinicId: clinicId,
       status: 'DISCONNECTED',
       lastUpdatedAt: serverTimestamp(),
       qrData: null,
       errorMessage: null,
+      sessionData: null,
   }, { merge: true });
 }
 

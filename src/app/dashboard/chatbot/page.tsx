@@ -42,25 +42,23 @@ export default function ChatbotPage() {
       return;
     }
     if (showLoadingSpinner) setIsLoading(true);
-    // Clear previous non-critical errors before fetching
-    setPageError(null);
 
     try {
       const result = await getWhatsappConnectionStatusAction(user.uid);
+      
       if (result.success) {
-        setStatus(result.status || 'DISCONNECTED');
+        const newStatus = result.status || 'DISCONNECTED';
+        setStatus(newStatus);
         setQrCodeData(result.qrData || null);
         
         const errorMessage = result.sessionClient?.errorMessage || null;
-        if (errorMessage) {
-            if (errorMessage.includes('Execution context was destroyed')) {
-                 setPageError("Error de estabilidad del Bot (Execution context). Sugerencia: Detenga su backend local, borre la carpeta .wwebjs_auth y reinicie.");
-            } else {
-                 setPageError(errorMessage);
-            }
+        if (newStatus === 'ERROR' && errorMessage) {
+            setPageError(errorMessage);
+        } else {
+             setPageError(null);
         }
-
-        if (result.status !== 'PENDING_QR_SCAN' && result.status !== 'LOADING' && pollingIntervalId) {
+        
+        if (newStatus !== 'PENDING_QR_SCAN' && newStatus !== 'LOADING' && pollingIntervalId) {
           clearInterval(pollingIntervalId);
           setPollingIntervalId(null);
         }
@@ -331,5 +329,3 @@ export default function ChatbotPage() {
     </div>
   );
 }
-
-    
