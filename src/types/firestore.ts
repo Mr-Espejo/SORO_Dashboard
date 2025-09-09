@@ -81,6 +81,11 @@ export interface Patient {
     zipCode?: string;
   };
   medicalHistorySummary?: string | null;
+  orthodonticsInfo?: {
+    attendingDoctorId?: string | null;
+    attendingDoctorName?: string | null;
+    isActive: boolean;
+  };
   createdAt: Timestamp;
   updatedAt: Timestamp;
   createdBy: string; // UID del usuario que creó/registró al paciente

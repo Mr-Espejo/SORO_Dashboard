@@ -70,6 +70,7 @@ export async function createPatientAction(
       createdBy: callingUserId,
       contact: validation.data.contact || {}, 
       address: validation.data.address || {},
+      orthodonticsInfo: { isActive: false }, // Initialize orthodontics info
     };
 
     const createdPatient = await createPatientService(patientToCreate);
@@ -168,6 +169,7 @@ export async function createPatientsInBulkAction(
                 createdBy: callingUserId,
                 contact: patientInput.contact || {},
                 address: patientInput.address || {},
+                orthodonticsInfo: { isActive: false }, // Initialize orthodontics info
              };
             await createPatientService(patientToCreate);
             createdCount++;
