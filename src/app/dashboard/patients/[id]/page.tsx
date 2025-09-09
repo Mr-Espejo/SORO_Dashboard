@@ -19,7 +19,8 @@ import { getDoctorsAction } from '@/app/actions/doctorActions';
 import type { PatientClient, DoctorClient, PatientUpdateInput } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
-export default function PatientDetailPage({ params: { id } }: { params: { id: string } }) {
+export default function PatientDetailPage({ params }: { params: { id: string } }) {
+  const { id } = params; // Destructure id here
   const { user } = useAuth();
   const { toast } = useToast();
   const [patient, setPatient] = useState<PatientClient | null>(null);
