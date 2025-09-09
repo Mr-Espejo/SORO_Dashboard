@@ -225,3 +225,20 @@ export interface ActivityLogClient extends Omit<ActivityLog, 'id' | 'timestamp'>
   id: string;
   timestamp: string; // ISO String
 }
+
+export interface Service {
+  id?: string;
+  clinicId: string;
+  name: string;
+  description?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface ServiceClient extends Omit<Service, 'id' | 'createdAt' | 'updatedAt'> {
+  id: string;
+  createdAt: string; // ISO string
+  updatedAt: string; // ISO string
+}
+
+export type ServiceCreateInput = Omit<Service, 'id' | 'clinicId' | 'createdAt' | 'updatedAt'>;

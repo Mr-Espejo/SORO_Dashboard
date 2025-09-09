@@ -24,6 +24,9 @@ import type {
   Doctor,
   DoctorClient,
   DoctorCreateInput,
+  Service,
+  ServiceClient,
+  ServiceCreateInput,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -166,6 +169,18 @@ function toActivityLogClient(log: ActivityLog): ActivityLogClient {
         timestamp: log.timestamp.toDate().toISOString(),
     };
 }
+
+function toServiceClient(service: Service): ServiceClient {
+    return {
+        id: service.id!,
+        clinicId: service.clinicId,
+        name: service.name,
+        description: service.description,
+        createdAt: service.createdAt.toDate().toISOString(),
+        updatedAt: service.updatedAt.toDate().toISOString(),
+    };
+}
+
 
 // --- User Profile Service ---
 
@@ -447,4 +462,42 @@ export async function getRecentActivityLogs(clinicId: string, limitCount: number
   );
   const snapshot = await getDocs(q);
   return snapshot.docs.map(doc => toActivityLogClient({ id: doc.id, ...doc.data() } as ActivityLog));
+}
+
+
+// --- Service (Clinic's services) Service ---
+const servicesCollection = collection(db, 'services');
+
+export async function createService(clinicId: string, serviceData: ServiceCreateInput): Promise<ServiceClient> {
+    const now = serverTimestamp();
+    const docRef = await addDoc(servicesCollection, {
+        ...serviceData,
+        clinicId,
+        createdAt: now,
+        updatedAt: now,
+    });
+    const newService: Service = { 
+        id: docRef.id, 
+        clinicId, 
+        ...serviceData, 
+        createdAt: Timestamp.now(), 
+        updatedAt: Timestamp.now() 
+    };
+    return toServiceClient(newService);
+}
+
+export async function getServicesByClinic(clinicId: string): Promise<ServiceClient[]> {
+    const q = query(servicesCollection, where('clinicId', '==', clinicId), orderBy('name', 'asc'));
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map(doc => toServiceClient({ id: doc.id, ...doc.data() } as Service));
+}
+
+export async function deleteService(serviceId: string, clinicId: string): Promise<void> {
+    const serviceRef = doc(db, 'services', serviceId);
+    const serviceSnap = await getDoc(serviceRef);
+    if (serviceSnap.exists() && serviceSnap.data().clinicId === clinicId) {
+        await deleteDoc(serviceRef);
+    } else {
+        throw new Error("Servicio no encontrado o no tienes permiso para eliminarlo.");
+    }
 }
