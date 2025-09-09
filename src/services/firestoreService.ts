@@ -7,6 +7,7 @@ import type {
   UserProfileClient,
   Patient, 
   PatientClient,
+  PatientUpdateInput,
   Appointment, 
   AppointmentClient,
   FAQ, 
@@ -83,6 +84,7 @@ function toPatientClient(patient: Patient): PatientClient {
     contact: patient.contact,
     address: patient.address,
     medicalHistorySummary: patient.medicalHistorySummary,
+    orthodonticsInfo: patient.orthodonticsInfo,
     createdBy: patient.createdBy,
     createdAt: patient.createdAt.toDate().toISOString(),
     updatedAt: patient.updatedAt.toDate().toISOString(),
@@ -272,6 +274,20 @@ export async function getPatient(patientId: string, clinicId: string): Promise<P
   }
   return null;
 }
+
+export async function updatePatient(patientId: string, clinicId: string, data: PatientUpdateInput): Promise<void> {
+    const patientRef = doc(db, 'patients', patientId);
+    // Security check: ensure the patient belongs to the clinic trying to update it
+    const patientSnap = await getDoc(patientRef);
+    if (!patientSnap.exists() || patientSnap.data().clinicId !== clinicId) {
+        throw new Error("Patient not found or permission denied.");
+    }
+    await updateDoc(patientRef, {
+        ...data,
+        updatedAt: serverTimestamp(),
+    });
+}
+
 
 export async function getPatientByPhone(clinicId: string, phone: string): Promise<PatientClient | null> {
     if (!clinicId || !phone) return null;

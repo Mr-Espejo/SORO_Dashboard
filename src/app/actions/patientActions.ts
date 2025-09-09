@@ -2,8 +2,16 @@
 'use server';
 
 import { z } from 'zod';
-import { getUserProfile, createPatient as createPatientService, getPatientsByClinic as getPatientsByClinicService, createActivityLog, getPatientByPhone } from '@/services/firestoreService';
-import type { PatientCreateInput, PatientClient, Patient } from '@/types/firestore';
+import { 
+    getUserProfile, 
+    createPatient as createPatientService, 
+    getPatientsByClinic as getPatientsByClinicService, 
+    createActivityLog, 
+    getPatientByPhone,
+    getPatient as getPatientService,
+    updatePatient as updatePatientService
+} from '@/services/firestoreService';
+import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 const PatientCreateInputSchemaClient = z.object({
@@ -25,6 +33,14 @@ const PatientCreateInputSchemaClient = z.object({
 
 // Schema for bulk creation, allowing an array of patients
 const PatientsBulkCreateSchema = z.array(PatientCreateInputSchemaClient);
+
+const PatientUpdateInputSchema = z.object({
+    orthodonticsInfo: z.object({
+        isActive: z.boolean(),
+        attendingDoctorId: z.string().optional().nullable(),
+        attendingDoctorName: z.string().optional().nullable(),
+    }).optional()
+});
 
 
 interface CreatePatientActionResult {
@@ -192,5 +208,71 @@ export async function createPatientsInBulkAction(
         console.error("Error en createPatientsInBulkAction:", error);
         const errorMessage = error instanceof Error ? error.message : "Ocurrió un error desconocido durante la importación masiva.";
         return { success: false, createdCount: 0, skippedCount: 0, error: errorMessage };
+    }
+}
+
+// --- GET & UPDATE SINGLE PATIENT ---
+
+interface GetPatientResult {
+    success: boolean;
+    patient?: PatientClient;
+    error?: string;
+}
+
+export async function getPatientAction(patientId: string, callingUserId: string): Promise<GetPatientResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+
+        const patient = await getPatientService(patientId, userProfile.clinicId);
+
+        if (patient) {
+            return { success: true, patient };
+        } else {
+            return { success: false, error: "Paciente no encontrado o no pertenece a esta clínica." };
+        }
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener el paciente.";
+        return { success: false, error: errorMessage };
+    }
+}
+
+interface UpdatePatientResult {
+    success: boolean;
+    error?: string;
+    errorDetails?: z.ZodIssue[];
+}
+
+export async function updatePatientAction(
+    patientId: string,
+    data: PatientUpdateInput,
+    callingUserId: string
+): Promise<UpdatePatientResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+    
+    const validation = PatientUpdateInputSchema.safeParse(data);
+    if(!validation.success){
+        return { success: false, error: "Datos para actualizar inválidos.", errorDetails: validation.error.issues };
+    }
+
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+
+        await updatePatientService(patientId, userProfile.clinicId, validation.data);
+        return { success: true };
+
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el paciente.";
+        return { success: false, error: errorMessage };
     }
 }

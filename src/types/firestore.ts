@@ -98,9 +98,11 @@ export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'cre
   updatedAt: string; // ISO string
 }
 
-export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth'> & {
+export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'orthodonticsInfo'> & {
   dateOfBirth: string; 
 };
+
+export type PatientUpdateInput = Partial<Pick<Patient, 'orthodonticsInfo'>>;
 
 
 export interface Appointment {
