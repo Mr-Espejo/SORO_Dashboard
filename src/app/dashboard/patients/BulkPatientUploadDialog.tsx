@@ -55,11 +55,11 @@ export function BulkPatientUploadDialog({ isOpen, onOpenChange, onUploadSuccess 
       }
       
       const headers = lines[0].split(',').map(h => h.trim());
-      const requiredHeaders = ['firstName', 'lastName', 'dateOfBirth'];
+      const requiredHeaders = ['firstName', 'lastName', 'dateOfBirth', 'phone'];
       const missingHeaders = requiredHeaders.filter(h => !headers.includes(h));
 
       if (missingHeaders.length > 0) {
-        setError(`Faltan las siguientes columnas requeridas en el CSV: ${missingHeaders.join(', ')}`);
+        setError(`Faltan las siguientes columnas requeridas en el CSV: ${missingHeaders.join(', ')}.`);
         return;
       }
 
@@ -72,8 +72,8 @@ export function BulkPatientUploadDialog({ isOpen, onOpenChange, onUploadSuccess 
         });
         
         // Basic validation for required fields
-        if(!entry.firstName || !entry.lastName || !entry.dateOfBirth) {
-            setError(`La fila ${i+1} tiene datos requeridos vacíos. Por favor, revisa el archivo.`);
+        if(!entry.firstName || !entry.lastName || !entry.dateOfBirth || !entry.phone) {
+            setError(`La fila ${i+1} tiene datos requeridos vacíos (firstName, lastName, dateOfBirth, phone). Por favor, revisa el archivo.`);
             setParsedData([]); // Clear parsed data on error
             return;
         }
@@ -105,7 +105,7 @@ export function BulkPatientUploadDialog({ isOpen, onOpenChange, onUploadSuccess 
       if (result.success) {
         toast({
           title: 'Éxito',
-          description: `${result.createdCount} pacientes han sido importados exitosamente.`,
+          description: `${result.createdCount} pacientes importados. Se omitieron ${result.skippedCount} duplicados por número de teléfono.`,
         });
         onUploadSuccess();
       } else {
@@ -136,7 +136,7 @@ export function BulkPatientUploadDialog({ isOpen, onOpenChange, onUploadSuccess 
         <DialogHeader>
           <DialogTitle>Importar Pacientes desde CSV</DialogTitle>
           <DialogDescription>
-            Sube un archivo CSV para añadir múltiples pacientes a la vez. Asegúrate de que el archivo tenga las columnas: `firstName`, `lastName`, `dateOfBirth` (en formato YYYY-MM-DD), y opcionalmente `email` y `phone`.
+            Sube un archivo CSV para añadir múltiples pacientes. Las columnas requeridas son: `firstName`, `lastName`, `dateOfBirth` (YYYY-MM-DD), y `phone`. La columna `email` es opcional. Los pacientes con un número de teléfono ya existente serán omitidos.
           </DialogDescription>
         </DialogHeader>
         
@@ -194,4 +194,3 @@ export function BulkPatientUploadDialog({ isOpen, onOpenChange, onUploadSuccess 
     </Dialog>
   );
 }
-

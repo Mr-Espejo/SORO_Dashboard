@@ -2,7 +2,7 @@
 'use server';
 
 import { z } from 'zod';
-import { getUserProfile, createPatient as createPatientService, getPatientsByClinic as getPatientsByClinicService, createActivityLog } from '@/services/firestoreService';
+import { getUserProfile, createPatient as createPatientService, getPatientsByClinic as getPatientsByClinicService, createActivityLog, getPatientByPhone } from '@/services/firestoreService';
 import type { PatientCreateInput, PatientClient, Patient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
@@ -53,6 +53,15 @@ export async function createPatientAction(
     if (!userProfile || !userProfile.clinicId) {
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
+
+    // Check for duplicates by phone number before creating
+    if (validation.data.contact?.phone) {
+        const existingPatient = await getPatientByPhone(userProfile.clinicId, validation.data.contact.phone);
+        if (existingPatient) {
+            return { success: false, error: `Ya existe un paciente con el número de teléfono ${validation.data.contact.phone}.` };
+        }
+    }
+
 
     const patientToCreate: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'> = {
       ...validation.data,
@@ -114,6 +123,7 @@ export async function getPatientsAction(callingUserId: string): Promise<GetPatie
 interface BulkCreatePatientsResult {
     success: boolean;
     createdCount: number;
+    skippedCount: number;
     error?: string;
     errorDetails?: z.ZodIssue[];
 }
@@ -123,26 +133,34 @@ export async function createPatientsInBulkAction(
     callingUserId: string
 ): Promise<BulkCreatePatientsResult> {
     if (!callingUserId) {
-        return { success: false, createdCount: 0, error: "Usuario no autenticado." };
+        return { success: false, createdCount: 0, skippedCount: 0, error: "Usuario no autenticado." };
     }
 
     const validation = PatientsBulkCreateSchema.safeParse(patientsData);
     if (!validation.success) {
-        return { success: false, createdCount: 0, error: "Los datos de los pacientes son inválidos.", errorDetails: validation.error.issues };
+        return { success: false, createdCount: 0, skippedCount: 0, error: "Los datos de los pacientes son inválidos.", errorDetails: validation.error.issues };
     }
 
     try {
         const userProfile = await getUserProfile(callingUserId);
         if (!userProfile || !userProfile.clinicId) {
-            return { success: false, createdCount: 0, error: "Perfil de usuario o ID de clínica no encontrado." };
+            return { success: false, createdCount: 0, skippedCount: 0, error: "Perfil de usuario o ID de clínica no encontrado." };
         }
         
         const { clinicId } = userProfile;
         let createdCount = 0;
+        let skippedCount = 0;
         
-        // Firestore batch write would be more efficient, but for simplicity and to re-use `createPatientService` we can do this.
-        // For large CSVs, a batched write is highly recommended to avoid hitting rate limits.
         for (const patientInput of validation.data) {
+             // VERIFY DUPLICATE BY PHONE
+             if (patientInput.contact?.phone) {
+                const existingPatient = await getPatientByPhone(clinicId, patientInput.contact.phone);
+                if (existingPatient) {
+                    skippedCount++;
+                    continue; // Skip this patient and move to the next one
+                }
+             }
+
              const patientToCreate: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'> = {
                 ...patientInput,
                 dateOfBirth: Timestamp.fromDate(new Date(patientInput.dateOfBirth)),
@@ -162,15 +180,15 @@ export async function createPatientsInBulkAction(
                 userId: callingUserId,
                 userDisplayName: userProfile.displayName || userProfile.email,
                 type: 'patient_created',
-                message: `Importó ${createdCount} pacientes nuevos desde un archivo CSV.`,
+                message: `Importó ${createdCount} pacientes nuevos desde un archivo CSV. Se omitieron ${skippedCount} duplicados.`,
             });
         }
 
-        return { success: true, createdCount };
+        return { success: true, createdCount, skippedCount };
 
     } catch (error) {
         console.error("Error en createPatientsInBulkAction:", error);
         const errorMessage = error instanceof Error ? error.message : "Ocurrió un error desconocido durante la importación masiva.";
-        return { success: false, createdCount: 0, error: errorMessage };
+        return { success: false, createdCount: 0, skippedCount: 0, error: errorMessage };
     }
 }

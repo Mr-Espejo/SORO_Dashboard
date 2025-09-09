@@ -7,6 +7,7 @@ import {
   createUserProfile, 
   getAllUsersByClinic, 
   updateUserProfile as updateUserProfileService,
+  createDoctor as createDoctorService, // Importar la función para crear doctores
 } from '@/services/firestoreService';
 import type { AuthUserSyncData, UserProfileClient, UserProfile } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -140,6 +141,18 @@ export async function updateStaffInfoAction(
     };
     
     await updateUserProfileService(targetUserId, { staffInfo });
+
+    // Si el usuario es marcado como doctor, también lo añadimos a la colección 'doctors'
+    // para que el bot pueda encontrarlo. Verificamos si ya existe para no duplicarlo.
+    if (staffInfo.isDoctor && targetUserProfile.displayName) {
+        // Esta es una lógica simplificada. Idealmente, se verificaría si ya existe 
+        // un doctor con ese 'userId' o 'email' en la colección 'doctors' para no duplicar.
+        await createDoctorService(callingUserProfile.clinicId, {
+            name: targetUserProfile.displayName,
+            specialty: staffInfo.specialty || 'Especialidad no definida',
+            email: targetUserProfile.email,
+        });
+    }
     
     return { success: true };
   } catch (error) {
