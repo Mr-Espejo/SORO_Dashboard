@@ -9,7 +9,8 @@ import {
     createActivityLog, 
     getPatientByPhone,
     getPatient as getPatientService,
-    updatePatient as updatePatientService
+    updatePatient as updatePatientService,
+    deletePatient as deletePatientService,
 } from '@/services/firestoreService';
 import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -275,4 +276,48 @@ export async function updatePatientAction(
         const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el paciente.";
         return { success: false, error: errorMessage };
     }
+}
+
+// --- DELETE PATIENT ACTION ---
+interface DeletePatientResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+}
+
+export async function deletePatientAction(
+  patientId: string,
+  patientName: string,
+  callingUserId: string
+): Promise<DeletePatientResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  if (!patientId) {
+    return { success: false, error: "ID de paciente no proporcionado." };
+  }
+
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+
+    await deletePatientService(patientId, userProfile.clinicId);
+
+    // Create an activity log
+    await createActivityLog({
+      clinicId: userProfile.clinicId,
+      userId: callingUserId,
+      userDisplayName: userProfile.displayName || userProfile.email,
+      type: 'patient_deleted',
+      message: `Paciente eliminado: ${patientName} (ID: ${patientId}).`,
+    });
+
+    return { success: true, message: "Paciente eliminado exitosamente." };
+  } catch (error) {
+    console.error("Error en deletePatientAction:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al eliminar el paciente.";
+    return { success: false, error: errorMessage };
+  }
 }

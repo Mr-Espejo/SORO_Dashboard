@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -286,6 +287,16 @@ export async function updatePatient(patientId: string, clinicId: string, data: P
         ...data,
         updatedAt: serverTimestamp(),
     });
+}
+
+export async function deletePatient(patientId: string, clinicId: string): Promise<void> {
+    const patientRef = doc(db, 'patients', patientId);
+    const patientSnap = await getDoc(patientRef);
+    if (patientSnap.exists() && patientSnap.data().clinicId === clinicId) {
+        await deleteDoc(patientRef);
+    } else {
+        throw new Error("Paciente no encontrado o no tienes permiso para eliminarlo.");
+    }
 }
 
 

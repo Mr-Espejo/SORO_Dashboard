@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -5,18 +6,22 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PlusCircle, Search, User, Eye, Loader2, RotateCw, Upload } from "lucide-react";
+import { PlusCircle, Search, User, Eye, Loader2, RotateCw, Upload, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { getPatientsAction } from "@/app/actions/patientActions";
+import { getPatientsAction, deletePatientAction } from "@/app/actions/patientActions";
 import type { PatientClient } from '@/types/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import { format } from 'date-fns';
-import { BulkPatientUploadDialog } from './BulkPatientUploadDialog'; // Importar el nuevo componente
+import { BulkPatientUploadDialog } from './BulkPatientUploadDialog';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { useToast } from '@/hooks/use-toast';
 
 export default function PatientsPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [allPatients, setAllPatients] = useState<PatientClient[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState<string | null>(null); // Store ID of patient being deleted
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -51,6 +56,22 @@ export default function PatientsPage() {
   useEffect(() => {
     fetchPatients();
   }, [fetchPatients]);
+  
+  const handleDeletePatient = async (patient: PatientClient) => {
+    if (!user?.uid) {
+        toast({ title: "Error", description: "Usuario no autenticado.", variant: "destructive" });
+        return;
+    }
+    setIsDeleting(patient.id);
+    const result = await deletePatientAction(patient.id, getPatientFullName(patient), user.uid);
+    if(result.success) {
+        toast({ title: "Éxito", description: result.message });
+        setAllPatients(prev => prev.filter(p => p.id !== patient.id));
+    } else {
+        toast({ title: "Error al eliminar", description: result.error, variant: "destructive" });
+    }
+    setIsDeleting(null);
+  };
 
   const filteredPatients = useMemo(() => {
     if (!searchTerm) {
@@ -141,7 +162,7 @@ export default function PatientsPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Nombre</TableHead>
-                    <TableHead>Fecha de Última Interacción</TableHead>
+                    <TableHead>Última Actualización</TableHead>
                     <TableHead>Email</TableHead>
                     <TableHead>Teléfono</TableHead>
                     <TableHead className="text-right">Acciones</TableHead>
@@ -178,12 +199,33 @@ export default function PatientsPage() {
                         <TableCell>{formatLastInteraction(patient.updatedAt)}</TableCell>
                         <TableCell>{patient.contact?.email || 'N/A'}</TableCell>
                         <TableCell>{patient.contact?.phone || 'N/A'}</TableCell>
-                        <TableCell className="text-right">
+                        <TableCell className="text-right space-x-2">
                           <Button variant="outline" size="sm" asChild>
                             <Link href={`/dashboard/patients/${patient.id}`}>
-                               <Eye className="mr-1 h-4 w-4" /> Ver Historial
+                               <Eye className="mr-1 h-4 w-4" /> Ver
                             </Link>
                           </Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                                <Button variant="ghost" size="icon" disabled={isDeleting === patient.id}>
+                                    {isDeleting === patient.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4 text-destructive" />}
+                                </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                                <AlertDialogHeader>
+                                <AlertDialogTitle>¿Estás absolutamente seguro?</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                    Esta acción no se puede deshacer. Esto eliminará permanentemente al paciente <span className="font-semibold">{getPatientFullName(patient)}</span> y todos sus datos asociados.
+                                </AlertDialogDescription>
+                                </AlertDialogHeader>
+                                <AlertDialogFooter>
+                                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => handleDeletePatient(patient)} className="bg-destructive hover:bg-destructive/90">
+                                    Sí, eliminar paciente
+                                </AlertDialogAction>
+                                </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </TableCell>
                       </TableRow>
                     ))

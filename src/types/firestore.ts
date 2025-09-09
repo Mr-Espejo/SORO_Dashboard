@@ -1,4 +1,5 @@
 
+
 import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
@@ -216,7 +217,7 @@ export interface ChatbotDailyStatsClient extends Omit<ChatbotDailyStats, 'id' | 
     lastUpdatedAt: string; // ISO String
 }
 
-export type ActivityLogType = 'patient_created' | 'appointment_created' | 'faq_added' | 'kb_updated' | 'bot_connected' | 'bot_disconnected';
+export type ActivityLogType = 'patient_created' | 'patient_deleted' | 'appointment_created' | 'faq_added' | 'kb_updated' | 'bot_connected' | 'bot_disconnected';
 
 export interface ActivityLog {
   id?: string;
