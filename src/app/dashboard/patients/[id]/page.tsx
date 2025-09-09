@@ -19,7 +19,7 @@ import { getDoctorsAction } from '@/app/actions/doctorActions';
 import type { PatientClient, DoctorClient, PatientUpdateInput } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
-export default function PatientDetailPage({ params }: { params: { id: string } }) {
+export default function PatientDetailPage({ params: { id } }: { params: { id: string } }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [patient, setPatient] = useState<PatientClient | null>(null);
@@ -43,7 +43,7 @@ export default function PatientDetailPage({ params }: { params: { id: string } }
       setError(null);
       try {
         const [patientResult, doctorsResult] = await Promise.all([
-          getPatientAction(params.id, user.uid),
+          getPatientAction(id, user.uid),
           getDoctorsAction(user.uid)
         ]);
 
@@ -67,7 +67,7 @@ export default function PatientDetailPage({ params }: { params: { id: string } }
       }
     }
     fetchData();
-  }, [params.id, user, toast]);
+  }, [id, user, toast]);
 
   const handleSaveChanges = async () => {
     if (!user?.uid || !patient) return;
