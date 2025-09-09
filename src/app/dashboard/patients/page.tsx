@@ -5,12 +5,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PlusCircle, Search, User, Eye, Loader2, RotateCw } from "lucide-react";
+import { PlusCircle, Search, User, Eye, Loader2, RotateCw, Upload } from "lucide-react";
 import Link from "next/link";
 import { getPatientsAction } from "@/app/actions/patientActions";
 import type { PatientClient } from '@/types/firestore';
 import { useAuth } from '@/contexts/AuthContext';
 import { format } from 'date-fns';
+import { BulkPatientUploadDialog } from './BulkPatientUploadDialog'; // Importar el nuevo componente
 
 export default function PatientsPage() {
   const { user } = useAuth();
@@ -18,6 +19,7 @@ export default function PatientsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
 
   const fetchPatients = React.useCallback(async () => {
     if (!user?.uid) {
@@ -83,17 +85,33 @@ export default function PatientsPage() {
     }
   };
 
+  const handleUploadSuccess = () => {
+    setIsUploadModalOpen(false);
+    fetchPatients(); // Recargar la lista de pacientes
+  };
+
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex justify-between items-center flex-wrap gap-4">
         <h2 className="text-2xl font-semibold font-headline">Registros de Pacientes</h2>
-        <Button asChild>
-          <Link href="/dashboard/patients/new">
-            <PlusCircle className="mr-2 h-4 w-4" /> Añadir Nuevo Paciente
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setIsUploadModalOpen(true)}>
+                <Upload className="mr-2 h-4 w-4" /> Importar desde CSV
+            </Button>
+            <Button asChild>
+              <Link href="/dashboard/patients/new">
+                <PlusCircle className="mr-2 h-4 w-4" /> Añadir Nuevo Paciente
+              </Link>
+            </Button>
+        </div>
       </div>
+
+      <BulkPatientUploadDialog 
+        isOpen={isUploadModalOpen} 
+        onOpenChange={setIsUploadModalOpen}
+        onUploadSuccess={handleUploadSuccess}
+      />
       
       <Card className="shadow-lg">
         <CardHeader>

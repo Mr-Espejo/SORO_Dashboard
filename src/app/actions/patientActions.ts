@@ -3,7 +3,7 @@
 
 import { z } from 'zod';
 import { getUserProfile, createPatient as createPatientService, getPatientsByClinic as getPatientsByClinicService, createActivityLog } from '@/services/firestoreService';
-import type { PatientCreateInput, PatientClient } from '@/types/firestore';
+import type { PatientCreateInput, PatientClient, Patient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 const PatientCreateInputSchemaClient = z.object({
@@ -22,6 +22,9 @@ const PatientCreateInputSchemaClient = z.object({
   }).optional(),
   medicalHistorySummary: z.string().optional(),
 });
+
+// Schema for bulk creation, allowing an array of patients
+const PatientsBulkCreateSchema = z.array(PatientCreateInputSchemaClient);
 
 
 interface CreatePatientActionResult {
@@ -51,7 +54,7 @@ export async function createPatientAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    const patientToCreate = {
+    const patientToCreate: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'> = {
       ...validation.data,
       dateOfBirth: Timestamp.fromDate(new Date(validation.data.dateOfBirth)), 
       clinicId: userProfile.clinicId,
@@ -103,4 +106,71 @@ export async function getPatientsAction(callingUserId: string): Promise<GetPatie
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener los pacientes.";
     return { success: false, error: errorMessage };
   }
+}
+
+
+// --- BULK PATIENT CREATION ACTION ---
+
+interface BulkCreatePatientsResult {
+    success: boolean;
+    createdCount: number;
+    error?: string;
+    errorDetails?: z.ZodIssue[];
+}
+
+export async function createPatientsInBulkAction(
+    patientsData: PatientCreateInput[],
+    callingUserId: string
+): Promise<BulkCreatePatientsResult> {
+    if (!callingUserId) {
+        return { success: false, createdCount: 0, error: "Usuario no autenticado." };
+    }
+
+    const validation = PatientsBulkCreateSchema.safeParse(patientsData);
+    if (!validation.success) {
+        return { success: false, createdCount: 0, error: "Los datos de los pacientes son inválidos.", errorDetails: validation.error.issues };
+    }
+
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, createdCount: 0, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+        
+        const { clinicId } = userProfile;
+        let createdCount = 0;
+        
+        // Firestore batch write would be more efficient, but for simplicity and to re-use `createPatientService` we can do this.
+        // For large CSVs, a batched write is highly recommended to avoid hitting rate limits.
+        for (const patientInput of validation.data) {
+             const patientToCreate: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'> = {
+                ...patientInput,
+                dateOfBirth: Timestamp.fromDate(new Date(patientInput.dateOfBirth)),
+                clinicId: clinicId,
+                createdBy: callingUserId,
+                contact: patientInput.contact || {},
+                address: patientInput.address || {},
+             };
+            await createPatientService(patientToCreate);
+            createdCount++;
+        }
+
+        // Log the bulk activity
+        if (createdCount > 0) {
+            await createActivityLog({
+                clinicId: clinicId,
+                userId: callingUserId,
+                userDisplayName: userProfile.displayName || userProfile.email,
+                type: 'patient_created',
+                message: `Importó ${createdCount} pacientes nuevos desde un archivo CSV.`,
+            });
+        }
+
+        return { success: true, createdCount };
+
+    } catch (error) {
+        console.error("Error en createPatientsInBulkAction:", error);
+        const errorMessage = error instanceof Error ? error.message : "Ocurrió un error desconocido durante la importación masiva.";
+        return { success: false, createdCount: 0, error: errorMessage };
+    }
 }
