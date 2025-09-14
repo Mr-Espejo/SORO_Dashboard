@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { z } from 'zod';
@@ -24,7 +25,6 @@ const AppointmentCreateInputSchema = z.object({
   startDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de inicio inválida."),
   endDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de fin inválida."),
   notes: z.string().optional(),
-  repeatMonthly: z.boolean().optional(),
 }).refine(data => new Date(data.endDateTime) > new Date(data.startDateTime), {
   message: "La fecha/hora de fin debe ser posterior a la fecha/hora de inicio.",
   path: ["endDateTime"],
@@ -302,3 +302,4 @@ export async function getAppointmentsByPatientAction(
     return { success: false, error: errorMessage };
   }
 }
+

@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -14,14 +15,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { createAppointmentAction } from '@/app/actions/appointmentActions';
 import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import type { AppointmentCreateInput, PatientClient, ServiceClient } from '@/types/firestore';
-import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat } from 'lucide-react';
-import { format, addHours } from 'date-fns';
+import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock } from 'lucide-react';
+import { format, addHours, addMinutes } from 'date-fns';
 
 // Helper function to format a date to 'YYYY-MM-DDTHH:mm' local time
 const getLocalDateTimeString = (date: Date): string => {
@@ -50,19 +52,9 @@ const AppointmentCreateInputSchemaClient = z.object({
         message: "La fecha de la cita no puede ser en el pasado.",
       }
     ),
-  endDateTime: z.string().min(1, "La fecha y hora de fin es requerida."),
+  duration: z.string({ required_error: "Debe seleccionar una duración." }),
   notes: z.string().max(500, "Las notas no pueden exceder los 500 caracteres.").optional(),
   repeatMonthly: z.boolean().optional(),
-}).refine(data => {
-  if (data.startDateTime && data.endDateTime) {
-      try {
-        return new Date(data.endDateTime) > new Date(data.startDateTime);
-      } catch (e) { return false; }
-  }
-  return true;
-}, {
-  message: "La fecha/hora de fin debe ser posterior a la fecha/hora de inicio.",
-  path: ["endDateTime"],
 });
 
 
@@ -79,7 +71,6 @@ export default function NewAppointmentPage() {
   
   // Set default appointment time to the next hour, formatted for the datetime-local input
   const defaultStartTime = getLocalDateTimeString(addHours(new Date(), 1));
-  const defaultEndTime = getLocalDateTimeString(addHours(new Date(), 2));
   const minDateTime = getLocalDateTimeString(new Date());
 
 
@@ -90,7 +81,7 @@ export default function NewAppointmentPage() {
       patientName: "",
       service: "",
       startDateTime: defaultStartTime,
-      endDateTime: defaultEndTime,
+      duration: "30",
       notes: "",
       repeatMonthly: false,
     },
@@ -170,10 +161,17 @@ export default function NewAppointmentPage() {
       setIsSubmitting(false);
       return;
     }
+    
+    const startDate = new Date(data.startDateTime);
+    const endDate = addMinutes(startDate, parseInt(data.duration, 10));
 
     const submissionData: AppointmentCreateInput & { repeatMonthly?: boolean } = {
-      ...data,
+      patientId: data.patientId,
       patientName: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
+      service: data.service,
+      startDateTime: startDate.toISOString(),
+      endDateTime: endDate.toISOString(),
+      notes: data.notes,
       repeatMonthly: isOrthoPatient ? data.repeatMonthly : false,
     };
 
@@ -302,34 +300,49 @@ export default function NewAppointmentPage() {
                 )}
               />
 
-              <div className="grid md:grid-cols-2 gap-6">
-                <FormField
-                  control={form.control}
-                  name="startDateTime"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Fecha y Hora de Inicio</FormLabel>
-                      <FormControl>
-                        <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="endDateTime"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Fecha y Hora de Fin</FormLabel>
-                      <FormControl>
-                        <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
+              <FormField
+                control={form.control}
+                name="startDateTime"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Fecha y Hora de Inicio</FormLabel>
+                    <FormControl>
+                      <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              
+              <FormField
+                control={form.control}
+                name="duration"
+                render={({ field }) => (
+                  <FormItem className="space-y-3">
+                    <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Duración de la Cita</FormLabel>
+                    <FormControl>
+                      <RadioGroup
+                        onValueChange={field.onChange}
+                        defaultValue={field.value}
+                        className="flex flex-wrap gap-4"
+                        disabled={isSubmitting}
+                      >
+                        {[15, 20, 30, 45, 60].map(minutes => (
+                           <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
+                            <FormControl>
+                              <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
+                            </FormControl>
+                            <FormLabel htmlFor={`duration-${minutes}`} className="font-normal cursor-pointer">
+                              {minutes} min
+                            </FormLabel>
+                          </FormItem>
+                        ))}
+                      </RadioGroup>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
               
               {isOrthoPatient && (
                 <FormField
@@ -381,3 +394,4 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
+
