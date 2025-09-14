@@ -12,7 +12,7 @@ import {
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
-import { addMonths } from 'date-fns';
+import { addMonths, getDay, setDate, differenceInDays } from 'date-fns';
 
 const AppointmentCreateInputSchema = z.object({
   patientId: z.string().min(1, "El ID del paciente es requerido."),
@@ -33,6 +33,36 @@ interface CreateAppointmentActionResult {
   message?: string;
   error?: string;
   errorDetails?: z.ZodIssue[];
+}
+
+/**
+ * Finds the date of the closest day of the week to a target date within the same month.
+ * @param targetDate The initial date for the month.
+ * @param targetDayOfWeek The desired day of the week (0=Sun, 1=Mon, ...).
+ * @returns The new date.
+ */
+function findClosestDayOfWeek(targetDate: Date, targetDayOfWeek: number): Date {
+    const month = targetDate.getMonth();
+    const year = targetDate.getFullYear();
+    let closestDate = targetDate;
+    let minDiff = Infinity;
+
+    // Iterate a bit before and after the target date to find the closest day of the week
+    for (let i = -4; i <= 4; i++) {
+        const testDate = new Date(targetDate.getTime());
+        testDate.setDate(testDate.getDate() + i);
+
+        if (testDate.getMonth() === month && testDate.getFullYear() === year) {
+            if (getDay(testDate) === targetDayOfWeek) {
+                const diff = Math.abs(differenceInDays(testDate, targetDate));
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    closestDate = testDate;
+                }
+            }
+        }
+    }
+    return closestDate;
 }
 
 export async function createAppointmentAction(
@@ -59,11 +89,19 @@ export async function createAppointmentAction(
     const initialEndDate = new Date(endDateTime);
     
     if (repeatMonthly) {
-        // Create 12 appointments, one for each month
         const appointmentPromises = [];
+        const originalDayOfWeek = getDay(initialStartDate); // 0 for Sunday, 1 for Monday, etc.
+        const duration = initialEndDate.getTime() - initialStartDate.getTime();
+
         for (let i = 0; i < 12; i++) {
-            const monthStartDate = addMonths(initialStartDate, i);
-            const monthEndDate = addMonths(initialEndDate, i);
+            const baseDateForMonth = addMonths(initialStartDate, i);
+            const targetDate = findClosestDayOfWeek(baseDateForMonth, originalDayOfWeek);
+            
+            const monthStartDate = new Date(targetDate);
+            // Keep the original time
+            monthStartDate.setHours(initialStartDate.getHours(), initialStartDate.getMinutes(), initialStartDate.getSeconds());
+
+            const monthEndDate = new Date(monthStartDate.getTime() + duration);
 
             const appointmentToCreate = {
                 ...restOfInput,
