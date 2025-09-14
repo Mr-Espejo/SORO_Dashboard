@@ -12,6 +12,7 @@ import {
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
+import { addMonths } from 'date-fns';
 
 const AppointmentCreateInputSchema = z.object({
   patientId: z.string().min(1, "El ID del paciente es requerido."),
@@ -20,6 +21,7 @@ const AppointmentCreateInputSchema = z.object({
   startDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de inicio inválida."),
   endDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de fin inválida."),
   notes: z.string().optional(),
+  repeatMonthly: z.boolean().optional(), // Nuevo campo
 }).refine(data => new Date(data.endDateTime) > new Date(data.startDateTime), {
   message: "La fecha/hora de fin debe ser posterior a la fecha/hora de inicio.",
   path: ["endDateTime"],
@@ -34,7 +36,7 @@ interface CreateAppointmentActionResult {
 }
 
 export async function createAppointmentAction(
-  input: AppointmentCreateInput,
+  input: AppointmentCreateInput & { repeatMonthly?: boolean },
   callingUserId: string
 ): Promise<CreateAppointmentActionResult> {
   if (!callingUserId) {
@@ -52,29 +54,62 @@ export async function createAppointmentAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    const { startDateTime, endDateTime, ...restOfInput } = validation.data;
+    const { startDateTime, endDateTime, repeatMonthly, ...restOfInput } = validation.data;
+    const initialStartDate = new Date(startDateTime);
+    const initialEndDate = new Date(endDateTime);
+    
+    if (repeatMonthly) {
+        // Create 12 appointments, one for each month
+        const appointmentPromises = [];
+        for (let i = 0; i < 12; i++) {
+            const monthStartDate = addMonths(initialStartDate, i);
+            const monthEndDate = addMonths(initialEndDate, i);
 
-    const appointmentToCreate = {
-      ...restOfInput,
-      startDateTime: Timestamp.fromDate(new Date(startDateTime)),
-      endDateTime: Timestamp.fromDate(new Date(endDateTime)),
-      clinicId: userProfile.clinicId,
-      createdBy: callingUserId,
-    };
+            const appointmentToCreate = {
+                ...restOfInput,
+                startDateTime: Timestamp.fromDate(monthStartDate),
+                endDateTime: Timestamp.fromDate(monthEndDate),
+                notes: `${restOfInput.notes || ''} (Cita recurrente ${i + 1}/12)`.trim(),
+                clinicId: userProfile.clinicId,
+                createdBy: callingUserId,
+            };
+            appointmentPromises.push(createAppointmentService(appointmentToCreate));
+        }
+        await Promise.all(appointmentPromises);
 
-    const createdAppointment = await createAppointmentService(appointmentToCreate);
+         // Create a single activity log for the bulk creation
+        await createActivityLog({
+            clinicId: userProfile.clinicId,
+            userId: callingUserId,
+            userDisplayName: userProfile.displayName || userProfile.email,
+            type: 'appointment_created',
+            message: `Agendadas 12 citas recurrentes para ${validation.data.patientName} iniciando el ${initialStartDate.toLocaleDateString()}.`,
+        });
 
-    // Create an activity log
-    await createActivityLog({
-      clinicId: userProfile.clinicId,
-      userId: callingUserId,
-      userDisplayName: userProfile.displayName || userProfile.email,
-      type: 'appointment_created',
-      message: `Nueva cita agendada para ${validation.data.patientName} a las ${new Date(startDateTime).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`,
-    });
+        return { success: true, message: "12 citas recurrentes creadas exitosamente." };
 
+    } else {
+        // Create a single appointment
+        const appointmentToCreate = {
+            ...restOfInput,
+            startDateTime: Timestamp.fromDate(initialStartDate),
+            endDateTime: Timestamp.fromDate(initialEndDate),
+            clinicId: userProfile.clinicId,
+            createdBy: callingUserId,
+        };
+        const createdAppointment = await createAppointmentService(appointmentToCreate);
 
-    return { success: true, appointmentId: createdAppointment.id, message: "Cita creada exitosamente." };
+        await createActivityLog({
+            clinicId: userProfile.clinicId,
+            userId: callingUserId,
+            userDisplayName: userProfile.displayName || userProfile.email,
+            type: 'appointment_created',
+            message: `Nueva cita agendada para ${validation.data.patientName} a las ${initialStartDate.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}.`,
+        });
+
+        return { success: true, appointmentId: createdAppointment.id, message: "Cita creada exitosamente." };
+    }
+
   } catch (error) {
     console.error("Error en createAppointmentAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al crear la cita.";

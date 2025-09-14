@@ -13,13 +13,14 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { createAppointmentAction } from '@/app/actions/appointmentActions';
 import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import type { AppointmentCreateInput, PatientClient, ServiceClient } from '@/types/firestore';
-import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope } from 'lucide-react';
+import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat } from 'lucide-react';
 
 const AppointmentCreateInputSchemaClient = z.object({
   patientId: z.string().min(1, "Debe seleccionar un paciente."),
@@ -39,6 +40,7 @@ const AppointmentCreateInputSchemaClient = z.object({
     ),
   endDateTime: z.string().min(1, "La fecha y hora de fin es requerida."),
   notes: z.string().max(500, "Las notas no pueden exceder los 500 caracteres.").optional(),
+  repeatMonthly: z.boolean().optional(),
 }).refine(data => {
   if (data.startDateTime && data.endDateTime) {
       try {
@@ -81,8 +83,17 @@ export default function NewAppointmentPage() {
       startDateTime: "",
       endDateTime: "",
       notes: "",
+      repeatMonthly: false,
     },
   });
+
+  const selectedPatientId = form.watch("patientId");
+  const selectedPatient = React.useMemo(
+    () => patientsList.find(p => p.id === selectedPatientId),
+    [selectedPatientId, patientsList]
+  );
+  const isOrthoPatient = selectedPatient?.orthodonticsInfo?.isActive === true;
+
 
   React.useEffect(() => {
     async function loadInitialData() {
@@ -141,7 +152,6 @@ export default function NewAppointmentPage() {
     }
     setIsSubmitting(true);
 
-    const selectedPatient = patientsList.find(p => p.id === data.patientId);
     if (!selectedPatient) {
       toast({
         title: "Error de Paciente",
@@ -152,9 +162,10 @@ export default function NewAppointmentPage() {
       return;
     }
 
-    const submissionData: AppointmentCreateInput = {
+    const submissionData: AppointmentCreateInput & { repeatMonthly?: boolean } = {
       ...data,
       patientName: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
+      repeatMonthly: isOrthoPatient ? data.repeatMonthly : false,
     };
 
     try {
@@ -163,7 +174,7 @@ export default function NewAppointmentPage() {
       if (result.success) {
         toast({
           title: "Cita Creada",
-          description: `La cita para ${submissionData.patientName} ha sido creada exitosamente.`,
+          description: result.message || "La cita ha sido creada exitosamente.",
         });
         router.push('/dashboard/appointments');
       } else {
@@ -233,7 +244,7 @@ export default function NewAppointmentPage() {
                         ) : (
                           patientsList.map(patient => (
                             <SelectItem key={patient.id} value={patient.id}>
-                              {patient.firstName} {patient.lastName} (ID: ...{patient.id.slice(-4)})
+                              {patient.firstName} {patient.lastName} {patient.orthodonticsInfo?.isActive ? "(Orto)" : ""}
                             </SelectItem>
                           ))
                         )}
@@ -310,6 +321,31 @@ export default function NewAppointmentPage() {
                   )}
                 />
               </div>
+              
+              {isOrthoPatient && (
+                <FormField
+                  control={form.control}
+                  name="repeatMonthly"
+                  render={({ field }) => (
+                    <FormItem className="flex flex-row items-center space-x-3 space-y-0 rounded-md border p-4 bg-muted/50">
+                       <Repeat className="h-5 w-5 text-primary" />
+                      <FormControl>
+                        <Checkbox
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                        />
+                      </FormControl>
+                      <div className="space-y-1 leading-none">
+                        <FormLabel>
+                          Repetir cita mensualmente durante 12 meses
+                        </FormLabel>
+                         <FormMessage />
+                      </div>
+                    </FormItem>
+                  )}
+                />
+              )}
+
               <FormField
                 control={form.control}
                 name="notes"
