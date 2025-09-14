@@ -1,28 +1,32 @@
 
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle } from "lucide-react";
+import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2 } from "lucide-react";
 import Link from 'next/link';
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
-import { getAppointmentsByDayAction } from '@/app/actions/appointmentActions';
+import { getAppointmentsByDayAction, deleteAppointmentAction } from '@/app/actions/appointmentActions';
 import type { AppointmentClient } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { useToast } from '@/hooks/use-toast';
 
 export default function AppointmentsPage() {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
   const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const fetchAppointments = useCallback(() => {
     if (user && user.uid && selectedDate && isValid(selectedDate)) {
       setIsLoading(true);
       setFetchError(null);
@@ -49,7 +53,29 @@ export default function AppointmentsPage() {
       setFetchError("Usuario no autenticado. No se pueden cargar citas.");
       setAppointments([]);
     }
-  }, [user, selectedDate]);
+  }, [user, selectedDate, isLoading]);
+
+  useEffect(() => {
+    fetchAppointments();
+  }, [fetchAppointments]);
+
+  const handleDelete = async (appointmentId: string) => {
+    if (!user?.uid) return;
+    setIsDeleting(appointmentId);
+    try {
+        const result = await deleteAppointmentAction(appointmentId, user.uid);
+        if (result.success) {
+            toast({ title: "Éxito", description: result.message });
+            setAppointments(prev => prev.filter(apt => apt.id !== appointmentId));
+        } else {
+            toast({ title: "Error al Eliminar", description: result.error, variant: "destructive" });
+        }
+    } catch(e) {
+        toast({ title: "Error Inesperado", description: "No se pudo completar la eliminación.", variant: "destructive" });
+    } finally {
+        setIsDeleting(null);
+    }
+  };
 
   const handleDateSelect = (date: Date | undefined) => {
     setSelectedDate(date);
@@ -132,10 +158,7 @@ export default function AppointmentsPage() {
                           <p className="font-semibold text-primary">{apt.patientName}</p>
                           <p className="text-sm">{apt.service}</p>
                         </div>
-                        <div className="text-right">
-                           <p className="text-sm font-medium">
-                            {formatTime(apt.startDateTime)} - {formatTime(apt.endDateTime)}
-                           </p>
+                        <div className="text-right flex items-center gap-2">
                            <span className={`text-xs px-2 py-0.5 rounded-full ${
                               apt.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
                               apt.status === 'confirmed' ? 'bg-green-100 text-green-700' :
@@ -145,9 +168,37 @@ export default function AppointmentsPage() {
                             }`}>
                              {apt.status.replace('_', ' ')}
                            </span>
+                            <AlertDialog>
+                                <AlertDialogTrigger asChild>
+                                    <Button variant="ghost" size="icon" disabled={isDeleting === apt.id}>
+                                        {isDeleting === apt.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4 text-destructive" />}
+                                    </Button>
+                                </AlertDialogTrigger>
+                                <AlertDialogContent>
+                                    <AlertDialogHeader>
+                                        <AlertDialogTitle>¿Estás seguro de eliminar esta cita?</AlertDialogTitle>
+                                        <AlertDialogDescription>
+                                            Esta acción no se puede deshacer. Se eliminará la cita para <strong>{apt.service}</strong> de <strong>{apt.patientName}</strong> el día <strong>{format(new Date(apt.startDateTime), "PPP", { locale: es })}</strong>.
+                                        </AlertDialogDescription>
+                                    </AlertDialogHeader>
+                                    <AlertDialogFooter>
+                                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                        <AlertDialogAction onClick={() => handleDelete(apt.id)} className="bg-destructive hover:bg-destructive/90">
+                                            Sí, eliminar cita
+                                        </AlertDialogAction>
+                                    </AlertDialogFooter>
+                                </AlertDialogContent>
+                            </AlertDialog>
                         </div>
                       </div>
-                      {apt.notes && <p className="text-xs text-muted-foreground mt-1 pt-1 border-t border-dashed">Nota: {apt.notes}</p>}
+                       <div className="flex justify-between items-end mt-2">
+                        <p className="text-xs text-muted-foreground pt-1 border-t border-dashed">
+                          {apt.notes ? `Nota: ${apt.notes}` : ''}
+                        </p>
+                        <p className="text-sm font-medium text-right">
+                          {formatTime(apt.startDateTime)} - {formatTime(apt.endDateTime)}
+                        </p>
+                      </div>
                     </li>
                   ))}
                 </ul>
