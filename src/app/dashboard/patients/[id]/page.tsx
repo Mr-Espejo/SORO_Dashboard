@@ -16,8 +16,79 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getPatientAction, updatePatientAction } from '@/app/actions/patientActions';
 import { getDoctorsAction } from '@/app/actions/doctorActions';
-import type { PatientClient, DoctorClient, PatientUpdateInput } from '@/types/firestore';
+import { getAppointmentsByPatientAction } from '@/app/actions/appointmentActions';
+import type { PatientClient, DoctorClient, PatientUpdateInput, AppointmentClient } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
+
+function PatientAppointments({ patientId }: { patientId: string }) {
+  const { user } = useAuth();
+  const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function fetchAppointments() {
+      if (!user?.uid) return;
+      setIsLoading(true);
+      setError(null);
+      const result = await getAppointmentsByPatientAction(patientId, user.uid);
+      if (result.success && result.appointments) {
+        setAppointments(result.appointments);
+      } else {
+        setError(result.error || "Error al cargar las citas.");
+      }
+      setIsLoading(false);
+    }
+    fetchAppointments();
+  }, [patientId, user]);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center p-4">
+        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        <p className="ml-2">Cargando citas...</p>
+      </div>
+    );
+  }
+  
+  if (error) {
+     return <p className="text-destructive p-4 text-center">{error}</p>;
+  }
+
+  if (appointments.length === 0) {
+    return <p className="text-muted-foreground p-4 text-center">No hay citas registradas para este paciente.</p>;
+  }
+
+  return (
+    <ul className="space-y-3 max-h-96 overflow-y-auto p-1">
+      {appointments.map(apt => (
+        <li key={apt.id} className="p-3 border rounded-md hover:bg-muted/50">
+          <div className="flex justify-between items-start">
+            <div>
+              <p className="font-semibold text-primary">{apt.service}</p>
+              <p className="text-sm">{format(new Date(apt.startDateTime), "PPP 'a las' p", { locale: es })}</p>
+              <p className="text-xs text-muted-foreground">Doctor: {apt.staffName || 'No asignado'}</p>
+            </div>
+            <div className="text-right">
+              <span className={`text-xs px-2 py-0.5 rounded-full ${
+                  apt.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
+                  apt.status === 'confirmed' ? 'bg-green-100 text-green-700' :
+                  apt.status === 'completed' ? 'bg-gray-100 text-gray-700' :
+                  apt.status === 'cancelled_patient' || apt.status === 'cancelled_clinic' ? 'bg-red-100 text-red-700' :
+                  'bg-yellow-100 text-yellow-700'
+                }`}>
+                {apt.status.replace('_', ' ')}
+              </span>
+            </div>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 
 export default function PatientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = React.use(params);
@@ -212,7 +283,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             </TabsContent>
 
             <TabsContent value="appointments">
-                 <p className="text-muted-foreground p-4 text-center">Funcionalidad de citas próximamente.</p>
+                 <PatientAppointments patientId={patient.id} />
             </TabsContent>
 
             <TabsContent value="notes">

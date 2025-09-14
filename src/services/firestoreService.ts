@@ -371,6 +371,18 @@ export async function getUpcomingAppointments(clinicId: string, limitCount: numb
   return snapshot.docs.map(doc => toAppointmentClient({ id: doc.id, ...doc.data() } as Appointment));
 }
 
+export async function getAppointmentsByPatient(clinicId: string, patientId: string): Promise<AppointmentClient[]> {
+  const q = query(
+    appointmentsCollection,
+    where('clinicId', '==', clinicId),
+    where('patientId', '==', patientId),
+    orderBy('startDateTime', 'desc')
+  );
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map(doc => toAppointmentClient({ id: doc.id, ...doc.data() } as Appointment));
+}
+
+
 // --- FAQ Service ---
 const faqsCollection = collection(db, 'faqs');
 

@@ -7,6 +7,7 @@ import {
   createAppointment as createAppointmentService,
   getAppointmentsByDateRange as getAppointmentsByDateRangeService,
   getUpcomingAppointments as getUpcomingAppointmentsService,
+  getAppointmentsByPatient as getAppointmentsByPatientService,
   createActivityLog
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
@@ -142,4 +143,36 @@ export async function getUpcomingAppointmentsCountAction(callingUserId: string):
         const errorMessage = error instanceof Error ? error.message : "Error desconocido al contar las citas próximas.";
         return { success: false, error: errorMessage };
     }
+}
+
+interface GetAppointmentsByPatientResult {
+  success: boolean;
+  appointments?: AppointmentClient[];
+  error?: string;
+}
+
+export async function getAppointmentsByPatientAction(
+  patientId: string,
+  callingUserId: string
+): Promise<GetAppointmentsByPatientResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  if (!patientId) {
+    return { success: false, error: "ID de paciente no proporcionado." };
+  }
+
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+
+    const appointments = await getAppointmentsByPatientService(userProfile.clinicId, patientId);
+    return { success: true, appointments };
+  } catch (error) {
+    console.error("Error en getAppointmentsByPatientAction:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener las citas del paciente.";
+    return { success: false, error: errorMessage };
+  }
 }
