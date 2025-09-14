@@ -21,6 +21,16 @@ import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import type { AppointmentCreateInput, PatientClient, ServiceClient } from '@/types/firestore';
 import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat } from 'lucide-react';
+import { format, addHours } from 'date-fns';
+
+// Helper function to format a date to 'YYYY-MM-DDTHH:mm' local time
+const getLocalDateTimeString = (date: Date): string => {
+  // We subtract the timezone offset to get the correct local time string
+  const tzOffset = date.getTimezoneOffset() * 60000;
+  const localDate = new Date(date.getTime() - tzOffset);
+  const formatted = localDate.toISOString().slice(0, 16);
+  return formatted;
+};
 
 const AppointmentCreateInputSchemaClient = z.object({
   patientId: z.string().min(1, "Debe seleccionar un paciente."),
@@ -29,10 +39,12 @@ const AppointmentCreateInputSchemaClient = z.object({
   startDateTime: z.string()
     .min(1, "La fecha y hora de inicio es requerida.")
     .refine((val) => {
-        const inputDate = new Date(val);
-        const today = new Date();
-        today.setHours(0, 0, 0, 0); // Start of today
-        return inputDate >= today;
+        try {
+            const inputDate = new Date(val);
+            const today = new Date();
+            today.setHours(0, 0, 0, 0); // Start of today
+            return inputDate >= today;
+        } catch { return false; }
       },
       {
         message: "La fecha de la cita no puede ser en el pasado.",
@@ -64,15 +76,12 @@ export default function NewAppointmentPage() {
   const [patientsList, setPatientsList] = React.useState<PatientClient[]>([]);
   const [servicesList, setServicesList] = React.useState<ServiceClient[]>([]);
   const [isLoadingData, setIsLoadingData] = React.useState(true);
-  const [minDateTime, setMinDateTime] = React.useState('');
+  
+  // Set default appointment time to the next hour, formatted for the datetime-local input
+  const defaultStartTime = getLocalDateTimeString(addHours(new Date(), 1));
+  const defaultEndTime = getLocalDateTimeString(addHours(new Date(), 2));
+  const minDateTime = getLocalDateTimeString(new Date());
 
-  React.useEffect(() => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = (today.getMonth() + 1).toString().padStart(2, '0');
-    const day = today.getDate().toString().padStart(2, '0');
-    setMinDateTime(`${year}-${month}-${day}T00:00`);
-  }, []);
 
   const form = useForm<AppointmentFormValues>({
     resolver: zodResolver(AppointmentCreateInputSchemaClient),
@@ -80,8 +89,8 @@ export default function NewAppointmentPage() {
       patientId: "",
       patientName: "",
       service: "",
-      startDateTime: "",
-      endDateTime: "",
+      startDateTime: defaultStartTime,
+      endDateTime: defaultEndTime,
       notes: "",
       repeatMonthly: false,
     },
