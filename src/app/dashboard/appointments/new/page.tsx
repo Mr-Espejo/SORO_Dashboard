@@ -21,9 +21,22 @@ import { useToast } from '@/hooks/use-toast';
 import { createAppointmentAction } from '@/app/actions/appointmentActions';
 import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
-import type { AppointmentCreateInput, PatientClient, ServiceClient } from '@/types/firestore';
-import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock } from 'lucide-react';
-import { format, addHours, addMinutes } from 'date-fns';
+import { getDoctorsAction } from '@/app/actions/doctorActions'; // Importar acción de doctores
+import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient } from '@/types/firestore'; // Incluir DoctorClient
+import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock, User } from 'lucide-react';
+import { format, addHours, addMinutes, startOfHour } from 'date-fns';
+
+// Helper to round date to the next 15-minute interval
+const getRoundedDateTimeString = (date: Date): string => {
+  const ms = 1000 * 60 * 15; // 15 minutes in milliseconds
+  const roundedDate = new Date(Math.ceil(date.getTime() / ms) * ms);
+  
+  // We subtract the timezone offset to get the correct local time string
+  const tzOffset = roundedDate.getTimezoneOffset() * 60000;
+  const localDate = new Date(roundedDate.getTime() - tzOffset);
+  const formatted = localDate.toISOString().slice(0, 16);
+  return formatted;
+};
 
 // Helper function to format a date to 'YYYY-MM-DDTHH:mm' local time
 const getLocalDateTimeString = (date: Date): string => {
@@ -38,6 +51,8 @@ const AppointmentCreateInputSchemaClient = z.object({
   patientId: z.string().min(1, "Debe seleccionar un paciente."),
   patientName: z.string(), // Se poblará programáticamente
   service: z.string().min(1, "Debe seleccionar un servicio."),
+  staffId: z.string().optional(),
+  staffName: z.string().optional(),
   startDateTime: z.string()
     .min(1, "La fecha y hora de inicio es requerida.")
     .refine((val) => {
@@ -67,10 +82,11 @@ export default function NewAppointmentPage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [patientsList, setPatientsList] = React.useState<PatientClient[]>([]);
   const [servicesList, setServicesList] = React.useState<ServiceClient[]>([]);
+  const [doctorsList, setDoctorsList] = React.useState<DoctorClient[]>([]); // Estado para doctores
   const [isLoadingData, setIsLoadingData] = React.useState(true);
   
-  // Set default appointment time to the next hour, formatted for the datetime-local input
-  const defaultStartTime = getLocalDateTimeString(addHours(new Date(), 1));
+  // Set default appointment time to the next rounded 15-minute interval
+  const defaultStartTime = getRoundedDateTimeString(new Date());
   const minDateTime = getLocalDateTimeString(new Date());
 
 
@@ -80,6 +96,8 @@ export default function NewAppointmentPage() {
       patientId: "",
       patientName: "",
       service: "",
+      staffId: "",
+      staffName: "",
       startDateTime: defaultStartTime,
       duration: "30",
       notes: "",
@@ -100,9 +118,10 @@ export default function NewAppointmentPage() {
       if (user && user.uid) {
         setIsLoadingData(true);
         try {
-          const [patientsResult, servicesResult] = await Promise.all([
+          const [patientsResult, servicesResult, doctorsResult] = await Promise.all([
             getPatientsAction(user.uid),
-            getServicesAction(user.uid)
+            getServicesAction(user.uid),
+            getDoctorsAction(user.uid) // Cargar doctores
           ]);
 
           if (patientsResult.success && patientsResult.patients) {
@@ -125,6 +144,17 @@ export default function NewAppointmentPage() {
               variant: "destructive",
             });
             setServicesList([]);
+          }
+
+          if (doctorsResult.success && doctorsResult.doctors) {
+            setDoctorsList(doctorsResult.doctors);
+          } else {
+            toast({
+              title: "Error al Cargar Doctores",
+              description: doctorsResult.error || "No se pudo cargar la lista de doctores.",
+              variant: "destructive",
+            });
+            setDoctorsList([]);
           }
         } catch (error) {
           console.error("Error fetching initial data:", error);
@@ -162,6 +192,8 @@ export default function NewAppointmentPage() {
       return;
     }
     
+    const selectedDoctor = doctorsList.find(d => d.id === data.staffId);
+    
     const startDate = new Date(data.startDateTime);
     const endDate = addMinutes(startDate, parseInt(data.duration, 10));
 
@@ -169,6 +201,8 @@ export default function NewAppointmentPage() {
       patientId: data.patientId,
       patientName: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
       service: data.service,
+      staffId: data.staffId,
+      staffName: selectedDoctor?.name || '',
       startDateTime: startDate.toISOString(),
       endDateTime: endDate.toISOString(),
       notes: data.notes,
@@ -261,88 +295,129 @@ export default function NewAppointmentPage() {
                   </FormItem>
                 )}
               />
-              
-              <FormField
-                control={form.control}
-                name="service"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="flex items-center">
-                      <Stethoscope className="mr-2 h-4 w-4 text-muted-foreground" />
-                       Servicio/Motivo de la Cita
-                    </FormLabel>
-                     <Select
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                      disabled={isSubmitting || isLoadingData}
-                    >
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder={isLoadingData ? "Cargando datos..." : (servicesList.length === 0 ? "No hay servicios disponibles" : "Seleccione un servicio")} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {isLoadingData ? (
-                           <SelectItem value="loading" disabled>Cargando...</SelectItem>
-                        ) : servicesList.length === 0 ? (
-                          <SelectItem value="no-services" disabled>No hay servicios definidos</SelectItem>
-                        ) : (
-                          servicesList.map(service => (
-                            <SelectItem key={service.id} value={service.name}>
-                              {service.name}
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
 
-              <FormField
-                control={form.control}
-                name="startDateTime"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Fecha y Hora de Inicio</FormLabel>
-                    <FormControl>
-                      <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              
-              <FormField
-                control={form.control}
-                name="duration"
-                render={({ field }) => (
-                  <FormItem className="space-y-3">
-                    <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Duración de la Cita</FormLabel>
-                    <FormControl>
-                      <RadioGroup
-                        onValueChange={field.onChange}
-                        defaultValue={field.value}
-                        className="flex flex-wrap gap-4"
-                        disabled={isSubmitting}
-                      >
-                        {[15, 20, 30, 45, 60].map(minutes => (
-                           <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
-                            <FormControl>
-                              <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
-                            </FormControl>
-                            <FormLabel htmlFor={`duration-${minutes}`} className="font-normal cursor-pointer">
-                              {minutes} min
-                            </FormLabel>
-                          </FormItem>
-                        ))}
-                      </RadioGroup>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+              <div className="grid md:grid-cols-2 gap-6">
+                 <FormField
+                    control={form.control}
+                    name="service"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="flex items-center">
+                          <Stethoscope className="mr-2 h-4 w-4 text-muted-foreground" />
+                           Servicio/Motivo de la Cita
+                        </FormLabel>
+                         <Select
+                          onValueChange={field.onChange}
+                          defaultValue={field.value}
+                          disabled={isSubmitting || isLoadingData}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder={isLoadingData ? "Cargando datos..." : (servicesList.length === 0 ? "No hay servicios disponibles" : "Seleccione un servicio")} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {isLoadingData ? (
+                               <SelectItem value="loading" disabled>Cargando...</SelectItem>
+                            ) : servicesList.length === 0 ? (
+                              <SelectItem value="no-services" disabled>No hay servicios definidos</SelectItem>
+                            ) : (
+                              servicesList.map(service => (
+                                <SelectItem key={service.id} value={service.name}>
+                                  {service.name}
+                                </SelectItem>
+                              ))
+                            )}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="staffId"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="flex items-center">
+                          <User className="mr-2 h-4 w-4 text-muted-foreground" />
+                           Doctor Asignado
+                        </FormLabel>
+                         <Select
+                          onValueChange={field.onChange}
+                          defaultValue={field.value}
+                          disabled={isSubmitting || isLoadingData || isOrthoPatient}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder={isLoadingData ? "Cargando..." : (doctorsList.length === 0 ? "No hay doctores" : "Seleccione un doctor")} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {isLoadingData ? (
+                               <SelectItem value="loading" disabled>Cargando...</SelectItem>
+                            ) : doctorsList.length === 0 ? (
+                              <SelectItem value="no-doctors" disabled>No hay doctores definidos</SelectItem>
+                            ) : (
+                              doctorsList.map(doctor => (
+                                <SelectItem key={doctor.id} value={doctor.id}>
+                                  {doctor.name}
+                                </SelectItem>
+                              ))
+                            )}
+                          </SelectContent>
+                        </Select>
+                        {isOrthoPatient && <p className="text-xs text-muted-foreground pt-1">Doctor asignado por tratamiento de ortodoncia.</p>}
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <FormField
+                  control={form.control}
+                  name="startDateTime"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Fecha y Hora de Inicio</FormLabel>
+                      <FormControl>
+                        <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} step={900} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="duration"
+                  render={({ field }) => (
+                    <FormItem className="space-y-3">
+                      <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Duración de la Cita</FormLabel>
+                      <FormControl>
+                        <RadioGroup
+                          onValueChange={field.onChange}
+                          defaultValue={field.value}
+                          className="flex flex-wrap gap-4 pt-2"
+                          disabled={isSubmitting}
+                        >
+                          {[15, 20, 30, 45, 60].map(minutes => (
+                             <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
+                              <FormControl>
+                                <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
+                              </FormControl>
+                              <FormLabel htmlFor={`duration-${minutes}`} className="font-normal cursor-pointer">
+                                {minutes} min
+                              </FormLabel>
+                            </FormItem>
+                          ))}
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
               
               {isOrthoPatient && (
                 <FormField
@@ -394,4 +469,3 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
-

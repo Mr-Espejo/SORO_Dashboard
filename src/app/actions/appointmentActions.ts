@@ -25,6 +25,8 @@ const AppointmentCreateInputSchema = z.object({
   startDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de inicio inválida."),
   endDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de fin inválida."),
   notes: z.string().optional(),
+  staffId: z.string().optional(), // Added for doctor selection
+  staffName: z.string().optional(), // Added for doctor selection
 }).refine(data => new Date(data.endDateTime) > new Date(data.startDateTime), {
   message: "La fecha/hora de fin debe ser posterior a la fecha/hora de inicio.",
   path: ["endDateTime"],
@@ -80,11 +82,14 @@ export async function createAppointmentAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
     
-    // Obtener doctor del paciente de ortodoncia (si aplica)
-    let staffId: string | undefined;
+    // Default to passed staffId, but override for recurring ortho appointments
+    let staffId = validation.data.staffId;
+    let staffName = validation.data.staffName;
+
     if (validation.data.repeatMonthly) {
         const patientProfile = await getPatientService(validation.data.patientId, userProfile.clinicId);
         staffId = patientProfile?.orthodonticsInfo?.attendingDoctorId || undefined;
+        staffName = patientProfile?.orthodonticsInfo?.attendingDoctorName || undefined;
         if (!staffId) {
             return { success: false, error: "El paciente de ortodoncia no tiene un doctor asignado para citas recurrentes." };
         }
@@ -117,6 +122,7 @@ export async function createAppointmentAction(
             const appointmentToCreate = {
                 ...restOfInput,
                 staffId: staffId, // Asignar el doctor de ortodoncia
+                staffName: staffName,
                 startDateTime: Timestamp.fromDate(monthStartDate),
                 endDateTime: Timestamp.fromDate(monthEndDate),
                 notes: `${restOfInput.notes || ''} (Cita recurrente ${i + 1}/12)`.trim(),
@@ -140,6 +146,8 @@ export async function createAppointmentAction(
     } else {
         const appointmentToCreate = {
             ...restOfInput,
+            staffId: staffId,
+            staffName: staffName,
             startDateTime: Timestamp.fromDate(initialStartDate),
             endDateTime: Timestamp.fromDate(initialEndDate),
             clinicId: userProfile.clinicId,
@@ -302,4 +310,3 @@ export async function getAppointmentsByPatientAction(
     return { success: false, error: errorMessage };
   }
 }
-
