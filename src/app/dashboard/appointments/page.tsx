@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2 } from "lucide-react";
@@ -26,7 +26,7 @@ export default function AppointmentsPage() {
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const fetchAppointments = useCallback(() => {
+  useEffect(() => {
     if (user && user.uid && selectedDate && isValid(selectedDate)) {
       setIsLoading(true);
       setFetchError(null);
@@ -49,15 +49,11 @@ export default function AppointmentsPage() {
         .finally(() => {
           setIsLoading(false);
         });
-    } else if (!user && !isLoading) {
+    } else if (!user) {
       setFetchError("Usuario no autenticado. No se pueden cargar citas.");
       setAppointments([]);
     }
-  }, [user, selectedDate, isLoading]);
-
-  useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+  }, [user, selectedDate]);
 
   const handleDelete = async (appointmentId: string) => {
     if (!user?.uid) return;
