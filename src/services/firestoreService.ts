@@ -346,6 +346,16 @@ export async function createAppointment(appointmentData: Omit<Appointment, 'id' 
   return toAppointmentClient(newAppointment);
 }
 
+export async function deleteAppointment(appointmentId: string, clinicId: string): Promise<void> {
+    const appointmentRef = doc(db, 'appointments', appointmentId);
+    const appointmentSnap = await getDoc(appointmentRef);
+    if (appointmentSnap.exists() && appointmentSnap.data().clinicId === clinicId) {
+        await deleteDoc(appointmentRef);
+    } else {
+        throw new Error("Cita no encontrada o no tienes permiso para eliminarla.");
+    }
+}
+
 export async function getAppointmentsByDateRange(clinicId: string, startDate: Date, endDate: Date): Promise<AppointmentClient[]> {
   const q = query(
     appointmentsCollection,

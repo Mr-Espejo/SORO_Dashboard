@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft } from "lucide-react";
+import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,16 +16,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getPatientAction, updatePatientAction } from '@/app/actions/patientActions';
 import { getDoctorsAction } from '@/app/actions/doctorActions';
-import { getAppointmentsByPatientAction } from '@/app/actions/appointmentActions';
+import { getAppointmentsByPatientAction, deleteAppointmentAction } from '@/app/actions/appointmentActions';
 import type { PatientClient, DoctorClient, PatientUpdateInput, AppointmentClient } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 
-function PatientAppointments({ patientId }: { patientId: string }) {
+function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: string, onAppointmentDeleted: (appointmentId: string) => void }) {
   const { user } = useAuth();
+  const { toast } = useToast();
   const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,6 +46,25 @@ function PatientAppointments({ patientId }: { patientId: string }) {
     }
     fetchAppointments();
   }, [patientId, user]);
+
+  const handleDelete = async (appointmentId: string) => {
+    if (!user?.uid) return;
+    setIsDeleting(appointmentId);
+    try {
+        const result = await deleteAppointmentAction(appointmentId, user.uid);
+        if (result.success) {
+            toast({ title: "Éxito", description: "Cita eliminada correctamente." });
+            setAppointments(prev => prev.filter(apt => apt.id !== appointmentId));
+            onAppointmentDeleted(appointmentId);
+        } else {
+            toast({ title: "Error", description: result.error || "No se pudo eliminar la cita.", variant: "destructive" });
+        }
+    } catch(e) {
+        toast({ title: "Error inesperado", description: "No se pudo completar la eliminación.", variant: "destructive" });
+    } finally {
+        setIsDeleting(null);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -71,7 +93,7 @@ function PatientAppointments({ patientId }: { patientId: string }) {
               <p className="text-sm">{format(new Date(apt.startDateTime), "PPP 'a las' p", { locale: es })}</p>
               <p className="text-xs text-muted-foreground">Doctor: {apt.staffName || 'No asignado'}</p>
             </div>
-            <div className="text-right">
+            <div className="text-right flex items-center gap-2">
               <span className={`text-xs px-2 py-0.5 rounded-full ${
                   apt.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
                   apt.status === 'confirmed' ? 'bg-green-100 text-green-700' :
@@ -81,6 +103,27 @@ function PatientAppointments({ patientId }: { patientId: string }) {
                 }`}>
                 {apt.status.replace('_', ' ')}
               </span>
+               <AlertDialog>
+                    <AlertDialogTrigger asChild>
+                        <Button variant="ghost" size="icon" disabled={isDeleting === apt.id}>
+                            {isDeleting === apt.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4 text-destructive" />}
+                        </Button>
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>¿Estás seguro de eliminar esta cita?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                Esta acción no se puede deshacer. Se eliminará la cita para <strong>{apt.service}</strong> el día <strong>{format(new Date(apt.startDateTime), "PPP", { locale: es })}</strong>.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => handleDelete(apt.id)} className="bg-destructive hover:bg-destructive/90">
+                                Sí, eliminar cita
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             </div>
           </div>
         </li>
@@ -103,6 +146,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
   // State for orthodontics form
   const [isOrthoActive, setIsOrthoActive] = useState(false);
   const [selectedDoctorId, setSelectedDoctorId] = useState<string | undefined>(undefined);
+  const [appointmentsKey, setAppointmentsKey] = useState(Date.now());
+
 
   useEffect(() => {
     async function fetchData() {
@@ -283,7 +328,11 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             </TabsContent>
 
             <TabsContent value="appointments">
-                 <PatientAppointments patientId={patient.id} />
+                 <PatientAppointments 
+                   key={appointmentsKey} 
+                   patientId={patient.id} 
+                   onAppointmentDeleted={() => setAppointmentsKey(Date.now())} 
+                 />
             </TabsContent>
 
             <TabsContent value="notes">

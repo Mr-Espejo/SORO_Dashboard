@@ -5,12 +5,13 @@ import { z } from 'zod';
 import { getUserProfile } from '@/services/firestoreService';
 import { 
   createAppointment as createAppointmentService,
+  deleteAppointment as deleteAppointmentService,
   getAppointmentsByDateRange as getAppointmentsByDateRangeService,
   getUpcomingAppointments as getUpcomingAppointmentsService,
   getAppointmentsByPatient as getAppointmentsByPatientService,
   createActivityLog,
   isSlotAvailable as isSlotAvailableService,
-  getPatient as getPatientService, // Importar la función para obtener datos del paciente
+  getPatient as getPatientService,
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -163,6 +164,49 @@ export async function createAppointmentAction(
     return { success: false, error: errorMessage };
   }
 }
+
+interface DeleteAppointmentResult {
+  success: boolean;
+  message?: string;
+  error?: string;
+}
+
+export async function deleteAppointmentAction(
+  appointmentId: string,
+  callingUserId: string
+): Promise<DeleteAppointmentResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  if (!appointmentId) {
+    return { success: false, error: "ID de cita no proporcionado." };
+  }
+
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+
+    await deleteAppointmentService(appointmentId, userProfile.clinicId);
+    
+    // Opcional: Registrar la eliminación en el log de actividades
+    await createActivityLog({
+      clinicId: userProfile.clinicId,
+      userId: callingUserId,
+      userDisplayName: userProfile.displayName || userProfile.email,
+      type: 'appointment_deleted',
+      message: `Cita (ID: ${appointmentId}) eliminada por ${userProfile.displayName || userProfile.email}.`,
+    });
+
+    return { success: true, message: "Cita eliminada exitosamente." };
+  } catch (error) {
+    console.error("Error en deleteAppointmentAction:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al eliminar la cita.";
+    return { success: false, error: errorMessage };
+  }
+}
+
 
 interface GetAppointmentsByDayResult {
   success: boolean;
