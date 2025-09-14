@@ -9,7 +9,8 @@ import {
   getUpcomingAppointments as getUpcomingAppointmentsService,
   getAppointmentsByPatient as getAppointmentsByPatientService,
   createActivityLog,
-  isSlotAvailable as isSlotAvailableService, // Importar la nueva función
+  isSlotAvailable as isSlotAvailableService,
+  getPatient as getPatientService, // Importar la función para obtener datos del paciente
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
