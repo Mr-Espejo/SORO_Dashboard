@@ -382,6 +382,30 @@ export async function getAppointmentsByPatient(clinicId: string, patientId: stri
   return snapshot.docs.map(doc => toAppointmentClient({ id: doc.id, ...doc.data() } as Appointment));
 }
 
+/**
+ * Checks if a specific time slot is available for a given doctor.
+ */
+export async function isSlotAvailable(clinicId: string, staffId: string, startDate: Date, endDate: Date): Promise<boolean> {
+  const startTimestamp = Timestamp.fromDate(startDate);
+  const endTimestamp = Timestamp.fromDate(endDate);
+
+  const q = query(
+    appointmentsCollection,
+    where('clinicId', '==', clinicId),
+    where('staffId', '==', staffId),
+    // Check for any appointment that starts before the new one ends
+    where('startDateTime', '<', endTimestamp), 
+    // And ends after the new one starts
+    where('endDateTime', '>', startTimestamp),
+    limit(1)
+  );
+
+  const snapshot = await getDocs(q);
+  // If the query returns any documents, the slot is NOT available.
+  return snapshot.empty;
+}
+
+
 
 // --- FAQ Service ---
 const faqsCollection = collection(db, 'faqs');

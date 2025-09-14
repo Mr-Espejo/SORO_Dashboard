@@ -8,7 +8,8 @@ import {
   getAppointmentsByDateRange as getAppointmentsByDateRangeService,
   getUpcomingAppointments as getUpcomingAppointmentsService,
   getAppointmentsByPatient as getAppointmentsByPatientService,
-  createActivityLog
+  createActivityLog,
+  isSlotAvailable as isSlotAvailableService, // Importar la nueva función
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -21,7 +22,7 @@ const AppointmentCreateInputSchema = z.object({
   startDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de inicio inválida."),
   endDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de fin inválida."),
   notes: z.string().optional(),
-  repeatMonthly: z.boolean().optional(), // Nuevo campo
+  repeatMonthly: z.boolean().optional(),
 }).refine(data => new Date(data.endDateTime) > new Date(data.startDateTime), {
   message: "La fecha/hora de fin debe ser posterior a la fecha/hora de inicio.",
   path: ["endDateTime"],
@@ -35,19 +36,12 @@ interface CreateAppointmentActionResult {
   errorDetails?: z.ZodIssue[];
 }
 
-/**
- * Finds the date of the closest day of the week to a target date within the same month.
- * @param targetDate The initial date for the month.
- * @param targetDayOfWeek The desired day of the week (0=Sun, 1=Mon, ...).
- * @returns The new date.
- */
 function findClosestDayOfWeek(targetDate: Date, targetDayOfWeek: number): Date {
     const month = targetDate.getMonth();
     const year = targetDate.getFullYear();
     let closestDate = targetDate;
     let minDiff = Infinity;
 
-    // Iterate a bit before and after the target date to find the closest day of the week
     for (let i = -4; i <= 4; i++) {
         const testDate = new Date(targetDate.getTime());
         testDate.setDate(testDate.getDate() + i);
@@ -83,6 +77,17 @@ export async function createAppointmentAction(
     if (!userProfile || !userProfile.clinicId) {
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
+    
+    // Obtener doctor del paciente de ortodoncia (si aplica)
+    let staffId: string | undefined;
+    if (validation.data.repeatMonthly) {
+        const patientProfile = await getPatientService(validation.data.patientId, userProfile.clinicId);
+        staffId = patientProfile?.orthodonticsInfo?.attendingDoctorId || undefined;
+        if (!staffId) {
+            return { success: false, error: "El paciente de ortodoncia no tiene un doctor asignado para citas recurrentes." };
+        }
+    }
+
 
     const { startDateTime, endDateTime, repeatMonthly, ...restOfInput } = validation.data;
     const initialStartDate = new Date(startDateTime);
@@ -90,7 +95,7 @@ export async function createAppointmentAction(
     
     if (repeatMonthly) {
         const appointmentPromises = [];
-        const originalDayOfWeek = getDay(initialStartDate); // 0 for Sunday, 1 for Monday, etc.
+        const originalDayOfWeek = getDay(initialStartDate);
         const duration = initialEndDate.getTime() - initialStartDate.getTime();
 
         for (let i = 0; i < 12; i++) {
@@ -98,13 +103,18 @@ export async function createAppointmentAction(
             const targetDate = findClosestDayOfWeek(baseDateForMonth, originalDayOfWeek);
             
             const monthStartDate = new Date(targetDate);
-            // Keep the original time
             monthStartDate.setHours(initialStartDate.getHours(), initialStartDate.getMinutes(), initialStartDate.getSeconds());
-
             const monthEndDate = new Date(monthStartDate.getTime() + duration);
+
+            // **Validación de disponibilidad**
+            const slotIsAvailable = await isSlotAvailableService(userProfile.clinicId, staffId!, monthStartDate, monthEndDate);
+            if (!slotIsAvailable) {
+                return { success: false, error: `El doctor no está disponible para la fecha ${monthStartDate.toLocaleDateString()}. No se pudieron crear las citas recurrentes.` };
+            }
 
             const appointmentToCreate = {
                 ...restOfInput,
+                staffId: staffId, // Asignar el doctor de ortodoncia
                 startDateTime: Timestamp.fromDate(monthStartDate),
                 endDateTime: Timestamp.fromDate(monthEndDate),
                 notes: `${restOfInput.notes || ''} (Cita recurrente ${i + 1}/12)`.trim(),
@@ -115,7 +125,6 @@ export async function createAppointmentAction(
         }
         await Promise.all(appointmentPromises);
 
-         // Create a single activity log for the bulk creation
         await createActivityLog({
             clinicId: userProfile.clinicId,
             userId: callingUserId,
@@ -127,7 +136,6 @@ export async function createAppointmentAction(
         return { success: true, message: "12 citas recurrentes creadas exitosamente." };
 
     } else {
-        // Create a single appointment
         const appointmentToCreate = {
             ...restOfInput,
             startDateTime: Timestamp.fromDate(initialStartDate),
