@@ -23,29 +23,12 @@ import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import { getDoctorsAction } from '@/app/actions/doctorActions'; // Importar acción de doctores
 import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient } from '@/types/firestore'; // Incluir DoctorClient
-import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock, User } from 'lucide-react';
-import { format, addHours, addMinutes, startOfHour } from 'date-fns';
+import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock, User, CalendarDays } from 'lucide-react';
+import { format, addMinutes, setHours, setMinutes, startOfDay } from 'date-fns';
+import { es } from 'date-fns/locale';
+import { Calendar } from "@/components/ui/calendar";
+import { cn } from "@/lib/utils";
 
-// Helper to round date to the next 15-minute interval
-const getRoundedDateTimeString = (date: Date): string => {
-  const ms = 1000 * 60 * 15; // 15 minutes in milliseconds
-  const roundedDate = new Date(Math.ceil(date.getTime() / ms) * ms);
-  
-  // We subtract the timezone offset to get the correct local time string
-  const tzOffset = roundedDate.getTimezoneOffset() * 60000;
-  const localDate = new Date(roundedDate.getTime() - tzOffset);
-  const formatted = localDate.toISOString().slice(0, 16);
-  return formatted;
-};
-
-// Helper function to format a date to 'YYYY-MM-DDTHH:mm' local time
-const getLocalDateTimeString = (date: Date): string => {
-  // We subtract the timezone offset to get the correct local time string
-  const tzOffset = date.getTimezoneOffset() * 60000;
-  const localDate = new Date(date.getTime() - tzOffset);
-  const formatted = localDate.toISOString().slice(0, 16);
-  return formatted;
-};
 
 const AppointmentCreateInputSchemaClient = z.object({
   patientId: z.string().min(1, "Debe seleccionar un paciente."),
@@ -53,20 +36,12 @@ const AppointmentCreateInputSchemaClient = z.object({
   service: z.string().min(1, "Debe seleccionar un servicio."),
   staffId: z.string().optional(),
   staffName: z.string().optional(),
-  startDateTime: z.string()
-    .min(1, "La fecha y hora de inicio es requerida.")
-    .refine((val) => {
-        try {
-            const inputDate = new Date(val);
-            const today = new Date();
-            today.setHours(0, 0, 0, 0); // Start of today
-            return inputDate >= today;
-        } catch { return false; }
-      },
-      {
-        message: "La fecha de la cita no puede ser en el pasado.",
-      }
-    ),
+  appointmentDate: z.date({
+    required_error: "La fecha de la cita es requerida.",
+  }),
+  appointmentTime: z.string({
+    required_error: "La hora de la cita es requerida.",
+  }),
   duration: z.string({ required_error: "Debe seleccionar una duración." }),
   notes: z.string().max(500, "Las notas no pueden exceder los 500 caracteres.").optional(),
   repeatMonthly: z.boolean().optional(),
@@ -75,6 +50,17 @@ const AppointmentCreateInputSchemaClient = z.object({
 
 type AppointmentFormValues = z.infer<typeof AppointmentCreateInputSchemaClient>;
 
+// Generate time slots for the day
+const generateTimeSlots = (startHour: number, endHour: number, interval: number): string[] => {
+  const slots = [];
+  for (let hour = startHour; hour < endHour; hour++) {
+    for (let minute = 0; minute < 60; minute += interval) {
+      slots.push(`${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
+    }
+  }
+  return slots;
+};
+
 export default function NewAppointmentPage() {
   const router = useRouter();
   const { user } = useAuth();
@@ -82,14 +68,10 @@ export default function NewAppointmentPage() {
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [patientsList, setPatientsList] = React.useState<PatientClient[]>([]);
   const [servicesList, setServicesList] = React.useState<ServiceClient[]>([]);
-  const [doctorsList, setDoctorsList] = React.useState<DoctorClient[]>([]); // Estado para doctores
+  const [doctorsList, setDoctorsList] = React.useState<DoctorClient[]>([]);
   const [isLoadingData, setIsLoadingData] = React.useState(true);
+  const timeSlots = generateTimeSlots(8, 18, 15); // 8 AM to 5:45 PM
   
-  // Set default appointment time to the next rounded 15-minute interval
-  const defaultStartTime = getRoundedDateTimeString(new Date());
-  const minDateTime = getLocalDateTimeString(new Date());
-
-
   const form = useForm<AppointmentFormValues>({
     resolver: zodResolver(AppointmentCreateInputSchemaClient),
     defaultValues: {
@@ -98,7 +80,8 @@ export default function NewAppointmentPage() {
       service: "",
       staffId: "",
       staffName: "",
-      startDateTime: defaultStartTime,
+      appointmentDate: new Date(),
+      appointmentTime: "",
       duration: "30",
       notes: "",
       repeatMonthly: false,
@@ -121,7 +104,7 @@ export default function NewAppointmentPage() {
           const [patientsResult, servicesResult, doctorsResult] = await Promise.all([
             getPatientsAction(user.uid),
             getServicesAction(user.uid),
-            getDoctorsAction(user.uid) // Cargar doctores
+            getDoctorsAction(user.uid)
           ]);
 
           if (patientsResult.success && patientsResult.patients) {
@@ -194,7 +177,9 @@ export default function NewAppointmentPage() {
     
     const selectedDoctor = doctorsList.find(d => d.id === data.staffId);
     
-    const startDate = new Date(data.startDateTime);
+    const [hours, minutes] = data.appointmentTime.split(':').map(Number);
+    let startDate = setMinutes(setHours(startOfDay(data.appointmentDate), hours), minutes);
+
     const endDate = addMinutes(startDate, parseInt(data.duration, 10));
 
     const submissionData: AppointmentCreateInput & { repeatMonthly?: boolean } = {
@@ -374,20 +359,52 @@ export default function NewAppointmentPage() {
                   />
               </div>
 
+               <div className="grid md:grid-cols-2 gap-6 items-start">
+                  <FormField
+                    control={form.control}
+                    name="appointmentDate"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-col">
+                        <FormLabel className="flex items-center"><CalendarDays className="mr-2 h-4 w-4 text-muted-foreground" />Fecha de la Cita</FormLabel>
+                        <Calendar
+                          mode="single"
+                          selected={field.value}
+                          onSelect={field.onChange}
+                          disabled={(date) => date < startOfDay(new Date())}
+                          initialFocus
+                        />
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <FormField
+                    control={form.control}
+                    name="appointmentTime"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Hora de la Cita</FormLabel>
+                        <div className="grid grid-cols-4 gap-2">
+                           {timeSlots.map(time => (
+                             <Button
+                               key={time}
+                               type="button"
+                               variant={field.value === time ? "default" : "outline"}
+                               onClick={() => form.setValue("appointmentTime", time)}
+                               className={cn("w-full", field.value === time && "ring-2 ring-primary")}
+                             >
+                               {time}
+                             </Button>
+                           ))}
+                        </div>
+                         <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+               </div>
+
+
               <div className="grid md:grid-cols-2 gap-6">
-                <FormField
-                  control={form.control}
-                  name="startDateTime"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Fecha y Hora de Inicio</FormLabel>
-                      <FormControl>
-                        <Input type="datetime-local" {...field} min={minDateTime} disabled={isSubmitting} step={900} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
                 <FormField
                   control={form.control}
                   name="duration"
