@@ -1,7 +1,8 @@
 
+
 "use client";
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -20,9 +21,9 @@ import { createAppointmentAction, getAppointmentsByDayAction } from '@/app/actio
 import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import { getDoctorsAction } from '@/app/actions/doctorActions';
-import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient, AppointmentClient } from '@/types/firestore';
+import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient, AppointmentClient, DayHours } from '@/types/firestore';
 import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock, User, CalendarDays } from 'lucide-react';
-import { format, addMinutes, setHours, setMinutes, startOfDay, parseISO, parse } from 'date-fns';
+import { format, addMinutes, setHours, setMinutes, startOfDay, parseISO, parse, getDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
@@ -48,20 +49,47 @@ const AppointmentCreateInputSchemaClient = z.object({
 
 type AppointmentFormValues = z.infer<typeof AppointmentCreateInputSchemaClient>;
 
-// Generate time slots for the day
-const generateTimeSlots = (startHour: number, endHour: number, interval: number): string[] => {
-  const slots = [];
-  for (let hour = startHour; hour < endHour; hour++) {
-    for (let minute = 0; minute < 60; minute += interval) {
-      slots.push(`${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`);
-    }
+// Generate time slots based on clinic hours
+const generateAvailableTimeSlots = (dayInfo: DayHours | undefined, interval: number): string[] => {
+  if (!dayInfo || !dayInfo.active || !dayInfo.slots) {
+    return [];
   }
-  return slots;
+
+  const allSlots: string[] = [];
+  dayInfo.slots.forEach(slot => {
+    const [startHour, startMinute] = slot.start.split(':').map(Number);
+    const [endHour, endMinute] = slot.end.split(':').map(Number);
+    
+    let currentHour = startHour;
+    let currentMinute = startMinute;
+
+    while (currentHour < endHour || (currentHour === endHour && currentMinute < endMinute)) {
+      allSlots.push(`${String(currentHour).padStart(2, '0')}:${String(currentMinute).padStart(2, '0')}`);
+      
+      currentMinute += interval;
+      if (currentMinute >= 60) {
+        currentHour++;
+        currentMinute -= 60;
+      }
+    }
+  });
+
+  return allSlots;
+};
+
+const dayIndexToName: { [key: number]: keyof import('@/types/firestore').ClinicHours } = {
+    0: 'sunday',
+    1: 'monday',
+    2: 'tuesday',
+    3: 'wednesday',
+    4: 'thursday',
+    5: 'friday',
+    6: 'saturday',
 };
 
 export default function NewAppointmentPage() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [patientsList, setPatientsList] = React.useState<PatientClient[]>([]);
@@ -69,7 +97,6 @@ export default function NewAppointmentPage() {
   const [doctorsList, setDoctorsList] = React.useState<DoctorClient[]>([]);
   const [isLoadingData, setIsLoadingData] = React.useState(true);
   const [bookedAppointments, setBookedAppointments] = React.useState<AppointmentClient[]>([]);
-  const timeSlots = generateTimeSlots(8, 18, 15); // 8 AM to 5:45 PM
   
   const form = useForm<AppointmentFormValues>({
     resolver: zodResolver(AppointmentCreateInputSchemaClient),
@@ -91,6 +118,18 @@ export default function NewAppointmentPage() {
   const selectedDoctorId = form.watch("staffId");
   const selectedDate = form.watch("appointmentDate");
   const selectedDuration = form.watch("duration");
+
+  // Dynamic Time Slots
+  const timeSlots = useMemo(() => {
+    if (!selectedDate || !userProfile?.clinicHours) {
+        return [];
+    }
+    const dayOfWeek = getDay(selectedDate);
+    const dayName = dayIndexToName[dayOfWeek];
+    const dayInfo = userProfile.clinicHours[dayName];
+    
+    return generateAvailableTimeSlots(dayInfo, 15);
+  }, [selectedDate, userProfile?.clinicHours]);
 
   const selectedPatient = React.useMemo(
     () => patientsList.find(p => p.id === selectedPatientId),
@@ -390,23 +429,27 @@ export default function NewAppointmentPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Hora de la Cita</FormLabel>
-                        <div className="grid grid-cols-4 gap-2">
-                           {timeSlots.map(time => {
-                             const isBooked = isSlotBooked(time);
-                             return (
-                               <Button
-                                 key={time}
-                                 type="button"
-                                 variant={field.value === time ? "default" : "outline"}
-                                 onClick={() => !isBooked && form.setValue("appointmentTime", time)}
-                                 disabled={isBooked || !selectedDoctorId}
-                                 className={cn("w-full", field.value === time && "ring-2 ring-primary", isBooked && "bg-destructive/20 text-muted-foreground line-through")}
-                               >
-                                 {time}
-                               </Button>
-                             );
-                           })}
-                        </div>
+                        {timeSlots.length > 0 ? (
+                            <div className="grid grid-cols-4 gap-2">
+                            {timeSlots.map(time => {
+                                const isBooked = isSlotBooked(time);
+                                return (
+                                <Button
+                                    key={time}
+                                    type="button"
+                                    variant={field.value === time ? "default" : "outline"}
+                                    onClick={() => !isBooked && form.setValue("appointmentTime", time)}
+                                    disabled={isBooked || !selectedDoctorId}
+                                    className={cn("w-full", field.value === time && "ring-2 ring-primary", isBooked && "bg-destructive/20 text-muted-foreground line-through")}
+                                >
+                                    {time}
+                                </Button>
+                                );
+                            })}
+                            </div>
+                        ) : (
+                            <p className="text-sm text-muted-foreground pt-2">No hay horarios disponibles para este día. Por favor, seleccione otro día.</p>
+                        )}
                         {!selectedDoctorId && <p className="text-xs text-muted-foreground mt-2">Seleccione un doctor para ver la disponibilidad.</p>}
                          <FormMessage />
                       </FormItem>
@@ -497,3 +540,4 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
+
