@@ -135,26 +135,23 @@ export default function ManageServicesPage() {
                     <CardTitle>Lista de Servicios</CardTitle>
                     <CardDescription>Estos son los servicios actualmente registrados en tu clínica.</CardDescription>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Nombre</TableHead>
-                                <TableHead>Descripción</TableHead>
-                                <TableHead className="text-right">Acciones</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {isLoading ? (
-                                <TableRow><TableCell colSpan={3} className="text-center h-24">Cargando servicios...</TableCell></TableRow>
-                            ) : services.length === 0 ? (
-                                <TableRow><TableCell colSpan={3} className="text-center h-24">No hay servicios registrados.</TableCell></TableRow>
-                            ) : (
-                                services.map(service => (
-                                    <TableRow key={service.id}>
-                                        <TableCell className="font-medium">{service.name}</TableCell>
-                                        <TableCell className="min-w-[200px] max-w-xs truncate">{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
-                                        <TableCell className="text-right">
+                <CardContent>
+                    {isLoading ? (
+                        <div className="text-center h-24 flex items-center justify-center">
+                            <Loader2 className="h-6 w-6 animate-spin mr-2" /> Cargando servicios...
+                        </div>
+                    ) : services.length === 0 ? (
+                        <div className="text-center h-24 flex items-center justify-center text-muted-foreground">
+                            No hay servicios registrados.
+                        </div>
+                    ) : (
+                        <div>
+                            {/* Mobile Card View */}
+                            <div className="grid grid-cols-1 gap-4 md:hidden">
+                                {services.map(service => (
+                                    <Card key={service.id} className="w-full">
+                                        <CardHeader className="flex flex-row items-center justify-between pb-2">
+                                            <CardTitle className="text-base">{service.name}</CardTitle>
                                             <AlertDialog>
                                                 <AlertDialogTrigger asChild>
                                                     <Button variant="ghost" size="icon">
@@ -174,12 +171,57 @@ export default function ManageServicesPage() {
                                                     </AlertDialogFooter>
                                                 </AlertDialogContent>
                                             </AlertDialog>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
+                                        </CardHeader>
+                                        <CardContent>
+                                            <p className="text-sm text-muted-foreground">{service.description || 'Sin descripción.'}</p>
+                                        </CardContent>
+                                    </Card>
+                                ))}
+                            </div>
+                            
+                            {/* Desktop Table View */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Nombre</TableHead>
+                                            <TableHead>Descripción</TableHead>
+                                            <TableHead className="text-right">Acciones</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {services.map(service => (
+                                            <TableRow key={service.id}>
+                                                <TableCell className="font-medium">{service.name}</TableCell>
+                                                <TableCell className="min-w-[200px] max-w-xs truncate">{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
+                                                <TableCell className="text-right">
+                                                    <AlertDialog>
+                                                        <AlertDialogTrigger asChild>
+                                                            <Button variant="ghost" size="icon">
+                                                                <Trash2 className="h-4 w-4 text-destructive" />
+                                                            </Button>
+                                                        </AlertDialogTrigger>
+                                                        <AlertDialogContent>
+                                                            <AlertDialogHeader>
+                                                                <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
+                                                                <AlertDialogDescription>
+                                                                    Esta acción no se puede deshacer. Esto eliminará permanentemente el servicio "{service.name}".
+                                                                </AlertDialogDescription>
+                                                            </AlertDialogHeader>
+                                                            <AlertDialogFooter>
+                                                                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                                                <AlertDialogAction onClick={() => handleDelete(service.id)} className="bg-destructive hover:bg-destructive/90">Eliminar</AlertDialogAction>
+                                                            </AlertDialogFooter>
+                                                        </AlertDialogContent>
+                                                    </AlertDialog>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </div>
+                    )}
                 </CardContent>
             </Card>
         </div>

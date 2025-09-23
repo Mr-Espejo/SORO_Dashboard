@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Loader2, UserPlus, Trash2, User, Users, Clock } from 'lucide-react';
+import { Loader2, UserPlus, Trash2, User, Users, Clock, Mail, Phone } from 'lucide-react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
@@ -142,47 +142,92 @@ export default function ManageDoctorsPage() {
                     <CardTitle>Lista de Doctores</CardTitle>
                     <CardDescription>Estos son los doctores actualmente registrados en tu clínica.</CardDescription>
                 </CardHeader>
-                <CardContent className="overflow-x-auto">
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead>Nombre</TableHead>
-                                <TableHead>Especialidad</TableHead>
-                                <TableHead>Contacto</TableHead>
-                                <TableHead className="text-right">Acciones</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {isLoading ? (
-                                <TableRow><TableCell colSpan={4} className="text-center h-24">Cargando doctores...</TableCell></TableRow>
-                            ) : doctors.length === 0 ? (
-                                 <TableRow><TableCell colSpan={4} className="text-center h-24">No hay doctores registrados.</TableCell></TableRow>
-                            ) : (
-                                doctors.map(doctor => (
-                                    <TableRow key={doctor.id}>
-                                        <TableCell className="font-medium">{doctor.name}</TableCell>
-                                        <TableCell>{doctor.specialty}</TableCell>
-                                        <TableCell>
-                                            <div className="text-sm break-words">{doctor.email || ''}</div>
-                                            <div className="text-xs text-muted-foreground">{doctor.phone || ''}</div>
-                                        </TableCell>
-                                        <TableCell className="text-right">
-                                            <div className="flex justify-end items-center gap-2 flex-wrap">
-                                                <Button variant="outline" size="sm" asChild>
-                                                    <Link href={`/dashboard/settings/doctors/${doctor.id}/hours`}>
-                                                        <Clock className="mr-1 h-4 w-4" /> Editar Horario
-                                                    </Link>
-                                                </Button>
-                                                <Button variant="ghost" size="icon" disabled>
-                                                    <Trash2 className="h-4 w-4" />
-                                                </Button>
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
+                <CardContent>
+                    {isLoading ? (
+                        <div className="text-center h-24 flex items-center justify-center">
+                            <Loader2 className="h-6 w-6 animate-spin mr-2" /> Cargando doctores...
+                        </div>
+                    ) : doctors.length === 0 ? (
+                        <div className="text-center h-24 flex items-center justify-center text-muted-foreground">
+                            No hay doctores registrados.
+                        </div>
+                    ) : (
+                        <div>
+                            {/* Mobile Card View */}
+                            <div className="grid grid-cols-1 gap-4 md:hidden">
+                                {doctors.map(doctor => (
+                                    <Card key={doctor.id} className="w-full">
+                                        <CardHeader>
+                                            <CardTitle>{doctor.name}</CardTitle>
+                                            <CardDescription>{doctor.specialty}</CardDescription>
+                                        </CardHeader>
+                                        <CardContent className="space-y-2 text-sm">
+                                            {doctor.email && (
+                                                <div className="flex items-center gap-2">
+                                                    <Mail className="h-4 w-4 text-muted-foreground" />
+                                                    <span>{doctor.email}</span>
+                                                </div>
+                                            )}
+                                            {doctor.phone && (
+                                                <div className="flex items-center gap-2">
+                                                    <Phone className="h-4 w-4 text-muted-foreground" />
+                                                    <span>{doctor.phone}</span>
+                                                </div>
+                                            )}
+                                        </CardContent>
+                                        <CardFooter className="flex justify-end gap-2">
+                                            <Button variant="outline" size="sm" asChild>
+                                                <Link href={`/dashboard/settings/doctors/${doctor.id}/hours`}>
+                                                    <Clock className="mr-1 h-4 w-4" /> Horario
+                                                </Link>
+                                            </Button>
+                                            <Button variant="ghost" size="icon" disabled>
+                                                <Trash2 className="h-4 w-4 text-destructive" />
+                                            </Button>
+                                        </CardFooter>
+                                    </Card>
+                                ))}
+                            </div>
+                            
+                            {/* Desktop Table View */}
+                            <div className="hidden md:block overflow-x-auto">
+                                <Table>
+                                    <TableHeader>
+                                        <TableRow>
+                                            <TableHead>Nombre</TableHead>
+                                            <TableHead>Especialidad</TableHead>
+                                            <TableHead>Contacto</TableHead>
+                                            <TableHead className="text-right">Acciones</TableHead>
+                                        </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                        {doctors.map(doctor => (
+                                            <TableRow key={doctor.id}>
+                                                <TableCell className="font-medium">{doctor.name}</TableCell>
+                                                <TableCell>{doctor.specialty}</TableCell>
+                                                <TableCell>
+                                                    <div className="text-sm break-words">{doctor.email || ''}</div>
+                                                    <div className="text-xs text-muted-foreground">{doctor.phone || ''}</div>
+                                                </TableCell>
+                                                <TableCell className="text-right">
+                                                    <div className="flex justify-end items-center gap-2 flex-wrap">
+                                                        <Button variant="outline" size="sm" asChild>
+                                                            <Link href={`/dashboard/settings/doctors/${doctor.id}/hours`}>
+                                                                <Clock className="mr-1 h-4 w-4" /> Editar Horario
+                                                            </Link>
+                                                        </Button>
+                                                        <Button variant="ghost" size="icon" disabled>
+                                                            <Trash2 className="h-4 w-4" />
+                                                        </Button>
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </div>
+                        </div>
+                    )}
                 </CardContent>
             </Card>
         </div>
