@@ -4,6 +4,27 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
 
+export interface TimeSlot {
+  start: string; // "HH:mm"
+  end: string;   // "HH:mm"
+}
+
+export interface DayHours {
+  active: boolean;
+  slots: TimeSlot[];
+}
+
+export type ClinicHours = {
+  monday: DayHours;
+  tuesday: DayHours;
+  wednesday: DayHours;
+  thursday: DayHours;
+  friday: DayHours;
+  saturday: DayHours;
+  sunday: DayHours;
+};
+
+
 export interface UserProfile {
   id: string; // UID from Firebase Auth
   email: string;
@@ -16,13 +37,8 @@ export interface UserProfile {
   staffInfo?: {
     isDoctor: boolean;
     specialty?: string;
-    workingHours?: {
-      [day in 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday']?: {
-        start: string;
-        end: string;
-      }[];
-    };
   };
+  clinicHours?: ClinicHours;
 }
 
 export interface UserProfileClient extends Omit<UserProfile, 'createdAt' | 'updatedAt'> {

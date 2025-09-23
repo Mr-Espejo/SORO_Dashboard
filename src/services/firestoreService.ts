@@ -57,6 +57,7 @@ function toUserProfileClient(profile: UserProfile): UserProfileClient {
     role: profile.role,
     clinicId: profile.clinicId,
     staffInfo: profile.staffInfo,
+    clinicHours: profile.clinicHours,
     createdAt: profile.createdAt.toDate().toISOString(),
     updatedAt: profile.updatedAt.toDate().toISOString(),
   };

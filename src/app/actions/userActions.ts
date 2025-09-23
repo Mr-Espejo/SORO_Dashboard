@@ -9,7 +9,7 @@ import {
   updateUserProfile as updateUserProfileService,
   createDoctor as createDoctorService, // Importar la función para crear doctores
 } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfileClient, UserProfile } from '@/types/firestore';
+import type { AuthUserSyncData, UserProfileClient, UserProfile, ClinicHours } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 const AuthUserSyncDataSchema = z.object({
@@ -157,6 +157,28 @@ export async function updateStaffInfoAction(
     return { success: true };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el personal.";
+    return { success: false, error: errorMessage };
+  }
+}
+
+// --- Clinic Hours Actions ---
+
+interface UpdateHoursResult {
+  success: boolean;
+  error?: string;
+}
+
+export async function updateClinicHoursAction(hours: ClinicHours, callingUserId: string): Promise<UpdateHoursResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+
+  try {
+    // Validar los datos de 'hours' con Zod sería una buena práctica aquí.
+    await updateUserProfileService(callingUserId, { clinicHours: hours });
+    return { success: true };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar los horarios.";
     return { success: false, error: errorMessage };
   }
 }

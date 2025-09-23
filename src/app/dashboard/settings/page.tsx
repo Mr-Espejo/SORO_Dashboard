@@ -1,4 +1,3 @@
-
 "use client";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
-import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope } from "lucide-react";
+import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope, Clock } from "lucide-react";
 import Link from "next/link";
 
 export default function SettingsPage() {
@@ -36,6 +35,20 @@ export default function SettingsPage() {
             <Input id="clinicAddress" defaultValue="Calle Dental 123, Sonrisas Villa, EUA" disabled />
           </div>
           <Button disabled>Guardar Cambios del Perfil (Próximamente)</Button>
+        </CardContent>
+      </Card>
+      
+       <Card className="shadow-lg">
+        <CardHeader>
+          <CardTitle className="flex items-center"><Clock className="mr-2 h-6 w-6 text-primary" /> Horarios de Operación</CardTitle>
+          <CardDescription>Define los días y horas en que tu clínica está abierta para la programación de citas.</CardDescription>
+        </CardHeader>
+        <CardContent>
+            <Button variant="outline" asChild>
+                <Link href="/dashboard/settings/hours">
+                    Gestionar Horarios de la Clínica
+                </Link>
+            </Button>
         </CardContent>
       </Card>
 
