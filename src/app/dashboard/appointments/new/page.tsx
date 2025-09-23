@@ -429,7 +429,7 @@ export default function NewAppointmentPage() {
                           className="flex flex-wrap gap-4 pt-2"
                           disabled={isSubmitting}
                         >
-                          {[15, 20, 30, 45, 60].map(minutes => (
+                          {[15, 30, 45, 60].map(minutes => (
                              <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
                               <FormControl>
                                 <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
@@ -497,5 +497,3 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
-
-    
