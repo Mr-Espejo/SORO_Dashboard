@@ -5,18 +5,32 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2 } from "lucide-react";
+import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2, CheckCircle, XCircle, Clock, Ban, MoreHorizontal } from "lucide-react";
 import Link from 'next/link';
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { format, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
-import { getAppointmentsByDayAction, deleteAppointmentAction } from '@/app/actions/appointmentActions';
-import type { AppointmentClient } from '@/types/firestore';
+import { getAppointmentsByDayAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
+import type { AppointmentClient, AppointmentStatus } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
+
+
+const statusConfig: Record<AppointmentStatus, { label: string; icon: React.ReactNode; color: string; }> = {
+    scheduled: { label: 'Programada', icon: <Clock className="h-3 w-3" />, color: 'bg-blue-100 text-blue-700' },
+    confirmed: { label: 'Confirmada', icon: <CheckCircle className="h-3 w-3" />, color: 'bg-green-100 text-green-700' },
+    completed: { label: 'Completada', icon: <CheckCircle className="h-3 w-3" />, color: 'bg-gray-100 text-gray-700' },
+    cancelled_patient: { label: 'Cancelada (Pac.)', icon: <XCircle className="h-3 w-3" />, color: 'bg-red-100 text-red-700' },
+    cancelled_clinic: { label: 'Cancelada (Clí.)', icon: <XCircle className="h-3 w-3" />, color: 'bg-red-100 text-red-700' },
+    no_show: { label: 'No se presentó', icon: <Ban className="h-3 w-3" />, color: 'bg-yellow-100 text-yellow-700' },
+};
+
+const statusOptions: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'cancelled_patient', 'cancelled_clinic', 'no_show'];
 
 export default function AppointmentsPage() {
   const { user } = useAuth();
@@ -25,6 +39,7 @@ export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
   const fetchAppointments = useCallback(() => {
@@ -79,6 +94,25 @@ export default function AppointmentsPage() {
         setIsDeleting(null);
     }
   };
+  
+  const handleStatusChange = async (appointmentId: string, newStatus: AppointmentStatus) => {
+    if (!user?.uid) return;
+    setIsUpdatingStatus(appointmentId);
+    try {
+        const result = await updateAppointmentStatusAction(appointmentId, newStatus, user.uid);
+        if (result.success) {
+            toast({ title: "Estado Actualizado", description: result.message });
+            setAppointments(prev => prev.map(apt => apt.id === appointmentId ? { ...apt, status: newStatus } : apt));
+        } else {
+            toast({ title: "Error al Actualizar", description: result.error, variant: "destructive" });
+        }
+    } catch (e) {
+        toast({ title: "Error Inesperado", description: "No se pudo actualizar el estado.", variant: "destructive" });
+    } finally {
+        setIsUpdatingStatus(null);
+    }
+  };
+
 
   const handleDateSelect = (date: Date | undefined) => {
     setSelectedDate(date);
@@ -161,15 +195,23 @@ export default function AppointmentsPage() {
                           <p className="text-sm">{apt.service}</p>
                         </div>
                         <div className="text-right flex items-center gap-2">
-                           <span className={`text-xs px-2 py-0.5 rounded-full ${
-                              apt.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
-                              apt.status === 'confirmed' ? 'bg-green-100 text-green-700' :
-                              apt.status === 'completed' ? 'bg-gray-100 text-gray-700' :
-                              apt.status === 'cancelled_patient' || apt.status === 'cancelled_clinic' ? 'bg-red-100 text-red-700' :
-                              'bg-yellow-100 text-yellow-700'
-                            }`}>
-                             {apt.status.replace('_', ' ')}
-                           </span>
+                           <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="sm" className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full h-auto", statusConfig[apt.status].color)} disabled={isUpdatingStatus === apt.id}>
+                                    {isUpdatingStatus === apt.id ? <Loader2 className="h-3 w-3 animate-spin"/> : statusConfig[apt.status].icon}
+                                    {statusConfig[apt.status].label}
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                {statusOptions.map(statusOpt => (
+                                    <DropdownMenuItem key={statusOpt} onSelect={() => handleStatusChange(apt.id, statusOpt)} disabled={apt.status === statusOpt}>
+                                        {statusConfig[statusOpt].icon}
+                                        <span className="ml-2">{statusConfig[statusOpt].label}</span>
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuContent>
+                           </DropdownMenu>
+
                             <AlertDialog>
                                 <AlertDialogTrigger asChild>
                                     <Button variant="ghost" size="icon" disabled={isDeleting === apt.id}>
@@ -212,3 +254,5 @@ export default function AppointmentsPage() {
     </div>
   );
 }
+
+    

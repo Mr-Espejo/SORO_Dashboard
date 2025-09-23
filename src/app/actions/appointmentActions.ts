@@ -10,11 +10,12 @@ import {
   getAppointmentsByDateRange as getAppointmentsByDateRangeService,
   getUpcomingAppointments as getUpcomingAppointmentsService,
   getAppointmentsByPatient as getAppointmentsByPatientService,
+  updateAppointment as updateAppointmentService,
   createActivityLog,
   isSlotAvailable as isSlotAvailableService,
   getPatient as getPatientService,
 } from '@/services/firestoreService';
-import type { AppointmentCreateInput, AppointmentClient } from '@/types/firestore';
+import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { addMonths, getDay, setDate, differenceInDays } from 'date-fns';
 
@@ -215,6 +216,41 @@ export async function deleteAppointmentAction(
   }
 }
 
+interface UpdateStatusResult {
+    success: boolean;
+    message?: string;
+    error?: string;
+}
+
+export async function updateAppointmentStatusAction(
+    appointmentId: string,
+    status: AppointmentStatus,
+    callingUserId: string
+): Promise<UpdateStatusResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+    if (!appointmentId || !status) {
+        return { success: false, error: "ID de cita o nuevo estado no proporcionado." };
+    }
+
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+
+        await updateAppointmentService(appointmentId, userProfile.clinicId, { status });
+        
+        return { success: true, message: "Estado de la cita actualizado." };
+
+    } catch (error) {
+        console.error("Error en updateAppointmentStatusAction:", error);
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el estado de la cita.";
+        return { success: false, error: errorMessage };
+    }
+}
+
 
 interface GetAppointmentsByDayResult {
   success: boolean;
@@ -310,3 +346,5 @@ export async function getAppointmentsByPatientAction(
     return { success: false, error: errorMessage };
   }
 }
+
+    

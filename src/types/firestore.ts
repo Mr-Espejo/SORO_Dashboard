@@ -130,6 +130,8 @@ export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' |
 export type PatientUpdateInput = Partial<Pick<Patient, 'orthodonticsInfo'>>;
 
 
+export type AppointmentStatus = 'scheduled' | 'confirmed' | 'cancelled_patient' | 'cancelled_clinic' | 'completed' | 'no_show';
+
 export interface Appointment {
   id?: string; 
   clinicId: string;
@@ -140,7 +142,7 @@ export interface Appointment {
   startDateTime: Timestamp;
   endDateTime: Timestamp;
   service: string; 
-  status: 'scheduled' | 'confirmed' | 'cancelled_patient' | 'cancelled_clinic' | 'completed' | 'no_show';
+  status: AppointmentStatus;
   notes?: string | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
@@ -151,6 +153,9 @@ export type AppointmentCreateInput = Omit<Appointment, 'id' | 'clinicId' | 'crea
   startDateTime: string; 
   endDateTime: string;   
 };
+
+export type AppointmentUpdateInput = Partial<Pick<Appointment, 'status'>>;
+
 
 export interface AppointmentClient extends Omit<Appointment, 'id' | 'startDateTime' | 'endDateTime' | 'createdAt' | 'updatedAt'> {
   id: string; 
@@ -274,3 +279,5 @@ export interface ServiceClient extends Omit<Service, 'id' | 'createdAt' | 'updat
 }
 
 export type ServiceCreateInput = Omit<Service, 'id' | 'clinicId' | 'createdAt' | 'updatedAt'>;
+
+    

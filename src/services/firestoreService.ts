@@ -2,6 +2,7 @@
 
 
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -13,6 +14,7 @@ import type {
   PatientUpdateInput,
   Appointment, 
   AppointmentClient,
+  AppointmentUpdateInput,
   FAQ, 
   FAQClient,
   KnowledgeBase, 
@@ -351,6 +353,18 @@ export async function createAppointment(appointmentData: Omit<Appointment, 'id' 
   return toAppointmentClient(newAppointment);
 }
 
+export async function updateAppointment(appointmentId: string, clinicId: string, data: AppointmentUpdateInput): Promise<void> {
+    const appointmentRef = doc(db, 'appointments', appointmentId);
+    const appointmentSnap = await getDoc(appointmentRef);
+    if (!appointmentSnap.exists() || appointmentSnap.data().clinicId !== clinicId) {
+        throw new Error("Cita no encontrada o permiso denegado.");
+    }
+    await updateDoc(appointmentRef, {
+        ...data,
+        updatedAt: serverTimestamp(),
+    });
+}
+
 export async function deleteAppointment(appointmentId: string, clinicId: string): Promise<void> {
     const appointmentRef = doc(db, 'appointments', appointmentId);
     const appointmentSnap = await getDoc(appointmentRef);
@@ -579,3 +593,5 @@ export async function deleteService(serviceId: string, clinicId: string): Promis
         throw new Error("Servicio no encontrado o no tienes permiso para eliminarlo.");
     }
 }
+
+    
