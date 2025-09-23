@@ -14,6 +14,7 @@ import {
   createActivityLog,
   isSlotAvailable as isSlotAvailableService,
   getPatient as getPatientService,
+  updatePastAppointmentsToCompleted,
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -274,6 +275,9 @@ export async function getAppointmentsByDayAction(
     if (!userProfile || !userProfile.clinicId) {
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
+
+    // Primero, ejecutar la actualización de citas pasadas
+    await updatePastAppointmentsToCompleted(userProfile.clinicId);
 
     const targetDate = new Date(dateString + 'T00:00:00');
     const startDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);

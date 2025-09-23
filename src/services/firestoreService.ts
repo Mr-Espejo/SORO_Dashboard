@@ -4,6 +4,7 @@
 
 
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -47,7 +48,8 @@ import {
   query, 
   where,
   orderBy,
-  limit
+  limit,
+  writeBatch,
 } from 'firebase/firestore';
 
 
@@ -442,6 +444,33 @@ export async function isSlotAvailable(clinicId: string, staffId: string, startDa
   return snapshot.empty;
 }
 
+/**
+ * Finds all 'scheduled' appointments that have already passed and updates their status to 'completed'.
+ */
+export async function updatePastAppointmentsToCompleted(clinicId: string): Promise<void> {
+    const now = Timestamp.now();
+    const q = query(
+        appointmentsCollection,
+        where('clinicId', '==', clinicId),
+        where('status', '==', 'scheduled'),
+        where('endDateTime', '<', now)
+    );
+
+    const snapshot = await getDocs(q);
+    if (snapshot.empty) {
+        return; // No appointments to update
+    }
+
+    const batch = writeBatch(db);
+    snapshot.docs.forEach(doc => {
+        batch.update(doc.ref, { 
+            status: 'completed',
+            updatedAt: serverTimestamp()
+        });
+    });
+
+    await batch.commit();
+}
 
 
 // --- FAQ Service ---
