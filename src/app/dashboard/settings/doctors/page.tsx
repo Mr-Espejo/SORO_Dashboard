@@ -79,7 +79,7 @@ export default function ManageDoctorsPage() {
                 </h2>
                 <Button variant="outline" asChild>
                     <Link href="/dashboard/settings">
-                        <ArrowLeft className="mr-2 h-4 w-4" /> Volver a Configuración
+                        <ArrowLeft className="mr-2 h-4 w-4" /> Volver
                     </Link>
                 </Button>
             </div>
@@ -94,7 +94,7 @@ export default function ManageDoctorsPage() {
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)}>
                         <CardContent className="space-y-4">
-                            <div className="grid md:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <FormField control={form.control} name="name" render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Nombre Completo</FormLabel>
@@ -142,7 +142,7 @@ export default function ManageDoctorsPage() {
                     <CardTitle>Lista de Doctores</CardTitle>
                     <CardDescription>Estos son los doctores actualmente registrados en tu clínica.</CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="overflow-x-auto">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -154,27 +154,29 @@ export default function ManageDoctorsPage() {
                         </TableHeader>
                         <TableBody>
                             {isLoading ? (
-                                <TableRow><TableCell colSpan={4} className="text-center">Cargando doctores...</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={4} className="text-center h-24">Cargando doctores...</TableCell></TableRow>
                             ) : doctors.length === 0 ? (
-                                 <TableRow><TableCell colSpan={4} className="text-center">No hay doctores registrados.</TableCell></TableRow>
+                                 <TableRow><TableCell colSpan={4} className="text-center h-24">No hay doctores registrados.</TableCell></TableRow>
                             ) : (
                                 doctors.map(doctor => (
                                     <TableRow key={doctor.id}>
                                         <TableCell className="font-medium">{doctor.name}</TableCell>
                                         <TableCell>{doctor.specialty}</TableCell>
                                         <TableCell>
-                                            <div className="text-sm">{doctor.email || ''}</div>
+                                            <div className="text-sm break-words">{doctor.email || ''}</div>
                                             <div className="text-xs text-muted-foreground">{doctor.phone || ''}</div>
                                         </TableCell>
-                                        <TableCell className="text-right space-x-2">
-                                            <Button variant="outline" size="sm" asChild>
-                                                <Link href={`/dashboard/settings/doctors/${doctor.id}/hours`}>
-                                                    <Clock className="mr-1 h-4 w-4" /> Editar Horario
-                                                </Link>
-                                            </Button>
-                                            <Button variant="ghost" size="icon" disabled>
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
+                                        <TableCell className="text-right">
+                                            <div className="flex justify-end items-center gap-2 flex-wrap">
+                                                <Button variant="outline" size="sm" asChild>
+                                                    <Link href={`/dashboard/settings/doctors/${doctor.id}/hours`}>
+                                                        <Clock className="mr-1 h-4 w-4" /> Editar Horario
+                                                    </Link>
+                                                </Button>
+                                                <Button variant="ghost" size="icon" disabled>
+                                                    <Trash2 className="h-4 w-4" />
+                                                </Button>
+                                            </div>
                                         </TableCell>
                                     </TableRow>
                                 ))
@@ -186,3 +188,5 @@ export default function ManageDoctorsPage() {
         </div>
     );
 }
+
+    

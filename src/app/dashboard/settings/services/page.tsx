@@ -88,7 +88,7 @@ export default function ManageServicesPage() {
                 </h2>
                 <Button variant="outline" asChild>
                     <Link href="/dashboard/settings">
-                        <ArrowLeft className="mr-2 h-4 w-4" /> Volver a Configuración
+                        <ArrowLeft className="mr-2 h-4 w-4" /> Volver
                     </Link>
                 </Button>
             </div>
@@ -135,7 +135,7 @@ export default function ManageServicesPage() {
                     <CardTitle>Lista de Servicios</CardTitle>
                     <CardDescription>Estos son los servicios actualmente registrados en tu clínica.</CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="overflow-x-auto">
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -146,14 +146,14 @@ export default function ManageServicesPage() {
                         </TableHeader>
                         <TableBody>
                             {isLoading ? (
-                                <TableRow><TableCell colSpan={3} className="text-center">Cargando servicios...</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={3} className="text-center h-24">Cargando servicios...</TableCell></TableRow>
                             ) : services.length === 0 ? (
-                                <TableRow><TableCell colSpan={3} className="text-center">No hay servicios registrados.</TableCell></TableRow>
+                                <TableRow><TableCell colSpan={3} className="text-center h-24">No hay servicios registrados.</TableCell></TableRow>
                             ) : (
                                 services.map(service => (
                                     <TableRow key={service.id}>
                                         <TableCell className="font-medium">{service.name}</TableCell>
-                                        <TableCell>{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
+                                        <TableCell className="min-w-[200px]">{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
                                         <TableCell className="text-right">
                                             <AlertDialog>
                                                 <AlertDialogTrigger asChild>
@@ -185,3 +185,5 @@ export default function ManageServicesPage() {
         </div>
     );
 }
+
+    

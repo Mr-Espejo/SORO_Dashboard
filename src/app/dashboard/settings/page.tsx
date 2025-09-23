@@ -85,7 +85,7 @@ export default function SettingsPage() {
               <CardDescription>Gestiona los detalles de tu clínica y la información de contacto principal.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <FormField
                   control={form.control}
                   name="name"
@@ -132,7 +132,7 @@ export default function SettingsPage() {
                   render={({ field }) => (
                     <FormItem>
                       <FormLabel className="flex items-center"><Globe className="mr-2 h-4 w-4" />Zona Horaria</FormLabel>
-                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isSubmitting || authLoading}>
+                        <Select onValueChange={field.onChange} value={field.value} disabled={isSubmitting || authLoading}>
                             <FormControl>
                                 <SelectTrigger>
                                 <SelectValue placeholder="Selecciona una zona horaria..." />
@@ -198,8 +198,8 @@ export default function SettingsPage() {
                     </Link>
                 </Button>
             </div>
-            <div className="flex items-center justify-between pt-4 border-t">
-                <Label htmlFor="twoFactorAuth">Autenticación de Dos Factores (2FA)</Label>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pt-4 border-t">
+                <Label htmlFor="twoFactorAuth" className="mb-2 sm:mb-0">Autenticación de Dos Factores (2FA)</Label>
                 <Switch id="twoFactorAuth" disabled />
             </div>
             <p className="text-xs text-muted-foreground">La gestión de contraseñas se realiza a través de tu proveedor de Google.</p>
@@ -212,12 +212,12 @@ export default function SettingsPage() {
           <CardDescription>Esta funcionalidad estará disponible próximamente.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <Label htmlFor="emailNotifications">Notificaciones por Correo para Nuevas Citas</Label>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+            <Label htmlFor="emailNotifications" className="mb-2 sm:mb-0">Notificaciones por Correo para Nuevas Citas</Label>
             <Switch id="emailNotifications" disabled />
           </div>
-          <div className="flex items-center justify-between">
-            <Label htmlFor="smsNotifications">Recordatorios por SMS para el Personal</Label>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between">
+            <Label htmlFor="smsNotifications" className="mb-2 sm:mb-0">Recordatorios por SMS para el Personal</Label>
             <Switch id="smsNotifications" disabled />
           </div>
         </CardContent>
@@ -231,7 +231,7 @@ export default function SettingsPage() {
         <CardContent className="space-y-4">
             <p className="text-muted-foreground">Plan Actual: <span className="font-semibold text-foreground">Clínica Pro</span></p>
             <p className="text-muted-foreground">Próxima Fecha de Facturación: 1 de Agosto, 2024</p>
-            <div className="flex space-x-2">
+            <div className="flex flex-col sm:flex-row gap-2">
                 <Button variant="outline" disabled>Cambiar Plan</Button>
                 <Button variant="outline" disabled>Actualizar Método de Pago</Button>
             </div>
@@ -240,3 +240,5 @@ export default function SettingsPage() {
     </div>
   );
 }
+
+    

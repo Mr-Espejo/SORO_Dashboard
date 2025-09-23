@@ -122,11 +122,11 @@ export default function StaffManagementPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h2 className="text-2xl font-semibold font-headline flex items-center">
-          <Users className="mr-3 h-7 w-7 text-primary" /> Gestión de Personal del Panel
+          <Users className="mr-3 h-7 w-7 text-primary" /> Gestión de Personal
         </h2>
         <Button variant="outline" asChild>
           <Link href="/dashboard/settings">
-            <ArrowLeft className="mr-2 h-4 w-4" /> Volver a Configuración
+            <ArrowLeft className="mr-2 h-4 w-4" /> Volver
           </Link>
         </Button>
       </div>
@@ -155,7 +155,7 @@ export default function StaffManagementPage() {
                         <AvatarFallback>{staff.displayName?.substring(0, 2).toUpperCase() || staff.email.substring(0, 2).toUpperCase()}</AvatarFallback>
                     </Avatar>
                     <div>
-                      <p className="font-semibold">{staff.displayName || staff.email}</p>
+                      <p className="font-semibold break-all">{staff.displayName || staff.email}</p>
                       <p className="text-sm text-muted-foreground flex items-center">
                         <ShieldCheck className="mr-1.5 h-4 w-4 text-amber-500" />
                         {staff.role}
@@ -202,3 +202,5 @@ export default function StaffManagementPage() {
     </div>
   );
 }
+
+    
