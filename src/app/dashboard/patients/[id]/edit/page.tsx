@@ -15,7 +15,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getPatientAction, updatePatientAction } from '@/app/actions/patientActions';
-import type { PatientClient, PatientUpdateInput } from '@/types/firestore';
+import type { PatientUpdateInput } from '@/types/firestore';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertCircle } from 'lucide-react';
@@ -39,7 +39,8 @@ const PatientUpdateInputSchemaClient = z.object({
 
 type PatientFormValues = z.infer<typeof PatientUpdateInputSchemaClient>;
 
-export default function EditPatientPage({ params }: { params: { id: string } }) {
+export default function EditPatientPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = React.use(params);
   const router = useRouter();
   const { user } = useAuth();
   const { toast } = useToast();
@@ -63,7 +64,7 @@ export default function EditPatientPage({ params }: { params: { id: string } }) 
     async function fetchPatient() {
       if (!user?.uid) return;
       setIsLoading(true);
-      const result = await getPatientAction(params.id, user.uid);
+      const result = await getPatientAction(id, user.uid);
       if (result.success && result.patient) {
         form.reset({
           firstName: result.patient.firstName,
@@ -79,7 +80,7 @@ export default function EditPatientPage({ params }: { params: { id: string } }) 
       setIsLoading(false);
     }
     fetchPatient();
-  }, [params.id, user, form]);
+  }, [id, user, form]);
 
   const onSubmit = async (data: PatientFormValues) => {
     if (!user || !user.uid) {
@@ -88,14 +89,14 @@ export default function EditPatientPage({ params }: { params: { id: string } }) 
     }
     setIsSubmitting(true);
     try {
-      const result = await updatePatientAction(params.id, data, user.uid);
+      const result = await updatePatientAction(id, data, user.uid);
 
       if (result.success) {
         toast({
           title: "Paciente Actualizado",
           description: `El paciente ${data.firstName} ${data.lastName} ha sido actualizado.`,
         });
-        router.push(`/dashboard/patients/${params.id}`);
+        router.push(`/dashboard/patients/${id}`);
       } else {
         toast({
           title: "Error al Actualizar",
@@ -127,7 +128,7 @@ export default function EditPatientPage({ params }: { params: { id: string } }) 
         <AlertDescription>{error}</AlertDescription>
          <div className="mt-4">
             <Button variant="outline" asChild>
-              <Link href={`/dashboard/patients/${params.id}`}><ArrowLeft className="mr-2 h-4 w-4" /> Volver</Link>
+              <Link href={`/dashboard/patients/${id}`}><ArrowLeft className="mr-2 h-4 w-4" /> Volver</Link>
             </Button>
           </div>
       </Alert>
@@ -140,7 +141,7 @@ export default function EditPatientPage({ params }: { params: { id: string } }) 
        <div className="flex items-center justify-between">
          <h2 className="text-2xl font-semibold font-headline">Editar Paciente</h2>
          <Button variant="outline" asChild>
-            <Link href={`/dashboard/patients/${params.id}`}>
+            <Link href={`/dashboard/patients/${id}`}>
               <ArrowLeft className="mr-2 h-4 w-4" /> Cancelar Edición
             </Link>
           </Button>
