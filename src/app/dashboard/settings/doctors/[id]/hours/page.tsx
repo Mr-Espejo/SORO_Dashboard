@@ -86,11 +86,13 @@ function DayEditor({ dayName, control, register, watch }: { dayName: DayName, co
           <Separator />
           <div className="space-y-3">
             {fields.map((item, index) => (
-              <div key={item.id} className="flex items-center gap-2">
-                <Input type="time" {...register(`${dayName}.slots.${index}.start`)} className="w-full" />
-                <span className="text-muted-foreground">-</span>
-                <Input type="time" {...register(`${dayName}.slots.${index}.end`)} className="w-full" />
-                <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)}>
+              <div key={item.id} className="flex flex-col sm:flex-row items-center gap-2">
+                 <div className="flex w-full items-center gap-2">
+                    <Input type="time" {...register(`${dayName}.slots.${index}.start`)} className="w-full" />
+                    <span className="text-muted-foreground">-</span>
+                    <Input type="time" {...register(`${dayName}.slots.${index}.end`)} className="w-full" />
+                 </div>
+                <Button type="button" variant="ghost" size="icon" onClick={() => remove(index)} className="w-full sm:w-auto flex-shrink-0">
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>
@@ -100,6 +102,7 @@ function DayEditor({ dayName, control, register, watch }: { dayName: DayName, co
               variant="outline"
               size="sm"
               onClick={() => append({ start: '09:00', end: '18:00' })}
+              className="w-full sm:w-auto"
             >
               <PlusCircle className="mr-2 h-4 w-4" /> Añadir Intervalo
             </Button>
@@ -183,7 +186,7 @@ export default function EditDoctorHoursPage({ params }: { params: Promise<{ id: 
 
   return (
     <div className="space-y-6">
-       <div className="flex items-center justify-between">
+       <div className="flex flex-wrap items-center justify-between gap-4">
             <h2 className="text-2xl font-semibold font-headline flex items-center">
                 <Clock className="mr-3 h-7 w-7 text-primary" /> Gestionar Horarios de {doctor?.name}
             </h2>
