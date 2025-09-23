@@ -127,7 +127,7 @@ export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' |
   dateOfBirth: string; 
 };
 
-export type PatientUpdateInput = Partial<Pick<Patient, 'orthodonticsInfo'>>;
+export type PatientUpdateInput = Partial<Omit<Patient, 'id' | 'clinicId' | 'createdBy' | 'createdAt' | 'updatedAt'>>;
 
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'cancelled_patient' | 'cancelled_clinic' | 'completed' | 'no_show';

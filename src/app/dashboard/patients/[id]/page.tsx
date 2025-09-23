@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -302,8 +301,10 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             <p className="text-muted-foreground">{patient.contact?.email} &bull; {patient.contact?.phone}</p>
           </div>
         </div>
-        <Button variant="outline">
-          <Pencil className="mr-2 h-4 w-4" /> Editar Paciente
+        <Button variant="outline" asChild>
+          <Link href={`/dashboard/patients/${patient.id}/edit`}>
+            <Pencil className="mr-2 h-4 w-4" /> Editar Paciente
+          </Link>
         </Button>
       </div>
 

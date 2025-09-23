@@ -3,6 +3,7 @@
 
 
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -290,8 +291,15 @@ export async function updatePatient(patientId: string, clinicId: string, data: P
     if (!patientSnap.exists() || patientSnap.data().clinicId !== clinicId) {
         throw new Error("Patient not found or permission denied.");
     }
+
+    // Convert dateOfBirth string back to Timestamp if it exists
+    const dataToUpdate: any = { ...data };
+    if (data.dateOfBirth && typeof data.dateOfBirth === 'string') {
+        dataToUpdate.dateOfBirth = Timestamp.fromDate(new Date(data.dateOfBirth));
+    }
+
     await updateDoc(patientRef, {
-        ...data,
+        ...dataToUpdate,
         updatedAt: serverTimestamp(),
     });
 }

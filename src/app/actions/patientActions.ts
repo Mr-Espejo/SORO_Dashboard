@@ -35,7 +35,7 @@ const PatientCreateInputSchemaClient = z.object({
 // Schema for bulk creation, allowing an array of patients
 const PatientsBulkCreateSchema = z.array(PatientCreateInputSchemaClient);
 
-const PatientUpdateInputSchema = z.object({
+const PatientUpdateInputSchema = PatientCreateInputSchemaClient.extend({
     orthodonticsInfo: z.object({
         isActive: z.boolean(),
         attendingDoctorId: z.string().optional().nullable(),
@@ -258,6 +258,7 @@ export async function updatePatientAction(
         return { success: false, error: "Usuario no autenticado." };
     }
     
+    // Determine which schema to use based on what data is present
     const validation = PatientUpdateInputSchema.safeParse(data);
     if(!validation.success){
         return { success: false, error: "Datos para actualizar inválidos.", errorDetails: validation.error.issues };
@@ -268,8 +269,24 @@ export async function updatePatientAction(
         if (!userProfile || !userProfile.clinicId) {
             return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
         }
+        
+        let updateData: PatientUpdateInput = {};
 
-        await updatePatientService(patientId, userProfile.clinicId, validation.data);
+        // If it's a full profile update
+        if('firstName' in validation.data){
+            const { dateOfBirth, ...restData } = validation.data;
+             updateData = {
+                ...restData,
+                dateOfBirth: Timestamp.fromDate(new Date(dateOfBirth)),
+            };
+        } else { // It must be an orthodontics update
+            updateData = {
+                orthodonticsInfo: validation.data.orthodonticsInfo
+            };
+        }
+
+
+        await updatePatientService(patientId, userProfile.clinicId, updateData);
         return { success: true };
 
     } catch (error) {
