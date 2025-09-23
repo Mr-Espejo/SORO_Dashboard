@@ -76,6 +76,7 @@ export interface Doctor {
   specialty: string;
   email?: string;
   phone?: string;
+  workingHours?: ClinicHours;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -279,5 +280,3 @@ export interface ServiceClient extends Omit<Service, 'id' | 'createdAt' | 'updat
 }
 
 export type ServiceCreateInput = Omit<Service, 'id' | 'clinicId' | 'createdAt' | 'updatedAt'>;
-
-    

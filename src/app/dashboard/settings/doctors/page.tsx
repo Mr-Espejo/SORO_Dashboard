@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Loader2, UserPlus, Trash2, User, Users } from 'lucide-react';
+import { Loader2, UserPlus, Trash2, User, Users, Clock } from 'lucide-react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
@@ -88,7 +88,7 @@ export default function ManageDoctorsPage() {
                 <CardHeader>
                     <CardTitle>Añadir Nuevo Doctor</CardTitle>
                     <CardDescription>
-                        Añade aquí los detalles de los doctores que estarán disponibles para el agendamiento de citas a través del bot.
+                        Añade aquí los detalles de los doctores que estarán disponibles para el agendamiento de citas. Heredarán el horario general de la clínica, que puedes editar individualmente.
                     </CardDescription>
                 </CardHeader>
                 <Form {...form}>
@@ -166,7 +166,12 @@ export default function ManageDoctorsPage() {
                                             <div className="text-sm">{doctor.email || ''}</div>
                                             <div className="text-xs text-muted-foreground">{doctor.phone || ''}</div>
                                         </TableCell>
-                                        <TableCell className="text-right">
+                                        <TableCell className="text-right space-x-2">
+                                            <Button variant="outline" size="sm" asChild>
+                                                <Link href={`/dashboard/settings/doctors/${doctor.id}/hours`}>
+                                                    <Clock className="mr-1 h-4 w-4" /> Editar Horario
+                                                </Link>
+                                            </Button>
                                             <Button variant="ghost" size="icon" disabled>
                                                 <Trash2 className="h-4 w-4" />
                                             </Button>

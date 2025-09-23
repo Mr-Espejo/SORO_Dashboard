@@ -5,6 +5,7 @@
 
 
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -35,6 +36,7 @@ import type {
   Service,
   ServiceClient,
   ServiceCreateInput,
+  ClinicHours,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -79,6 +81,7 @@ function toDoctorClient(doctor: Doctor): DoctorClient {
         specialty: doctor.specialty,
         email: doctor.email,
         phone: doctor.phone,
+        workingHours: doctor.workingHours,
         createdAt: doctor.createdAt.toDate().toISOString(),
         updatedAt: doctor.updatedAt.toDate().toISOString(),
     };
@@ -256,10 +259,31 @@ export async function createDoctor(clinicId: string, doctorData: DoctorCreateInp
     return toDoctorClient(newDoctor);
 }
 
+export async function getDoctor(doctorId: string, clinicId: string): Promise<DoctorClient | null> {
+    const docRef = doc(db, 'doctors', doctorId);
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists() && docSnap.data().clinicId === clinicId) {
+        return toDoctorClient({ id: docSnap.id, ...docSnap.data() } as Doctor);
+    }
+    return null;
+}
+
 export async function getDoctorsByClinic(clinicId: string): Promise<DoctorClient[]> {
     const q = query(doctorsCollection, where('clinicId', '==', clinicId), orderBy('name', 'asc'));
     const snapshot = await getDocs(q);
     return snapshot.docs.map(doc => toDoctorClient({ id: doc.id, ...doc.data() } as Doctor));
+}
+
+export async function updateDoctor(doctorId: string, clinicId: string, data: Partial<Omit<Doctor, 'id' | 'clinicId' | 'createdAt'>>): Promise<void> {
+    const docRef = doc(db, 'doctors', doctorId);
+    const docSnap = await getDoc(docRef);
+    if (!docSnap.exists() || docSnap.data().clinicId !== clinicId) {
+        throw new Error("Doctor not found or permission denied.");
+    }
+    await updateDoc(docRef, {
+        ...data,
+        updatedAt: serverTimestamp(),
+    });
 }
 
 
@@ -630,5 +654,3 @@ export async function deleteService(serviceId: string, clinicId: string): Promis
         throw new Error("Servicio no encontrado o no tienes permiso para eliminarlo.");
     }
 }
-
-    

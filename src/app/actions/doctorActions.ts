@@ -2,12 +2,13 @@
 'use server';
 
 import { z } from 'zod';
-import { getUserProfile } from '@/services/firestoreService';
+import { getUserProfile, getDoctor as getDoctorService } from '@/services/firestoreService';
 import { 
   createDoctor as createDoctorService,
   getDoctorsByClinic as getDoctorsByClinicService,
+  updateDoctor as updateDoctorService,
 } from '@/services/firestoreService';
-import type { DoctorCreateInput, DoctorClient } from '@/types/firestore';
+import type { DoctorCreateInput, DoctorClient, ClinicHours } from '@/types/firestore';
 
 const DoctorCreateSchema = z.object({
   name: z.string().min(3, "El nombre es requerido."),
@@ -43,7 +44,12 @@ export async function createDoctorAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    const createdDoctor = await createDoctorService(userProfile.clinicId, validation.data);
+    const doctorToCreate = {
+        ...validation.data,
+        workingHours: userProfile.clinicHours, // Default to clinic hours
+    };
+
+    const createdDoctor = await createDoctorService(userProfile.clinicId, doctorToCreate);
     return { success: true, doctorId: createdDoctor.id };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al crear el doctor.";
@@ -75,4 +81,56 @@ export async function getDoctorsAction(callingUserId: string): Promise<GetDoctor
         const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener los doctores.";
         return { success: false, error: errorMessage };
     }
+}
+
+interface GetDoctorActionResult {
+    success: boolean;
+    doctor?: DoctorClient;
+    error?: string;
+}
+
+export async function getDoctorAction(doctorId: string, callingUserId: string): Promise<GetDoctorActionResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+        const doctor = await getDoctorService(doctorId, userProfile.clinicId);
+        if (!doctor) {
+            return { success: false, error: "Doctor no encontrado." };
+        }
+        return { success: true, doctor };
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener el doctor.";
+        return { success: false, error: errorMessage };
+    }
+}
+
+interface UpdateHoursResult {
+  success: boolean;
+  error?: string;
+}
+
+export async function updateDoctorHoursAction(doctorId: string, hours: ClinicHours, callingUserId: string): Promise<UpdateHoursResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+    
+    // Server-side validation of hours object could be added here with Zod.
+
+    await updateDoctorService(doctorId, userProfile.clinicId, { workingHours: hours });
+    return { success: true };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar los horarios del doctor.";
+    return { success: false, error: errorMessage };
+  }
 }
