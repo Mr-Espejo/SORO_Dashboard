@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -10,7 +9,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,13 +16,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { createAppointmentAction } from '@/app/actions/appointmentActions';
+import { createAppointmentAction, getAppointmentsByDayAction } from '@/app/actions/appointmentActions';
 import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
-import { getDoctorsAction } from '@/app/actions/doctorActions'; // Importar acción de doctores
-import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient } from '@/types/firestore'; // Incluir DoctorClient
+import { getDoctorsAction } from '@/app/actions/doctorActions';
+import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient, AppointmentClient } from '@/types/firestore';
 import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock, User, CalendarDays } from 'lucide-react';
-import { format, addMinutes, setHours, setMinutes, startOfDay } from 'date-fns';
+import { format, addMinutes, setHours, setMinutes, startOfDay, parseISO, parse } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { Calendar } from "@/components/ui/calendar";
 import { cn } from "@/lib/utils";
@@ -34,7 +32,7 @@ const AppointmentCreateInputSchemaClient = z.object({
   patientId: z.string().min(1, "Debe seleccionar un paciente."),
   patientName: z.string(), // Se poblará programáticamente
   service: z.string().min(1, "Debe seleccionar un servicio."),
-  staffId: z.string().optional(),
+  staffId: z.string().min(1, "Debe seleccionar un doctor."),
   staffName: z.string().optional(),
   appointmentDate: z.date({
     required_error: "La fecha de la cita es requerida.",
@@ -70,6 +68,7 @@ export default function NewAppointmentPage() {
   const [servicesList, setServicesList] = React.useState<ServiceClient[]>([]);
   const [doctorsList, setDoctorsList] = React.useState<DoctorClient[]>([]);
   const [isLoadingData, setIsLoadingData] = React.useState(true);
+  const [bookedAppointments, setBookedAppointments] = React.useState<AppointmentClient[]>([]);
   const timeSlots = generateTimeSlots(8, 18, 15); // 8 AM to 5:45 PM
   
   const form = useForm<AppointmentFormValues>({
@@ -87,8 +86,12 @@ export default function NewAppointmentPage() {
       repeatMonthly: false,
     },
   });
-
+  
   const selectedPatientId = form.watch("patientId");
+  const selectedDoctorId = form.watch("staffId");
+  const selectedDate = form.watch("appointmentDate");
+  const selectedDuration = form.watch("duration");
+
   const selectedPatient = React.useMemo(
     () => patientsList.find(p => p.id === selectedPatientId),
     [selectedPatientId, patientsList]
@@ -107,38 +110,10 @@ export default function NewAppointmentPage() {
             getDoctorsAction(user.uid)
           ]);
 
-          if (patientsResult.success && patientsResult.patients) {
-            setPatientsList(patientsResult.patients);
-          } else {
-            toast({
-              title: "Error al Cargar Pacientes",
-              description: patientsResult.error || "No se pudo cargar la lista de pacientes.",
-              variant: "destructive",
-            });
-            setPatientsList([]);
-          }
+          if (patientsResult.success && patientsResult.patients) setPatientsList(patientsResult.patients);
+          if (servicesResult.success && servicesResult.services) setServicesList(servicesResult.services);
+          if (doctorsResult.success && doctorsResult.doctors) setDoctorsList(doctorsResult.doctors);
 
-          if (servicesResult.success && servicesResult.services) {
-            setServicesList(servicesResult.services);
-          } else {
-            toast({
-              title: "Error al Cargar Servicios",
-              description: servicesResult.error || "No se pudo cargar la lista de servicios.",
-              variant: "destructive",
-            });
-            setServicesList([]);
-          }
-
-          if (doctorsResult.success && doctorsResult.doctors) {
-            setDoctorsList(doctorsResult.doctors);
-          } else {
-            toast({
-              title: "Error al Cargar Doctores",
-              description: doctorsResult.error || "No se pudo cargar la lista de doctores.",
-              variant: "destructive",
-            });
-            setDoctorsList([]);
-          }
         } catch (error) {
           console.error("Error fetching initial data:", error);
           toast({
@@ -153,6 +128,43 @@ export default function NewAppointmentPage() {
     }
     loadInitialData();
   }, [user, toast]);
+
+  React.useEffect(() => {
+    async function fetchBookedSlots() {
+      if (!selectedDate || !user?.uid) return;
+      
+      setBookedAppointments([]); // Clear previous
+      const dateString = format(selectedDate, 'yyyy-MM-dd');
+      const result = await getAppointmentsByDayAction(dateString, user.uid);
+      if (result.success && result.appointments) {
+         setBookedAppointments(result.appointments);
+      }
+    }
+    fetchBookedSlots();
+  }, [selectedDate, user?.uid]);
+
+
+  const isSlotBooked = (time: string): boolean => {
+    if (!selectedDoctorId) return false;
+  
+    const [hours, minutes] = time.split(':').map(Number);
+    const proposedStart = setMinutes(setHours(startOfDay(selectedDate), hours), minutes);
+    const proposedEnd = addMinutes(proposedStart, parseInt(selectedDuration, 10));
+
+    const doctorAppointments = bookedAppointments.filter(apt => apt.staffId === selectedDoctorId);
+    
+    for (const booking of doctorAppointments) {
+      const bookingStart = parseISO(booking.startDateTime);
+      const bookingEnd = parseISO(booking.endDateTime);
+      
+      // Check for overlap: (StartA < EndB) and (EndA > StartB)
+      if (proposedStart < bookingEnd && proposedEnd > bookingStart) {
+        return true;
+      }
+    }
+    return false;
+  };
+
 
   const onSubmit = async (data: AppointmentFormValues) => {
     if (!user || !user.uid) {
@@ -243,83 +255,43 @@ export default function NewAppointmentPage() {
               <CardDescription>Completa la información para la nueva cita.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
-              <FormField
-                control={form.control}
-                name="patientId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel className="flex items-center">
-                      <UserSearch className="mr-2 h-4 w-4 text-muted-foreground" />
-                      Seleccionar Paciente
-                    </FormLabel>
-                    <Select
-                      onValueChange={field.onChange}
-                      defaultValue={field.value}
-                      disabled={isSubmitting || isLoadingData}
-                    >
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder={isLoadingData ? "Cargando datos..." : (patientsList.length === 0 ? "No hay pacientes disponibles" : "Seleccione un paciente")} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {isLoadingData ? (
-                          <SelectItem value="loading" disabled>Cargando...</SelectItem>
-                        ) : patientsList.length === 0 ? (
-                          <SelectItem value="no-patients" disabled>No hay pacientes para seleccionar</SelectItem>
-                        ) : (
-                          patientsList.map(patient => (
-                            <SelectItem key={patient.id} value={patient.id}>
-                              {patient.firstName} {patient.lastName} {patient.orthodonticsInfo?.isActive ? "(Orto)" : ""}
-                            </SelectItem>
-                          ))
-                        )}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
               <div className="grid md:grid-cols-2 gap-6">
                  <FormField
-                    control={form.control}
-                    name="service"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel className="flex items-center">
-                          <Stethoscope className="mr-2 h-4 w-4 text-muted-foreground" />
-                           Servicio/Motivo de la Cita
-                        </FormLabel>
-                         <Select
-                          onValueChange={field.onChange}
-                          defaultValue={field.value}
-                          disabled={isSubmitting || isLoadingData}
-                        >
-                          <FormControl>
-                            <SelectTrigger>
-                              <SelectValue placeholder={isLoadingData ? "Cargando datos..." : (servicesList.length === 0 ? "No hay servicios disponibles" : "Seleccione un servicio")} />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {isLoadingData ? (
-                               <SelectItem value="loading" disabled>Cargando...</SelectItem>
-                            ) : servicesList.length === 0 ? (
-                              <SelectItem value="no-services" disabled>No hay servicios definidos</SelectItem>
-                            ) : (
-                              servicesList.map(service => (
-                                <SelectItem key={service.id} value={service.name}>
-                                  {service.name}
-                                </SelectItem>
-                              ))
-                            )}
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
+                  control={form.control}
+                  name="patientId"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="flex items-center">
+                        <UserSearch className="mr-2 h-4 w-4 text-muted-foreground" />
+                        Seleccionar Paciente
+                      </FormLabel>
+                      <Select
+                        onValueChange={field.onChange}
+                        defaultValue={field.value}
+                        disabled={isSubmitting || isLoadingData}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder={isLoadingData ? "Cargando..." : (patientsList.length === 0 ? "No hay pacientes" : "Seleccione un paciente")} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {isLoadingData ? (
+                            <SelectItem value="loading" disabled>Cargando...</SelectItem>
+                          ) : (
+                            patientsList.map(patient => (
+                              <SelectItem key={patient.id} value={patient.id}>
+                                {patient.firstName} {patient.lastName} {patient.orthodonticsInfo?.isActive ? "(Orto)" : ""}
+                              </SelectItem>
+                            ))
+                          )}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                 <FormField
                     control={form.control}
                     name="staffId"
                     render={({ field }) => (
@@ -331,7 +303,7 @@ export default function NewAppointmentPage() {
                          <Select
                           onValueChange={field.onChange}
                           defaultValue={field.value}
-                          disabled={isSubmitting || isLoadingData || isOrthoPatient}
+                          disabled={isSubmitting || isLoadingData || (isOrthoPatient && !!selectedPatient?.orthodonticsInfo?.attendingDoctorId)}
                         >
                           <FormControl>
                             <SelectTrigger>
@@ -341,8 +313,6 @@ export default function NewAppointmentPage() {
                           <SelectContent>
                             {isLoadingData ? (
                                <SelectItem value="loading" disabled>Cargando...</SelectItem>
-                            ) : doctorsList.length === 0 ? (
-                              <SelectItem value="no-doctors" disabled>No hay doctores definidos</SelectItem>
                             ) : (
                               doctorsList.map(doctor => (
                                 <SelectItem key={doctor.id} value={doctor.id}>
@@ -358,6 +328,42 @@ export default function NewAppointmentPage() {
                     )}
                   />
               </div>
+
+               <FormField
+                    control={form.control}
+                    name="service"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel className="flex items-center">
+                          <Stethoscope className="mr-2 h-4 w-4 text-muted-foreground" />
+                           Servicio/Motivo de la Cita
+                        </FormLabel>
+                         <Select
+                          onValueChange={field.onChange}
+                          defaultValue={field.value}
+                          disabled={isSubmitting || isLoadingData}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder={isLoadingData ? "Cargando..." : (servicesList.length === 0 ? "No hay servicios" : "Seleccione un servicio")} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {isLoadingData ? (
+                               <SelectItem value="loading" disabled>Cargando...</SelectItem>
+                            ) : (
+                              servicesList.map(service => (
+                                <SelectItem key={service.id} value={service.name}>
+                                  {service.name}
+                                </SelectItem>
+                              ))
+                            )}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
 
                <div className="grid md:grid-cols-2 gap-6 items-start">
                   <FormField
@@ -385,18 +391,23 @@ export default function NewAppointmentPage() {
                       <FormItem>
                         <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Hora de la Cita</FormLabel>
                         <div className="grid grid-cols-4 gap-2">
-                           {timeSlots.map(time => (
-                             <Button
-                               key={time}
-                               type="button"
-                               variant={field.value === time ? "default" : "outline"}
-                               onClick={() => form.setValue("appointmentTime", time)}
-                               className={cn("w-full", field.value === time && "ring-2 ring-primary")}
-                             >
-                               {time}
-                             </Button>
-                           ))}
+                           {timeSlots.map(time => {
+                             const isBooked = isSlotBooked(time);
+                             return (
+                               <Button
+                                 key={time}
+                                 type="button"
+                                 variant={field.value === time ? "default" : "outline"}
+                                 onClick={() => !isBooked && form.setValue("appointmentTime", time)}
+                                 disabled={isBooked || !selectedDoctorId}
+                                 className={cn("w-full", field.value === time && "ring-2 ring-primary", isBooked && "bg-destructive/20 text-muted-foreground line-through")}
+                               >
+                                 {time}
+                               </Button>
+                             );
+                           })}
                         </div>
+                        {!selectedDoctorId && <p className="text-xs text-muted-foreground mt-2">Seleccione un doctor para ver la disponibilidad.</p>}
                          <FormMessage />
                       </FormItem>
                     )}
@@ -475,7 +486,7 @@ export default function NewAppointmentPage() {
               />
             </CardContent>
             <CardFooter className="flex justify-end">
-              <Button type="submit" disabled={isSubmitting || isLoadingData || patientsList.length === 0 || servicesList.length === 0}>
+              <Button type="submit" disabled={isSubmitting || isLoadingData}>
                 {isSubmitting || isLoadingData ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                 Guardar Cita
               </Button>
@@ -486,3 +497,5 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
+
+    
