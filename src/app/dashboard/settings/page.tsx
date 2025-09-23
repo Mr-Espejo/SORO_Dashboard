@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope, Clock, Save, Loader2 } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope, Clock, Save, Loader2, Globe } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -21,9 +22,20 @@ const ClinicProfileSchema = z.object({
   name: z.string().min(3, "El nombre de la clínica es requerido."),
   email: z.string().email("El correo electrónico no es válido."),
   address: z.string().optional(),
+  timezone: z.string().optional(),
 });
 
 type ClinicProfileFormValues = z.infer<typeof ClinicProfileSchema>;
+
+const timezones = [
+    { value: "America/Bogota", label: "Bogotá, Lima, Quito (GMT-5)" },
+    { value: "America/Mexico_City", label: "Ciudad de México (GMT-6)" },
+    { value: "America/New_York", label: "Nueva York, Este (GMT-4 / GMT-5)" },
+    { value: "America/Los_Angeles", label: "Los Ángeles, Pacífico (GMT-7 / GMT-8)" },
+    { value: "America/Argentina/Buenos_Aires", label: "Buenos Aires (GMT-3)" },
+    { value: "America/Santiago", label: "Santiago (GMT-3 / GMT-4)" },
+    { value: "Europe/Madrid", label: "Madrid (GMT+1 / GMT+2)" },
+];
 
 export default function SettingsPage() {
   const { userProfile, loading: authLoading } = useAuth();
@@ -35,6 +47,7 @@ export default function SettingsPage() {
       name: '',
       email: '',
       address: '',
+      timezone: 'America/Bogota',
     }
   });
   
@@ -113,6 +126,30 @@ export default function SettingsPage() {
                   </FormItem>
                 )}
               />
+               <FormField
+                  control={form.control}
+                  name="timezone"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel className="flex items-center"><Globe className="mr-2 h-4 w-4" />Zona Horaria</FormLabel>
+                        <Select onValueChange={field.onChange} defaultValue={field.value} disabled={isSubmitting || authLoading}>
+                            <FormControl>
+                                <SelectTrigger>
+                                <SelectValue placeholder="Selecciona una zona horaria..." />
+                                </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                                {timezones.map(tz => (
+                                    <SelectItem key={tz.value} value={tz.value}>
+                                        {tz.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
             </CardContent>
             <CardFooter>
                  <Button type="submit" disabled={isSubmitting || !isDirty || authLoading}>

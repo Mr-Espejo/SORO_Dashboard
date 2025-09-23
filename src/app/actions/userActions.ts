@@ -29,6 +29,7 @@ const ClinicProfileUpdateSchema = z.object({
     name: z.string().min(3, "El nombre de la clínica debe tener al menos 3 caracteres."),
     email: z.string().email("El correo electrónico de contacto no es válido."),
     address: z.string().optional(),
+    timezone: z.string().optional(),
 });
 
 
@@ -74,6 +75,7 @@ export async function syncUserProfile(
           name: displayName ? `${displayName}'s Clinic` : 'Mi Clínica',
           email: email,
           address: '',
+          timezone: 'America/Bogota', // Default timezone
         }
       };
       userProfile = await createUserProfile(uid, newUserProfileData);

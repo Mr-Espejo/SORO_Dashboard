@@ -28,6 +28,7 @@ export interface ClinicProfile {
   name: string;
   email: string;
   address?: string;
+  timezone?: string;
 }
 
 
