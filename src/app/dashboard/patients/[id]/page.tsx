@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2 } from "lucide-react";
+import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,12 +16,27 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getPatientAction, updatePatientAction } from '@/app/actions/patientActions';
 import { getDoctorsAction } from '@/app/actions/doctorActions';
-import { getAppointmentsByPatientAction, deleteAppointmentAction } from '@/app/actions/appointmentActions';
-import type { PatientClient, DoctorClient, PatientUpdateInput, AppointmentClient } from '@/types/firestore';
+import { getAppointmentsByPatientAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
+import type { PatientClient, DoctorClient, PatientUpdateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { cn } from '@/lib/utils';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+
+
+const statusConfig: Record<AppointmentStatus, { label: string; icon: React.ReactNode; color: string; }> = {
+    scheduled: { label: 'Programada', icon: <Clock className="h-3 w-3" />, color: 'bg-blue-100 text-blue-700' },
+    confirmed: { label: 'Confirmada', icon: <CheckCircle className="h-3 w-3" />, color: 'bg-green-100 text-green-700' },
+    completed: { label: 'Completada', icon: <CheckCircle className="h-3 w-3" />, color: 'bg-gray-100 text-gray-700' },
+    cancelled_patient: { label: 'Cancelada (Pac.)', icon: <XCircle className="h-3 w-3" />, color: 'bg-red-100 text-red-700' },
+    cancelled_clinic: { label: 'Cancelada (Clí.)', icon: <XCircle className="h-3 w-3" />, color: 'bg-red-100 text-red-700' },
+    no_show: { label: 'No se presentó', icon: <Ban className="h-3 w-3" />, color: 'bg-yellow-100 text-yellow-700' },
+};
+
+const statusOptions: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'cancelled_patient', 'cancelled_clinic', 'no_show'];
+
 
 function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: string, onAppointmentDeleted: (appointmentId: string) => void }) {
   const { user } = useAuth();
@@ -29,6 +44,7 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
   const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,7 +63,7 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
     fetchAppointments();
   }, [patientId, user]);
 
-  const handleDelete = async (appointmentId: string) => {
+  const handleDelete = async (appointmentId: string, patientName: string) => {
     if (!user?.uid) return;
     setIsDeleting(appointmentId);
     try {
@@ -65,6 +81,25 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
         setIsDeleting(null);
     }
   };
+  
+  const handleStatusChange = async (appointmentId: string, newStatus: AppointmentStatus) => {
+    if (!user?.uid) return;
+    setIsUpdatingStatus(appointmentId);
+    try {
+        const result = await updateAppointmentStatusAction(appointmentId, newStatus, user.uid);
+        if (result.success) {
+            toast({ title: "Estado Actualizado", description: result.message });
+            setAppointments(prev => prev.map(apt => apt.id === appointmentId ? { ...apt, status: newStatus } : apt));
+        } else {
+            toast({ title: "Error al Actualizar", description: result.error, variant: "destructive" });
+        }
+    } catch (e) {
+        toast({ title: "Error Inesperado", description: "No se pudo actualizar el estado.", variant: "destructive" });
+    } finally {
+        setIsUpdatingStatus(null);
+    }
+  };
+
 
   if (isLoading) {
     return (
@@ -94,15 +129,23 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
               <p className="text-xs text-muted-foreground">Doctor: {apt.staffName || 'No asignado'}</p>
             </div>
             <div className="text-right flex items-center gap-2">
-              <span className={`text-xs px-2 py-0.5 rounded-full ${
-                  apt.status === 'scheduled' ? 'bg-blue-100 text-blue-700' :
-                  apt.status === 'confirmed' ? 'bg-green-100 text-green-700' :
-                  apt.status === 'completed' ? 'bg-gray-100 text-gray-700' :
-                  apt.status === 'cancelled_patient' || apt.status === 'cancelled_clinic' ? 'bg-red-100 text-red-700' :
-                  'bg-yellow-100 text-yellow-700'
-                }`}>
-                {apt.status.replace('_', ' ')}
-              </span>
+              <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="sm" className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full h-auto", statusConfig[apt.status].color)} disabled={isUpdatingStatus === apt.id}>
+                          {isUpdatingStatus === apt.id ? <Loader2 className="h-3 w-3 animate-spin"/> : statusConfig[apt.status].icon}
+                          {statusConfig[apt.status].label}
+                      </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                      {statusOptions.map(statusOpt => (
+                          <DropdownMenuItem key={statusOpt} onSelect={() => handleStatusChange(apt.id, statusOpt)} disabled={apt.status === statusOpt}>
+                              {statusConfig[statusOpt].icon}
+                              <span className="ml-2">{statusConfig[statusOpt].label}</span>
+                          </DropdownMenuItem>
+                      ))}
+                  </DropdownMenuContent>
+              </DropdownMenu>
+
                <AlertDialog>
                     <AlertDialogTrigger asChild>
                         <Button variant="ghost" size="icon" disabled={isDeleting === apt.id}>
@@ -118,7 +161,7 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                             <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => handleDelete(apt.id)} className="bg-destructive hover:bg-destructive/90">
+                            <AlertDialogAction onClick={() => handleDelete(apt.id, apt.patientName)} className="bg-destructive hover:bg-destructive/90">
                                 Sí, eliminar cita
                             </AlertDialogAction>
                         </AlertDialogFooter>
@@ -362,3 +405,5 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     </div>
   );
 }
+
+    
