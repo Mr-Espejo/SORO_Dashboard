@@ -21,7 +21,7 @@ import { createAppointmentAction, getAppointmentsByDayAction } from '@/app/actio
 import { getPatientsAction } from '@/app/actions/patientActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import { getDoctorsAction } from '@/app/actions/doctorActions';
-import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient, AppointmentClient, DayHours } from '@/types/firestore';
+import type { AppointmentCreateInput, PatientClient, ServiceClient, DoctorClient, AppointmentClient, DayHours, ClinicHours } from '@/types/firestore';
 import { ArrowLeft, Loader2, Save, CalendarPlus, UserSearch, Stethoscope, Repeat, Clock, User, CalendarDays } from 'lucide-react';
 import { format, addMinutes, setHours, setMinutes, startOfDay, parseISO, parse, getDay } from 'date-fns';
 import { es } from 'date-fns/locale';
@@ -77,7 +77,7 @@ const generateAvailableTimeSlots = (dayInfo: DayHours | undefined, interval: num
   return allSlots;
 };
 
-const dayIndexToName: { [key: number]: keyof import('@/types/firestore').ClinicHours } = {
+const dayIndexToName: { [key: number]: keyof ClinicHours } = {
     0: 'sunday',
     1: 'monday',
     2: 'tuesday',
@@ -89,7 +89,7 @@ const dayIndexToName: { [key: number]: keyof import('@/types/firestore').ClinicH
 
 export default function NewAppointmentPage() {
   const router = useRouter();
-  const { user, userProfile } = useAuth();
+  const { user } = useAuth();
   const { toast } = useToast();
   const [isSubmitting, setIsSubmitting] = React.useState(false);
   const [patientsList, setPatientsList] = React.useState<PatientClient[]>([]);
@@ -118,18 +118,23 @@ export default function NewAppointmentPage() {
   const selectedDoctorId = form.watch("staffId");
   const selectedDate = form.watch("appointmentDate");
   const selectedDuration = form.watch("duration");
+  
+  const selectedDoctor = React.useMemo(
+    () => doctorsList.find(d => d.id === selectedDoctorId),
+    [selectedDoctorId, doctorsList]
+  );
 
   // Dynamic Time Slots
   const timeSlots = useMemo(() => {
-    if (!selectedDate || !userProfile?.clinicHours) {
+    if (!selectedDate || !selectedDoctor?.workingHours) {
         return [];
     }
     const dayOfWeek = getDay(selectedDate);
     const dayName = dayIndexToName[dayOfWeek];
-    const dayInfo = userProfile.clinicHours[dayName];
+    const dayInfo = selectedDoctor.workingHours[dayName];
     
     return generateAvailableTimeSlots(dayInfo, 15);
-  }, [selectedDate, userProfile?.clinicHours]);
+  }, [selectedDate, selectedDoctor]);
 
   const selectedPatient = React.useMemo(
     () => patientsList.find(p => p.id === selectedPatientId),
@@ -429,7 +434,7 @@ export default function NewAppointmentPage() {
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Hora de la Cita</FormLabel>
-                        {timeSlots.length > 0 ? (
+                        {selectedDoctorId && timeSlots.length > 0 ? (
                             <div className="grid grid-cols-4 gap-2">
                             {timeSlots.map(time => {
                                 const isBooked = isSlotBooked(time);
@@ -439,7 +444,7 @@ export default function NewAppointmentPage() {
                                     type="button"
                                     variant={field.value === time ? "default" : "outline"}
                                     onClick={() => !isBooked && form.setValue("appointmentTime", time)}
-                                    disabled={isBooked || !selectedDoctorId}
+                                    disabled={isBooked}
                                     className={cn("w-full", field.value === time && "ring-2 ring-primary", isBooked && "bg-destructive/20 text-muted-foreground line-through")}
                                 >
                                     {time}
@@ -448,9 +453,10 @@ export default function NewAppointmentPage() {
                             })}
                             </div>
                         ) : (
-                            <p className="text-sm text-muted-foreground pt-2">No hay horarios disponibles para este día. Por favor, seleccione otro día.</p>
+                            <p className="text-sm text-muted-foreground pt-2">
+                              {!selectedDoctorId ? "Seleccione un doctor para ver la disponibilidad." : "No hay horarios disponibles para este día. Por favor, seleccione otro día."}
+                            </p>
                         )}
-                        {!selectedDoctorId && <p className="text-xs text-muted-foreground mt-2">Seleccione un doctor para ver la disponibilidad.</p>}
                          <FormMessage />
                       </FormItem>
                     )}
@@ -540,4 +546,3 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
-
