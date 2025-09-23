@@ -73,7 +73,7 @@ export default function ManageDoctorsPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <h2 className="text-2xl font-semibold font-headline flex items-center">
                     <Users className="mr-3 h-7 w-7 text-primary" /> Gestionar Doctores
                 </h2>
@@ -188,5 +188,3 @@ export default function ManageDoctorsPage() {
         </div>
     );
 }
-
-    

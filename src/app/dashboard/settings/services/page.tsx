@@ -82,7 +82,7 @@ export default function ManageServicesPage() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <h2 className="text-2xl font-semibold font-headline flex items-center">
                     <Stethoscope className="mr-3 h-7 w-7 text-primary" /> Gestionar Servicios
                 </h2>
@@ -153,7 +153,7 @@ export default function ManageServicesPage() {
                                 services.map(service => (
                                     <TableRow key={service.id}>
                                         <TableCell className="font-medium">{service.name}</TableCell>
-                                        <TableCell className="min-w-[200px]">{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
+                                        <TableCell className="min-w-[200px] max-w-xs truncate">{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
                                         <TableCell className="text-right">
                                             <AlertDialog>
                                                 <AlertDialogTrigger asChild>
@@ -185,5 +185,3 @@ export default function ManageServicesPage() {
         </div>
     );
 }
-
-    
