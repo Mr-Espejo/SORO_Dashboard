@@ -24,6 +24,12 @@ export type ClinicHours = {
   sunday: DayHours;
 };
 
+export interface ClinicProfile {
+  name: string;
+  email: string;
+  address?: string;
+}
+
 
 export interface UserProfile {
   id: string; // UID from Firebase Auth
@@ -39,6 +45,7 @@ export interface UserProfile {
     specialty?: string;
   };
   clinicHours?: ClinicHours;
+  clinicProfile?: ClinicProfile;
 }
 
 export interface UserProfileClient extends Omit<UserProfile, 'createdAt' | 'updatedAt'> {

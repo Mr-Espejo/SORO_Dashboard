@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { z } from 'zod';
@@ -9,7 +10,7 @@ import {
   updateUserProfile as updateUserProfileService,
   createDoctor as createDoctorService, // Importar la función para crear doctores
 } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfileClient, UserProfile, ClinicHours } from '@/types/firestore';
+import type { AuthUserSyncData, UserProfileClient, UserProfile, ClinicHours, ClinicProfile } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 const AuthUserSyncDataSchema = z.object({
@@ -22,6 +23,12 @@ const AuthUserSyncDataSchema = z.object({
 const StaffUpdateInputSchema = z.object({
   isDoctor: z.boolean(),
   specialty: z.string().optional(),
+});
+
+const ClinicProfileUpdateSchema = z.object({
+    name: z.string().min(3, "El nombre de la clínica debe tener al menos 3 caracteres."),
+    email: z.string().email("El correo electrónico de contacto no es válido."),
+    address: z.string().optional(),
 });
 
 
@@ -62,6 +69,12 @@ export async function syncUserProfile(
         photoURL,
         clinicId, 
         role,
+        // Initialize clinicProfile for a new user
+        clinicProfile: {
+          name: displayName ? `${displayName}'s Clinic` : 'Mi Clínica',
+          email: email,
+          address: '',
+        }
       };
       userProfile = await createUserProfile(uid, newUserProfileData);
     }
@@ -161,7 +174,7 @@ export async function updateStaffInfoAction(
   }
 }
 
-// --- Clinic Hours Actions ---
+// --- Clinic Hours & Profile Actions ---
 
 interface UpdateHoursResult {
   success: boolean;
@@ -172,13 +185,41 @@ export async function updateClinicHoursAction(hours: ClinicHours, callingUserId:
   if (!callingUserId) {
     return { success: false, error: "Usuario no autenticado." };
   }
+  // En una app real, el clinicId se obtendría del perfil del `callingUserId` para seguridad.
+  // Aquí, como el admin es el dueño de la clínica, su UID es el ID del documento a actualizar.
+  const adminId = callingUserId;
 
   try {
     // Validar los datos de 'hours' con Zod sería una buena práctica aquí.
-    await updateUserProfileService(callingUserId, { clinicHours: hours });
+    await updateUserProfileService(adminId, { clinicHours: hours });
     return { success: true };
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar los horarios.";
     return { success: false, error: errorMessage };
   }
+}
+
+interface UpdateProfileResult {
+  success: boolean;
+  error?: string;
+  errorDetails?: z.ZodIssue[];
+}
+
+export async function updateClinicProfileInfoAction(profile: ClinicProfile, callingUserId: string): Promise<UpdateProfileResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+    const validation = ClinicProfileUpdateSchema.safeParse(profile);
+    if (!validation.success) {
+        return { success: false, error: "Datos del perfil inválidos.", errorDetails: validation.error.issues };
+    }
+    
+    const adminId = callingUserId;
+    try {
+        await updateUserProfileService(adminId, { clinicProfile: validation.data });
+        return { success: true };
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el perfil.";
+        return { success: false, error: errorMessage };
+    }
 }

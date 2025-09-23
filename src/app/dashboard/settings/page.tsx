@@ -1,42 +1,128 @@
+
 "use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import React, { useEffect } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Separator } from "@/components/ui/separator";
-import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope, Clock } from "lucide-react";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope, Clock, Save, Loader2 } from "lucide-react";
 import Link from "next/link";
+import { useAuth } from '@/contexts/AuthContext';
+import { useToast } from '@/hooks/use-toast';
+import { updateClinicProfileInfoAction } from '@/app/actions/userActions';
+
+const ClinicProfileSchema = z.object({
+  name: z.string().min(3, "El nombre de la clínica es requerido."),
+  email: z.string().email("El correo electrónico no es válido."),
+  address: z.string().optional(),
+});
+
+type ClinicProfileFormValues = z.infer<typeof ClinicProfileSchema>;
 
 export default function SettingsPage() {
+  const { userProfile, loading: authLoading } = useAuth();
+  const { toast } = useToast();
+
+  const form = useForm<ClinicProfileFormValues>({
+    resolver: zodResolver(ClinicProfileSchema),
+    defaultValues: {
+      name: '',
+      email: '',
+      address: '',
+    }
+  });
+  
+  const { reset, formState: { isSubmitting, isDirty } } = form;
+
+  useEffect(() => {
+    if (userProfile?.clinicProfile) {
+      reset(userProfile.clinicProfile);
+    }
+  }, [userProfile, reset]);
+
+  const onSubmit = async (data: ClinicProfileFormValues) => {
+    if (!userProfile?.id) {
+        toast({ title: "Error", description: "No se encontró el usuario.", variant: "destructive" });
+        return;
+    }
+    const result = await updateClinicProfileInfoAction(data, userProfile.id);
+    if(result.success) {
+        toast({ title: "Éxito", description: "Perfil de la clínica actualizado." });
+        reset(data); // Restablece el formulario para marcarlo como "no sucio"
+    } else {
+        toast({ title: "Error", description: result.error || "No se pudo actualizar el perfil.", variant: "destructive" });
+    }
+  };
+
   return (
     <div className="space-y-6">
       <h2 className="text-2xl font-semibold font-headline">Configuración de la Clínica</h2>
 
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center"><UserCircle className="mr-2 h-6 w-6 text-primary" /> Perfil e Información de la Clínica</CardTitle>
-          <CardDescription>Gestiona los detalles de tu clínica y la información de contacto principal.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid md:grid-cols-2 gap-4">
-            <div>
-              <Label htmlFor="clinicName">Nombre de la Clínica</Label>
-              <Input id="clinicName" defaultValue="SORO™ Excelencia Dental" disabled />
-            </div>
-            <div>
-              <Label htmlFor="clinicEmail">Correo de Contacto</Label>
-              <Input id="clinicEmail" type="email" defaultValue="contacto@sorodental.com" disabled />
-            </div>
-          </div>
-          <div>
-            <Label htmlFor="clinicAddress">Dirección</Label>
-            <Input id="clinicAddress" defaultValue="Calle Dental 123, Sonrisas Villa, EUA" disabled />
-          </div>
-          <Button disabled>Guardar Cambios del Perfil (Próximamente)</Button>
-        </CardContent>
-      </Card>
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)}>
+          <Card className="shadow-lg">
+            <CardHeader>
+              <CardTitle className="flex items-center"><UserCircle className="mr-2 h-6 w-6 text-primary" /> Perfil e Información de la Clínica</CardTitle>
+              <CardDescription>Gestiona los detalles de tu clínica y la información de contacto principal.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid md:grid-cols-2 gap-4">
+                <FormField
+                  control={form.control}
+                  name="name"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Nombre de la Clínica</FormLabel>
+                      <FormControl>
+                        <Input {...field} placeholder="Nombre de tu clínica" disabled={isSubmitting || authLoading} />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+                <FormField
+                  control={form.control}
+                  name="email"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Correo de Contacto</FormLabel>
+                      <FormControl>
+                        <Input {...field} type="email" placeholder="contacto@tuclinica.com" disabled={isSubmitting || authLoading} />
+                      </FormControl>
+                       <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              </div>
+              <FormField
+                control={form.control}
+                name="address"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Dirección</FormLabel>
+                    <FormControl>
+                      <Input {...field} placeholder="Calle, número, ciudad" disabled={isSubmitting || authLoading} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </CardContent>
+            <CardFooter>
+                 <Button type="submit" disabled={isSubmitting || !isDirty || authLoading}>
+                    {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                    Guardar Cambios
+                </Button>
+            </CardFooter>
+          </Card>
+        </form>
+      </Form>
       
        <Card className="shadow-lg">
         <CardHeader>

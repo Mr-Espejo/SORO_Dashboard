@@ -1,5 +1,6 @@
 
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -58,6 +59,7 @@ function toUserProfileClient(profile: UserProfile): UserProfileClient {
     clinicId: profile.clinicId,
     staffInfo: profile.staffInfo,
     clinicHours: profile.clinicHours,
+    clinicProfile: profile.clinicProfile,
     createdAt: profile.createdAt.toDate().toISOString(),
     updatedAt: profile.updatedAt.toDate().toISOString(),
   };
@@ -188,7 +190,7 @@ function toServiceClient(service: Service): ServiceClient {
 
 // --- User Profile Service ---
 
-export async function createUserProfile(userId: string, data: { email: string; displayName?: string | null; photoURL?: string | null; clinicId: string; role: UserProfile['role'] }): Promise<UserProfileClient> {
+export async function createUserProfile(userId: string, data: Omit<UserProfile, 'id' | 'createdAt' | 'updatedAt'>): Promise<UserProfileClient> {
   const userRef = doc(db, 'users', userId);
   const now = Timestamp.now();
   const profileData: UserProfile = {
@@ -198,7 +200,8 @@ export async function createUserProfile(userId: string, data: { email: string; d
     photoURL: data.photoURL || null,
     role: data.role,
     clinicId: data.clinicId,
-    staffInfo: { isDoctor: false, specialty: '' },
+    staffInfo: data.staffInfo || { isDoctor: false, specialty: '' },
+    clinicProfile: data.clinicProfile || { name: `${data.displayName || 'Mi'}'s Clínica`, email: data.email, address: '' },
     createdAt: now,
     updatedAt: now,
   };
