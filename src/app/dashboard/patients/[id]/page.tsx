@@ -302,7 +302,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             <p className="text-muted-foreground">{patient.contact?.email} &bull; {patient.contact?.phone}</p>
           </div>
         </div>
-        <Button variant="outline" disabled>
+        <Button variant="outline">
           <Pencil className="mr-2 h-4 w-4" /> Editar Paciente
         </Button>
       </div>
@@ -405,5 +405,3 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     </div>
   );
 }
-
-    
