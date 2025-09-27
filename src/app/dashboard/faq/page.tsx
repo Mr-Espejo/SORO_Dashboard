@@ -75,13 +75,24 @@ export default function MessageEditorPage() {
           setKnowledgeBase(`- El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM.\n- Aceptamos los planes de seguro Delta Dental, MetLife y Cigna.`);
         }
 
+        const initialTemplates: TemplateState = {};
+        const allTemplateTypes = Object.keys(templateInfo) as MessageTemplateType[];
+
         if (templatesResult.success && templatesResult.templates) {
           const fetchedTemplates = templatesResult.templates.reduce((acc, template) => {
             acc[template.type] = template.content;
             return acc;
           }, {} as TemplateState);
-          setTemplates(fetchedTemplates);
+
+          allTemplateTypes.forEach(type => {
+            initialTemplates[type] = fetchedTemplates[type] || templateInfo[type].placeholder;
+          });
+        } else {
+          allTemplateTypes.forEach(type => {
+            initialTemplates[type] = templateInfo[type].placeholder;
+          });
         }
+        setTemplates(initialTemplates);
 
       } catch (e) {
         console.error("Error al cargar datos:", e);
@@ -91,7 +102,7 @@ export default function MessageEditorPage() {
       }
     }
     fetchData();
-  }, [user, toast]);
+  }, [user, toast, clinicName]); // Add clinicName to dependencies
 
   const handleTemplateChange = (type: MessageTemplateType, content: string) => {
     setTemplates(prev => ({ ...prev, [type]: content }));
