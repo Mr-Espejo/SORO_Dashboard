@@ -17,36 +17,8 @@ type TemplateState = {
   [key in MessageTemplateType]?: string;
 };
 
-const templateInfo: Record<MessageTemplateType, { title: string; description: string; icon: React.ReactNode; placeholder: string; }> = {
-  greeting: {
-    title: "Mensaje de Saludo",
-    description: "El primer mensaje que el bot envía cuando un nuevo usuario inicia una conversación.",
-    icon: <Sparkles className="h-6 w-6 text-primary" />,
-    placeholder: "¡Hola, {paciente}! Soy SORO™, tu asistente virtual de la Clínica {clinica}. ¿Cómo puedo ayudarte hoy? (Puedes pedirme agendar una cita o preguntar sobre nuestros servicios)."
-  },
-  confirmation: {
-    title: "Confirmación de Cita",
-    description: "Se envía inmediatamente después de que una cita es agendada exitosamente por el bot.",
-    icon: <CalendarCheck className="h-6 w-6 text-primary" />,
-    placeholder: "¡Listo, {paciente}! Tu cita ha sido agendada con {doctor} el {fecha} a las {hora}. ¡Te esperamos!"
-  },
-  reminder: {
-    title: "Recordatorio de Cita",
-    description: "Mensaje enviado 24 horas antes de la cita programada. (Funcionalidad de envío próximamente).",
-    icon: <MessageSquare className="h-6 w-6 text-primary" />,
-    placeholder: "¡Hola, {paciente}! Te recordamos tu cita en la Clínica {clinica} mañana a las {hora} con {doctor}. ¡No faltes!"
-  },
-  review: {
-    title: "Solicitud de Reseña",
-    description: "Se envía 24 horas después de una cita completada para solicitar una reseña. (Funcionalidad de envío próximamente).",
-    icon: <Star className="h-6 w-6 text-primary" />,
-    placeholder: "¡Hola, {paciente}! Esperamos que tu visita a la Clínica {clinica} haya sido excelente. ¿Podrías dejarnos una reseña en este enlace? {enlace_reseña}. ¡Gracias!"
-  }
-};
-
-
 export default function MessageEditorPage() {
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { toast } = useToast();
   
   const [knowledgeBase, setKnowledgeBase] = useState<string>("");
@@ -55,6 +27,36 @@ export default function MessageEditorPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSavingKB, startSaveKBTransition] = useTransition();
   const [isSavingTemplate, setIsSavingTemplate] = useState<MessageTemplateType | null>(null);
+
+  const clinicName = userProfile?.clinicProfile?.name || "tu clínica";
+
+  const templateInfo: Record<MessageTemplateType, { title: string; description: string; icon: React.ReactNode; placeholder: string; }> = {
+    greeting: {
+      title: "Mensaje de Saludo",
+      description: "El primer mensaje que el bot envía cuando un nuevo usuario inicia una conversación.",
+      icon: <Sparkles className="h-6 w-6 text-primary" />,
+      placeholder: `¡Hola, {paciente}! Soy SORO™, tu asistente virtual de ${clinicName}. ¿Cómo puedo ayudarte hoy? (Puedes pedirme agendar una cita o preguntar sobre nuestros servicios).`
+    },
+    confirmation: {
+      title: "Confirmación de Cita",
+      description: "Se envía inmediatamente después de que una cita es agendada exitosamente por el bot.",
+      icon: <CalendarCheck className="h-6 w-6 text-primary" />,
+      placeholder: `¡Listo, {paciente}! Tu cita en ${clinicName} ha sido agendada con {doctor} el {fecha} a las {hora}. ¡Te esperamos!`
+    },
+    reminder: {
+      title: "Recordatorio de Cita",
+      description: "Mensaje enviado 24 horas antes de la cita programada. (Funcionalidad de envío próximamente).",
+      icon: <MessageSquare className="h-6 w-6 text-primary" />,
+      placeholder: `¡Hola, {paciente}! Te recordamos tu cita en ${clinicName} mañana a las {hora} con {doctor}. ¡No faltes!`
+    },
+    review: {
+      title: "Solicitud de Reseña",
+      description: "Se envía 24 horas después de una cita completada para solicitar una reseña. (Funcionalidad de envío próximamente).",
+      icon: <Star className="h-6 w-6 text-primary" />,
+      placeholder: `¡Hola, {paciente}! Esperamos que tu visita a ${clinicName} haya sido excelente. ¿Podrías dejarnos una reseña en este enlace? {enlace_reseña}. ¡Gracias!`
+    }
+  };
+
 
   // Fetch all data on component mount
   useEffect(() => {
@@ -70,7 +72,7 @@ export default function MessageEditorPage() {
         if (kbResult?.content) {
           setKnowledgeBase(kbResult.content);
         } else {
-          setKnowledgeBase("- El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM.\n- Aceptamos los planes de seguro Delta Dental, MetLife y Cigna.");
+          setKnowledgeBase(`- El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM.\n- Aceptamos los planes de seguro Delta Dental, MetLife y Cigna.`);
         }
 
         if (templatesResult.success && templatesResult.templates) {
@@ -162,7 +164,7 @@ export default function MessageEditorPage() {
               </p>
             </CardContent>
             <CardFooter>
-              <Button onClick={() => handleSaveTemplate(type)} disabled={isSavingTemplate === type}>
+              <Button onClick={() => handleSaveTemplate(type)} disabled={isSavingTemplate === type || !templates[type]}>
                 {isSavingTemplate === type ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                 Guardar Plantilla
               </Button>
