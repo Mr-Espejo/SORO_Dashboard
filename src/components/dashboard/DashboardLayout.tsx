@@ -41,9 +41,9 @@ const navItems = [
   { href: "/dashboard", label: "Panel Principal", icon: <LayoutDashboard />, tooltip: "Panel Principal" },
   { href: "/dashboard/appointments", label: "Citas", icon: <CalendarDays />, tooltip: "Citas" },
   { href: "/dashboard/patients", label: "Pacientes", icon: <Users />, tooltip: "Pacientes" },
+  { href: "/dashboard/pending", label: "Pendientes", icon: <MessageSquare />, tooltip: "Conversaciones Pendientes" },
   { href: "/dashboard/chatbot", label: "Whatsapp IA", icon: <Bot />, tooltip: "Whatsapp IA" },
   { href: "/dashboard/faq", label: "Plantillas", icon: <FileText />, tooltip: "Plantillas de Mensajes" },
-  { href: "/dashboard/post-treatment", label: "Post-Tratamiento", icon: <HeartPulse />, tooltip: "Cuidado Post-Tratamiento" },
 ];
 
 const settingsNavItems = [
@@ -163,3 +163,5 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     </SidebarProvider>
   );
 }
+
+    

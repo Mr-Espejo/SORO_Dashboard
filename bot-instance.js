@@ -18,6 +18,37 @@ const client = new Client({
     }
 });
 
+function listenForManualReplies() {
+    const q = db.collection('manualReplies')
+        .where('clinicId', '==', clinicId)
+        .where('status', '==', 'pending');
+
+    return q.onSnapshot(snapshot => {
+        snapshot.docChanges().forEach(change => {
+            if (change.type === 'added') {
+                const replyData = change.doc.data();
+                const replyId = change.doc.id;
+                console.log(`INSTANCIA DE BOT (${clinicId}): Nuevo reply manual detectado (ID: ${replyId}).`);
+                
+                const userChatId = `${replyData.userPhone}@c.us`;
+                
+                client.sendMessage(userChatId, replyData.message)
+                    .then(() => {
+                        console.log(`INSTANCIA DE BOT (${clinicId}): Mensaje manual enviado a ${replyData.userPhone}.`);
+                        db.collection('manualReplies').doc(replyId).update({ status: 'sent' });
+                    })
+                    .catch(err => {
+                        console.error(`INSTANCIA DE BOT (${clinicId}): Error al enviar mensaje manual a ${replyData.userPhone}.`, err);
+                        db.collection('manualReplies').doc(replyId).update({ status: 'failed' });
+                    });
+            }
+        });
+    }, err => {
+        console.error(`INSTANCIA DE BOT (${clinicId}): Error escuchando replies manuales.`, err);
+    });
+}
+
+
 client.on('qr', async (qr) => {
     console.log(`INSTANCIA DE BOT (${clinicId}): QR generado.`);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
@@ -27,8 +58,10 @@ client.on('qr', async (qr) => {
 client.on('ready', async () => {
     console.log(`INSTANCIA DE BOT (${clinicId}): Cliente listo.`);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
-    // CAMBIO CLAVE: Usar set con merge en lugar de update para asegurar que el documento se cree si no existe.
     await sessionRef.set({ status: 'CONNECTED', qrData: null, errorMessage: null, lastUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    
+    // Iniciar el listener para respuestas manuales
+    listenForManualReplies();
 });
 
 client.on('message', (msg) => handleMessage(clinicId, msg));
@@ -36,7 +69,6 @@ client.on('message', (msg) => handleMessage(clinicId, msg));
 client.on('disconnected', async (reason) => {
     console.log(`INSTANCIA DE BOT (${clinicId}): Cliente desconectado. Razón:`, reason);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
-    // CAMBIO CLAVE: Usar set con merge aquí también por consistencia y seguridad.
     await sessionRef.set({ status: 'DISCONNECTED', errorMessage: 'Sesión desconectada. Por favor, reconecta.', lastUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
     process.exit(1);
 });
@@ -54,7 +86,8 @@ client.initialize().catch(err => {
     const errorMessage = err.message || 'Error desconocido';
     console.error(`INSTANCIA DE BOT (${clinicId}): Error fatal al inicializar.`, errorMessage);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
-    // Usar set con merge también en el manejo de errores
     sessionRef.set({ status: 'ERROR', errorMessage: `Error fatal al iniciar: ${errorMessage}`, lastUpdatedAt: FieldValue.serverTimestamp() }, { merge: true })
         .finally(() => process.exit(1));
 });
+
+    

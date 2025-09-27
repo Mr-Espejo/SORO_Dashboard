@@ -1,12 +1,4 @@
 
-
-
-
-
-
-
-
-
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -41,6 +33,9 @@ import type {
   MessageTemplate,
   MessageTemplateClient,
   MessageTemplateType,
+  BotConversation,
+  BotConversationClient,
+  ManualReply,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -209,6 +204,18 @@ function toMessageTemplateClient(template: MessageTemplate): MessageTemplateClie
         createdBy: template.createdBy,
         createdAt: template.createdAt.toDate().toISOString(),
         updatedAt: template.updatedAt.toDate().toISOString(),
+    };
+}
+
+function toBotConversationClient(conversation: BotConversation): BotConversationClient {
+    return {
+        id: conversation.id!,
+        clinicId: conversation.clinicId,
+        patientId: conversation.patientId,
+        patientName: conversation.patientName,
+        state: conversation.state,
+        lastMessage: conversation.lastMessage,
+        lastMessageTimestamp: conversation.lastMessageTimestamp.toDate().toISOString(),
     };
 }
 
@@ -694,3 +701,31 @@ export async function deleteService(serviceId: string, clinicId: string): Promis
         throw new Error("Servicio no encontrado o no tienes permiso para eliminarlo.");
     }
 }
+
+// --- Bot Conversation Service ---
+const botConversationsCollection = collection(db, 'botConversations');
+
+export async function getPendingConversations(clinicId: string): Promise<BotConversationClient[]> {
+    const q = query(
+        botConversationsCollection,
+        where('clinicId', '==', clinicId),
+        where('state', '!=', 'idle'),
+        orderBy('lastMessageTimestamp', 'asc')
+    );
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map(doc => toBotConversationClient({ id: doc.id, ...doc.data() } as BotConversation));
+}
+
+// --- Manual Reply Service ---
+const manualRepliesCollection = collection(db, 'manualReplies');
+
+export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'createdAt' | 'status'>): Promise<string> {
+    const docRef = await addDoc(manualRepliesCollection, {
+        ...replyData,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+    });
+    return docRef.id;
+}
+
+    
