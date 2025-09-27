@@ -35,7 +35,7 @@ const PatientCreateInputSchemaClient = z.object({
 // Schema for bulk creation, allowing an array of patients
 const PatientsBulkCreateSchema = z.array(PatientCreateInputSchemaClient);
 
-const PatientUpdateInputSchema = PatientCreateInputSchemaClient.extend({
+const PatientUpdateInputSchema = PatientCreateInputSchemaClient.partial().extend({
     orthodonticsInfo: z.object({
         isActive: z.boolean(),
         attendingDoctorId: z.string().optional().nullable(),
@@ -272,17 +272,15 @@ export async function updatePatientAction(
         
         let updateData: PatientUpdateInput = {};
 
-        // If it's a full profile update
-        if('firstName' in validation.data){
+        // If it's a full profile update, dateOfBirth will be present.
+        if (validation.data.dateOfBirth && typeof validation.data.dateOfBirth === 'string') {
             const { dateOfBirth, ...restData } = validation.data;
              updateData = {
                 ...restData,
                 dateOfBirth: Timestamp.fromDate(new Date(dateOfBirth)),
             };
-        } else { // It must be an orthodontics update
-            updateData = {
-                orthodonticsInfo: validation.data.orthodonticsInfo
-            };
+        } else { // It must be a partial update (e.g., just orthodontics).
+            updateData = validation.data;
         }
 
 

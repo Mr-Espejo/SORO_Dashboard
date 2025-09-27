@@ -89,6 +89,7 @@ export default function EditPatientPage({ params }: { params: Promise<{ id: stri
     }
     setIsSubmitting(true);
     try {
+      // The type from the form matches the required parts for PatientUpdateInput
       const result = await updatePatientAction(id, data, user.uid);
 
       if (result.success) {
