@@ -1,5 +1,6 @@
 
 
+
 import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
@@ -197,6 +198,25 @@ export interface KnowledgeBaseClient extends Omit<KnowledgeBase, 'lastUpdatedAt'
   id: string;
   lastUpdatedAt: string; // ISO string
 }
+
+export type MessageTemplateType = 'greeting' | 'confirmation' | 'reminder' | 'review';
+
+export interface MessageTemplate {
+    id?: string;
+    clinicId: string;
+    type: MessageTemplateType;
+    content: string;
+    createdBy: string;
+    createdAt: Timestamp;
+    updatedAt: Timestamp;
+}
+
+export interface MessageTemplateClient extends Omit<MessageTemplate, 'id' | 'createdAt' | 'updatedAt'> {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
 
 export interface AuthUserSyncData {
   uid: string;

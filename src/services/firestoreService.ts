@@ -6,6 +6,7 @@
 
 
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -37,6 +38,9 @@ import type {
   ServiceClient,
   ServiceCreateInput,
   ClinicHours,
+  MessageTemplate,
+  MessageTemplateClient,
+  MessageTemplateType,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -193,6 +197,18 @@ function toServiceClient(service: Service): ServiceClient {
         description: service.description,
         createdAt: service.createdAt.toDate().toISOString(),
         updatedAt: service.updatedAt.toDate().toISOString(),
+    };
+}
+
+function toMessageTemplateClient(template: MessageTemplate): MessageTemplateClient {
+    return {
+        id: template.id!,
+        clinicId: template.clinicId,
+        type: template.type,
+        content: template.content,
+        createdBy: template.createdBy,
+        createdAt: template.createdAt.toDate().toISOString(),
+        updatedAt: template.updatedAt.toDate().toISOString(),
     };
 }
 
@@ -530,6 +546,30 @@ export async function saveKnowledgeBase(clinicId: string, content: string, userI
   };
   await setDoc(kbRef, data, { merge: true });
 }
+
+// --- Message Template Service ---
+const messageTemplatesCollection = collection(db, 'messageTemplates');
+
+export async function getMessageTemplates(clinicId: string): Promise<MessageTemplateClient[]> {
+    const q = query(messageTemplatesCollection, where('clinicId', '==', clinicId));
+    const snapshot = await getDocs(q);
+    return snapshot.docs.map(doc => toMessageTemplateClient({ id: doc.id, ...doc.data() } as MessageTemplate));
+}
+
+export async function saveMessageTemplate(templateData: Omit<MessageTemplate, 'id' | 'createdAt' | 'updatedAt'>): Promise<void> {
+    const { clinicId, type } = templateData;
+    // The ID of the document will be a combination of clinicId and template type to ensure uniqueness
+    const docId = `${clinicId}_${type}`;
+    const templateRef = doc(messageTemplatesCollection, docId);
+    
+    await setDoc(templateRef, {
+        ...templateData,
+        updatedAt: serverTimestamp(),
+        createdAt: serverTimestamp(), // This will only be set on creation due to merge
+    }, { merge: true }); // Use merge to create or update
+}
+
+
 
 // --- WhatsApp Session Service ---
 const whatsappSessionsCollection = collection(db, 'whatsappSessions');

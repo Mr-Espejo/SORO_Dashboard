@@ -22,12 +22,12 @@ import {
   CalendarDays,
   Users,
   MessageSquare,
-  HelpCircle,
   HeartPulse,
   Settings,
   LogOut,
   Bot,
-  Loader2
+  Loader2,
+  FileText
 } from 'lucide-react';
 import { DashboardNavLink } from './DashboardNavLink';
 import { usePathname, useRouter } from 'next/navigation';
@@ -42,7 +42,7 @@ const navItems = [
   { href: "/dashboard/appointments", label: "Citas", icon: <CalendarDays />, tooltip: "Citas" },
   { href: "/dashboard/patients", label: "Pacientes", icon: <Users />, tooltip: "Pacientes" },
   { href: "/dashboard/chatbot", label: "Whatsapp IA", icon: <Bot />, tooltip: "Whatsapp IA" },
-  { href: "/dashboard/faq", label: "Gestor FAQ", icon: <HelpCircle />, tooltip: "Gestor FAQ" },
+  { href: "/dashboard/faq", label: "Plantillas", icon: <FileText />, tooltip: "Plantillas de Mensajes" },
   { href: "/dashboard/post-treatment", label: "Post-Tratamiento", icon: <HeartPulse />, tooltip: "Cuidado Post-Tratamiento" },
 ];
 

@@ -1,159 +1,181 @@
 "use client";
 
-import React, { useState, useTransition, useEffect } from 'react';
+import React, { useState, useEffect, useTransition } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { getChatbotResponse } from '@/ai/flows/chatbot-flow';
-import type { ChatbotInput, ChatbotResponse } from '@/types/ai';
 import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
-import { Loader2, Wand2, BookOpen, Lightbulb, Save, Bot } from 'lucide-react';
+import { getMessageTemplatesAction, saveMessageTemplateAction } from '@/app/actions/messageTemplateActions';
+import { Loader2, Save, Bot, BookOpen, MessageSquare, CalendarCheck, Star, Sparkles } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
 import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService';
+import type { MessageTemplate, MessageTemplateType } from '@/types/firestore';
 
-const initialKnowledgeBaseText = `
-- El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM. Cerramos los fines de semana.
-- Aceptamos los planes de seguro Delta Dental, MetLife y Cigna.
-- Para emergencias fuera del horario de atención, llame al 911 o diríjase a la sala de emergencias más cercana.
-- Las citas estándar de revisión y limpieza suelen durar aproximadamente 1 hora.
-- Los pacientes nuevos deben llegar 15 minutos antes para completar el papeleo.
-- Ofrecemos servicios de blanqueamiento dental, Invisalign e implantes dentales.
-- Hay estacionamiento disponible detrás del edificio de la clínica.
-`.trim();
+type TemplateState = {
+  [key in MessageTemplateType]?: string;
+};
 
-export default function ChatbotManagerPage() {
+const templateInfo: Record<MessageTemplateType, { title: string; description: string; icon: React.ReactNode; placeholder: string; }> = {
+  greeting: {
+    title: "Mensaje de Saludo",
+    description: "El primer mensaje que el bot envía cuando un nuevo usuario inicia una conversación.",
+    icon: <Sparkles className="h-6 w-6 text-primary" />,
+    placeholder: "¡Hola, {paciente}! Soy SORO™, tu asistente virtual de la Clínica {clinica}. ¿Cómo puedo ayudarte hoy? (Puedes pedirme agendar una cita o preguntar sobre nuestros servicios)."
+  },
+  confirmation: {
+    title: "Confirmación de Cita",
+    description: "Se envía inmediatamente después de que una cita es agendada exitosamente por el bot.",
+    icon: <CalendarCheck className="h-6 w-6 text-primary" />,
+    placeholder: "¡Listo, {paciente}! Tu cita ha sido agendada con {doctor} el {fecha} a las {hora}. ¡Te esperamos!"
+  },
+  reminder: {
+    title: "Recordatorio de Cita",
+    description: "Mensaje enviado 24 horas antes de la cita programada. (Funcionalidad de envío próximamente).",
+    icon: <MessageSquare className="h-6 w-6 text-primary" />,
+    placeholder: "¡Hola, {paciente}! Te recordamos tu cita en la Clínica {clinica} mañana a las {hora} con {doctor}. ¡No faltes!"
+  },
+  review: {
+    title: "Solicitud de Reseña",
+    description: "Se envía 24 horas después de una cita completada para solicitar una reseña. (Funcionalidad de envío próximamente).",
+    icon: <Star className="h-6 w-6 text-primary" />,
+    placeholder: "¡Hola, {paciente}! Esperamos que tu visita a la Clínica {clinica} haya sido excelente. ¿Podrías dejarnos una reseña en este enlace? {enlace_reseña}. ¡Gracias!"
+  }
+};
+
+
+export default function MessageEditorPage() {
   const { user } = useAuth();
-  const [knowledgeBase, setKnowledgeBase] = useState<string>("");
-  const [isLoadingKB, setIsLoadingKB] = useState<boolean>(true);
-  const [question, setQuestion] = useState<string>("");
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isAiPending, startAiTransition] = useTransition();
-  const [isSavePending, startSaveTransition] = useTransition();
   const { toast } = useToast();
+  
+  const [knowledgeBase, setKnowledgeBase] = useState<string>("");
+  const [templates, setTemplates] = useState<TemplateState>({});
+  
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSavingKB, startSaveKBTransition] = useTransition();
+  const [isSavingTemplate, setIsSavingTemplate] = useState<MessageTemplateType | null>(null);
 
+  // Fetch all data on component mount
   useEffect(() => {
-    async function fetchKnowledgeBase() {
-      if (user && user.uid) {
-        setIsLoadingKB(true);
-        try {
-          const kbData = await getKnowledgeBaseService(user.uid);
-          if (kbData && kbData.content) {
-            setKnowledgeBase(kbData.content);
-          } else {
-            setKnowledgeBase(initialKnowledgeBaseText);
-            toast({
-              title: "Base de Conocimientos Inicial",
-              description: "Se ha cargado una base de conocimientos de ejemplo. Edítala y guárdala.",
-              variant: "default",
-            });
-          }
-        } catch (e) {
-          console.error("Error al cargar la base de conocimientos:", e);
-          setKnowledgeBase(initialKnowledgeBaseText);
-          toast({
-            title: "Error de Carga",
-            description: "No se pudo cargar la base de conocimientos. Se usará el texto inicial.",
-            variant: "destructive",
-          });
-        } finally {
-          setIsLoadingKB(false);
+    async function fetchData() {
+      if (!user?.uid) return;
+      setIsLoading(true);
+      try {
+        const [kbResult, templatesResult] = await Promise.all([
+          getKnowledgeBaseService(user.uid),
+          getMessageTemplatesAction(user.uid)
+        ]);
+
+        if (kbResult?.content) {
+          setKnowledgeBase(kbResult.content);
+        } else {
+          setKnowledgeBase("- El horario de nuestra clínica es de lunes a viernes, de 9 AM a 6 PM.\n- Aceptamos los planes de seguro Delta Dental, MetLife y Cigna.");
         }
-      } else if (!user) {
-        setKnowledgeBase(initialKnowledgeBaseText);
-        setIsLoadingKB(false);
+
+        if (templatesResult.success && templatesResult.templates) {
+          const fetchedTemplates = templatesResult.templates.reduce((acc, template) => {
+            acc[template.type] = template.content;
+            return acc;
+          }, {} as TemplateState);
+          setTemplates(fetchedTemplates);
+        }
+
+      } catch (e) {
+        console.error("Error al cargar datos:", e);
+        toast({ title: "Error de Carga", description: "No se pudieron cargar las plantillas o la base de conocimientos.", variant: "destructive" });
+      } finally {
+        setIsLoading(false);
       }
     }
-    fetchKnowledgeBase();
+    fetchData();
   }, [user, toast]);
 
-  const handleGetAnswer = async () => {
-    if (!user || !user.uid) {
-      toast({ title: "Error de autenticación", description: "Debes iniciar sesión para probar la IA.", variant: "destructive" });
-      return;
-    }
-    if (!question.trim()) {
-      setError("Por favor, ingrese una pregunta o un saludo.");
-      return;
-    }
-
-    setError(null);
-    setAnswer(null);
-
-    startAiTransition(async () => {
-      try {
-        const input: ChatbotInput = {
-          question,
-          clinicId: user.uid,
-          // En una conversación real, pasaríamos el historial
-          // conversationHistory: [], 
-        };
-        const result: ChatbotResponse = await getChatbotResponse(input);
-        setAnswer(result.answer);
-      } catch (e) {
-        console.error("Error al obtener respuesta:", e);
-        setError("No se pudo obtener una respuesta. Por favor, inténtelo de nuevo.");
-        toast({
-          title: "Error de IA",
-          description: "No se pudo obtener la respuesta de la IA.",
-          variant: "destructive",
-        });
-      }
-    });
+  const handleTemplateChange = (type: MessageTemplateType, content: string) => {
+    setTemplates(prev => ({ ...prev, [type]: content }));
   };
 
+  const handleSaveTemplate = async (type: MessageTemplateType) => {
+    if (!user?.uid) return;
+    const content = templates[type];
+    if (typeof content !== 'string') return;
+    
+    setIsSavingTemplate(type);
+    const result = await saveMessageTemplateAction({ type, content }, user.uid);
+    if (result.success) {
+      toast({ title: "Éxito", description: `Plantilla de "${templateInfo[type].title}" guardada.` });
+    } else {
+      toast({ title: "Error al Guardar", description: result.error, variant: "destructive" });
+    }
+    setIsSavingTemplate(null);
+  };
+  
   const handleSaveKnowledgeBase = () => {
     if (!user || !user.uid) {
       toast({ title: "Error", description: "Debes iniciar sesión para guardar.", variant: "destructive" });
       return;
     }
-    if (!knowledgeBase.trim()) {
-      toast({ title: "Error", description: "La base de conocimientos no puede estar vacía.", variant: "destructive" });
-      return;
-    }
-
-    startSaveTransition(async () => {
+    startSaveKBTransition(async () => {
       const result = await saveKnowledgeBaseAction({ content: knowledgeBase }, user.uid);
       if (result.success) {
-        toast({
-          title: "Éxito",
-          description: result.message || "Base de Conocimientos actualizada.",
-        });
+        toast({ title: "Éxito", description: "Base de Conocimientos actualizada." });
       } else {
-        toast({
-          title: "Error al Guardar",
-          description: result.error || "No se pudo guardar la base de conocimientos.",
-          variant: "destructive",
-        });
+        toast({ title: "Error al Guardar", description: result.error, variant: "destructive" });
       }
     });
   };
 
-  if (isLoadingKB && user) {
+  if (isLoading) {
      return (
-        <div className="flex items-center justify-center space-x-2 h-60">
+        <div className="flex items-center justify-center h-60">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
-          <p>Cargando base de conocimientos...</p>
+          <p>Cargando editor de mensajes...</p>
         </div>
       );
   }
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="text-2xl font-semibold font-headline">Configuración y Prueba del Chatbot</h2>
+      <h2 className="text-2xl font-semibold font-headline">Editor de Mensajes Automáticos</h2>
+      
+      <div className="grid md:grid-cols-2 gap-6">
+        {(Object.keys(templateInfo) as MessageTemplateType[]).map(type => (
+          <Card key={type}>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-3">
+                {templateInfo[type].icon}
+                {templateInfo[type].title}
+              </CardTitle>
+              <CardDescription>{templateInfo[type].description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Textarea
+                placeholder={templateInfo[type].placeholder}
+                value={templates[type] || ''}
+                onChange={(e) => handleTemplateChange(type, e.target.value)}
+                rows={6}
+                className="bg-card/50"
+                disabled={isSavingTemplate === type}
+              />
+              <p className="text-xs text-muted-foreground mt-2">
+                Variables disponibles: {`{paciente}, {clinica}, {doctor}, {fecha}, {hora}, {enlace_reseña}`}
+              </p>
+            </CardContent>
+            <CardFooter>
+              <Button onClick={() => handleSaveTemplate(type)} disabled={isSavingTemplate === type}>
+                {isSavingTemplate === type ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Guardar Plantilla
+              </Button>
+            </CardFooter>
+          </Card>
+        ))}
       </div>
 
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
           <CardDescription>
-            La IA usará esta información para responder preguntas específicas de tu clínica.
-            Guarda los cambios antes de probar el bot.
+            La IA usará esta información para responder preguntas generales de tus pacientes.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -163,75 +185,16 @@ export default function ChatbotManagerPage() {
             onChange={(e) => setKnowledgeBase(e.target.value)}
             rows={10}
             className="min-h-[200px] bg-card/50"
-            disabled={isSavePending || !user}
+            disabled={isSavingKB}
           />
         </CardContent>
         <CardFooter>
-          <Button onClick={handleSaveKnowledgeBase} disabled={isSavePending || !user || isLoadingKB}>
-            {isSavePending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+          <Button onClick={handleSaveKnowledgeBase} disabled={isSavingKB}>
+            {isSavingKB ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
             Guardar Base de Conocimientos
           </Button>
         </CardFooter>
       </Card>
-
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center"><Bot className="mr-2 h-6 w-6 text-primary" /> Probar el Chatbot</CardTitle>
-          <CardDescription>
-            Simula una conversación con el bot. Usará la última base de conocimientos guardada.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <Label htmlFor="question">Mensaje del Paciente</Label>
-            <Input
-              id="question"
-              type="text"
-              placeholder="Ej: Hola, ¿qué tal? o ¿Cuál es su horario?"
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              className="bg-card/50"
-              disabled={isAiPending || !user}
-            />
-          </div>
-          <Button onClick={handleGetAnswer} disabled={isAiPending || !question.trim() || !user || isLoadingKB} className="w-full md:w-auto">
-            {isAiPending ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Lightbulb className="mr-2 h-4 w-4" />
-            )}
-            Obtener Respuesta
-          </Button>
-        </CardContent>
-      </Card>
-
-      {isAiPending && (
-        <Alert>
-          <Loader2 className="h-5 w-5 animate-spin text-primary" />
-          <AlertTitle>Generando Respuesta...</AlertTitle>
-          <AlertDescription>
-            La IA está procesando tu mensaje. Por favor espere un momento.
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {error && (
-        <Alert variant="destructive">
-          <AlertTitle>Error</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
-      {answer && (
-        <Card className="shadow-lg bg-primary/10 border-primary">
-          <CardHeader>
-            <CardTitle className="text-primary">Respuesta del Chatbot</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-foreground">{answer}</p>
-          </CardContent>
-        </Card>
-      )}
     </div>
   );
 }
