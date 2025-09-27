@@ -41,13 +41,13 @@ export default function MessageEditorPage() {
       title: "Confirmación de Cita",
       description: "Se envía inmediatamente después de que una cita es agendada exitosamente por el bot.",
       icon: <CalendarCheck className="h-6 w-6 text-primary" />,
-      placeholder: `¡Listo, {paciente}! Tu cita en ${clinicName} ha sido agendada con {doctor} el {fecha} a las {hora}. ¡Te esperamos!`
+      placeholder: `¡Listo, {paciente}! Tu cita para {servicio} en ${clinicName} ha sido agendada con {doctor} el {fecha} a las {hora}. ¡Te esperamos!`
     },
     reminder: {
       title: "Recordatorio de Cita",
       description: "Mensaje enviado 24 horas antes de la cita programada. (Funcionalidad de envío próximamente).",
       icon: <MessageSquare className="h-6 w-6 text-primary" />,
-      placeholder: `¡Hola, {paciente}! Te recordamos tu cita en ${clinicName} mañana a las {hora} con {doctor}. ¡No faltes!`
+      placeholder: `¡Hola, {paciente}! Te recordamos tu cita para {servicio} en ${clinicName} mañana a las {hora} con {doctor}. ¡No faltes!`
     },
     review: {
       title: "Solicitud de Reseña",
@@ -171,7 +171,7 @@ export default function MessageEditorPage() {
                 disabled={isSavingTemplate === type}
               />
               <p className="text-xs text-muted-foreground mt-2">
-                Variables disponibles: {`{paciente}, {clinica}, {doctor}, {fecha}, {hora}, {enlace_reseña}`}
+                Variables disponibles: {`{paciente}, {clinica}, {doctor}, {fecha}, {hora}, {servicio}, {enlace_reseña}`}
               </p>
             </CardContent>
             <CardFooter>

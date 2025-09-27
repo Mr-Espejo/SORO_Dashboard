@@ -4,6 +4,7 @@ const geminiService = require('../services/geminiService');
 const appointmentService = require('../services/appointmentService');
 const { handlePatientRegistration } = require('../services/registrationService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
+const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
 
 // Mapas en memoria para gestionar el estado de la conversación y los datos de las citas
 const conversationState = new Map(); // E.g., { '573001234567': 'awaiting_doctor_choice' }
@@ -16,9 +17,13 @@ async function handleMessage(clinicId, msg) {
     const whatsAppName = msg._data.notifyName || '';
     const currentState = conversationState.get(userPhone);
 
+    // Cargar plantillas y perfil de clínica al inicio de la conversación
+    const templates = await getMessageTemplates(clinicId);
+    const clinicProfile = await getClinicProfile(clinicId);
+
     // Flujo #1: Si el usuario está en medio de una conversación de agendamiento
     if (currentState) {
-        return await handleConversationFlow(clinicId, msg, userPhone, currentState);
+        return await handleConversationFlow(clinicId, msg, userPhone, currentState, templates, clinicProfile);
     }
 
     // Flujo #2: Si es un mensaje nuevo, registrar paciente (si es nuevo) y determinar intención
@@ -40,10 +45,8 @@ async function handleMessage(clinicId, msg) {
             break;
         
         case 'schedule_appointment':
-            // Iniciar el flujo de agendamiento
             const patientData = await db.collection('patients').where('contact.phone', '==', userPhone).where('clinicId', '==', clinicId).limit(1).get();
             if (patientData.empty) {
-                // Esto no debería pasar si registrationService funcionó
                 await msg.reply("No pude encontrarte en nuestros registros. Por favor, contacta a la clínica.");
                 return;
             }
@@ -61,12 +64,16 @@ async function handleMessage(clinicId, msg) {
                 responseMessage = "¡Perfecto! Para agendar tu cita, primero necesito tu correo electrónico, por favor.";
             } else {
                 conversationState.set(userPhone, 'awaiting_service');
-                responseMessage = `¡Hola, ${whatsAppName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
+                responseMessage = templates.greeting
+                  ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
+                  : `¡Hola, ${whatsAppName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
             }
             break;
 
         case 'greeting':
-            responseMessage = `¡Hola, ${whatsAppName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy? (Puedes pedirme agendar una cita, o preguntar sobre nuestros servicios).`;
+            responseMessage = templates.greeting
+              ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
+              : `¡Hola, ${whatsAppName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy? (Puedes pedirme agendar una cita, o preguntar sobre nuestros servicios).`;
             break;
 
         case 'other':
@@ -81,14 +88,13 @@ async function handleMessage(clinicId, msg) {
 }
 
 
-async function handleConversationFlow(clinicId, msg, userPhone, state) {
+async function handleConversationFlow(clinicId, msg, userPhone, state, templates, clinicProfile) {
     let responseMessage = "";
     let currentAppointmentData = appointmentData.get(userPhone);
 
     switch (state) {
         case 'awaiting_email':
             const email = msg.body.trim();
-            // Simple validación de email
             if (/\S+@\S+\.\S+/.test(email)) {
                 await db.collection('patients').doc(currentAppointmentData.patientId).update({ 'contact.email': email });
                 responseMessage = "¡Gracias! Tu correo ha sido guardado. Ahora, ¿qué servicio o tratamiento te gustaría agendar?";
@@ -137,7 +143,6 @@ async function handleConversationFlow(clinicId, msg, userPhone, state) {
             const isAvailable = await appointmentService.checkAvailability(clinicId, currentAppointmentData.doctor.id, new Date(extractedTime.dateTime));
             if (isAvailable) {
                 currentAppointmentData.startDateTime = new Date(extractedTime.dateTime);
-                // Asumimos 1 hora de duración
                 currentAppointmentData.endDateTime = new Date(currentAppointmentData.startDateTime.getTime() + 60 * 60 * 1000); 
                 
                 const appointmentDetails = {
@@ -152,10 +157,20 @@ async function handleConversationFlow(clinicId, msg, userPhone, state) {
 
                 const createdAppointment = await appointmentService.createAppointment(clinicId, appointmentDetails);
                 
-                responseMessage = `¡Listo! Tu cita ha sido agendada con ${currentAppointmentData.doctor.name} el ${createdAppointment.formattedDateTime}. ¡Te esperamos!`;
+                if (templates.confirmation) {
+                    responseMessage = templates.confirmation
+                        .replace('{paciente}', currentAppointmentData.patientName)
+                        .replace('{servicio}', currentAppointmentData.service)
+                        .replace('{clinica}', clinicProfile.name)
+                        .replace('{doctor}', currentAppointmentData.doctor.name)
+                        .replace('{fecha}', new Date(createdAppointment.startDateTime.toDate()).toLocaleDateString('es-CO', { dateStyle: 'full' }))
+                        .replace('{hora}', new Date(createdAppointment.startDateTime.toDate()).toLocaleTimeString('es-CO', { timeStyle: 'short' }));
+                } else {
+                    responseMessage = `¡Listo! Tu cita ha sido agendada con ${currentAppointmentData.doctor.name} el ${createdAppointment.formattedDateTime}. ¡Te esperamos!`;
+                }
+
                 await updateChatbotStats(clinicId, { appointmentsScheduled: true });
 
-                // Limpiar estado
                 conversationState.delete(userPhone);
                 appointmentData.delete(userPhone);
             } else {
