@@ -2,15 +2,18 @@
 const { db, Timestamp } = require('../config/firebase');
 
 /**
- * Obtiene la lista de doctores de la colección 'doctors' para una clínica.
+ * Obtiene la lista de doctores activos de la colección 'users' para una clínica.
+ * Un doctor es un usuario con staffInfo.isDoctor = true.
  */
 async function getAvailableDoctors(clinicId) {
-    const doctorsRef = db.collection('doctors');
-    const snapshot = await doctorsRef
+    const usersRef = db.collection('users');
+    const snapshot = await usersRef
         .where('clinicId', '==', clinicId)
+        .where('staffInfo.isDoctor', '==', true)
         .get();
 
     if (snapshot.empty) {
+        console.log(`(appointmentService) No se encontraron doctores para la clínica ${clinicId}`);
         return [];
     }
 
@@ -19,8 +22,8 @@ async function getAvailableDoctors(clinicId) {
         const data = doc.data();
         doctors.push({
             id: doc.id,
-            name: data.name || 'Doctor sin nombre',
-            specialty: data.specialty || 'General',
+            name: data.displayName || 'Doctor sin nombre',
+            specialty: data.staffInfo.specialty || 'General',
         });
     });
     return doctors;

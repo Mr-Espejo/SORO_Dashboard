@@ -157,11 +157,13 @@ export async function updateStaffInfoAction(
     
     await updateUserProfileService(targetUserId, { staffInfo });
 
-    // Si el usuario es marcado como doctor, también lo añadimos a la colección 'doctors'
-    // para que el bot pueda encontrarlo. Verificamos si ya existe para no duplicarlo.
+    // This part is now redundant if the bot reads from `users` collection,
+    // but we keep it for potential compatibility with other systems
+    // that might look at the `doctors` collection directly.
     if (staffInfo.isDoctor && targetUserProfile.displayName) {
-        // Esta es una lógica simplificada. Idealmente, se verificaría si ya existe 
-        // un doctor con ese 'userId' o 'email' en la colección 'doctors' para no duplicar.
+        // This is a simplified logic. Ideally, you would check if a doctor
+        // with this 'userId' or 'email' already exists in the 'doctors' collection to avoid duplicates.
+        // For now, we assume createDoctorService handles this or we create a new entry.
         await createDoctorService(callingUserProfile.clinicId, {
             name: targetUserProfile.displayName,
             specialty: staffInfo.specialty || 'Especialidad no definida',
@@ -187,12 +189,12 @@ export async function updateClinicHoursAction(hours: ClinicHours, callingUserId:
   if (!callingUserId) {
     return { success: false, error: "Usuario no autenticado." };
   }
-  // En una app real, el clinicId se obtendría del perfil del `callingUserId` para seguridad.
-  // Aquí, como el admin es el dueño de la clínica, su UID es el ID del documento a actualizar.
+  // In a real app, the clinicId would be obtained from the `callingUserId` profile for security.
+  // Here, since the admin is the clinic owner, their UID is the document ID to update.
   const adminId = callingUserId;
 
   try {
-    // Validar los datos de 'hours' con Zod sería una buena práctica aquí.
+    // Validating 'hours' data with Zod would be good practice here.
     await updateUserProfileService(adminId, { clinicHours: hours });
     return { success: true };
   } catch (error) {
