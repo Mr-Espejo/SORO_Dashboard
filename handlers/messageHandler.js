@@ -55,18 +55,12 @@ async function handleMessage(clinicId, msg) {
     // --- Manejo de menú ---
     if (userMessage.toLowerCase().trim() === 'menu') {
         const menuPayload = {
-            type: "interactive",
-            interactive: {
-                type: "button",
-                body: { text: `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?` },
-                footer: { text: "Elige una opción" },
-                action: {
-                    buttons: [
-                        { type: "reply", reply: { id: "schedule_appointment_btn", title: "Agendar cita" } },
-                        { type: "reply", reply: { id: "faq_btn", title: "Preguntar otra cosa" } }
-                    ]
-                }
-            }
+            body: `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?`,
+            footer: "Elige una opción",
+            buttons: [
+                { id: "schedule_appointment_btn", body: "Agendar cita" },
+                { id: "faq_btn", body: "Preguntar otra cosa" }
+            ]
         };
         await msg.reply(menuPayload);
         return;
@@ -261,3 +255,5 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
+
+    
