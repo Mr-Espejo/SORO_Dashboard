@@ -1,7 +1,8 @@
 
 const { db } = require('../config/firebase');
 const geminiService = require('../services/geminiService');
-const { getServicesByClinic, getUpcomingAppointmentsByPhone } = require('../services/firestoreService');
+const { getServicesByClinic } = require('../services/firestoreService');
+const { getUpcomingAppointmentsByPhone } = require('../services/appointmentService');
 const { handlePatientRegistration } = require('../services/registrationService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const { updateConversationState } = require('../services/conversationService');
