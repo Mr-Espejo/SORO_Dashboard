@@ -43,7 +43,7 @@ async function checkAvailability(clinicId, doctorId, desiredDateTime) {
     const appointmentsRef = db.collection('appointments');
     const desiredTime = Timestamp.fromDate(desiredDateTime);
 
-    // Creamos un rango de 1 hora para la cita deseada
+    // Creamos un rango de 1 hora para la cita deseada. Esto es un fallback, la duración real se usa en la creación.
     const oneHourLater = new Date(desiredDateTime.getTime() + 60 * 60 * 1000);
 
     const snapshot = await appointmentsRef
