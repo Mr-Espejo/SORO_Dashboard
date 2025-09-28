@@ -54,23 +54,16 @@ async function handleMessage(clinicId, msg) {
 
     // --- Manejo de menú ---
     if (userMessage.toLowerCase().trim() === 'menu') {
-        const menuPayload = {
-            body: `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?`,
-            footer: "Elige una opción",
-            buttons: [
-                { id: "schedule_appointment_btn", body: "Agendar cita" },
-                { id: "faq_btn", body: "Preguntar otra cosa" }
-            ]
-        };
-        await msg.reply(menuPayload);
+        const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Preguntar otra cosa"*`;
+        await msg.reply(menuText);
         return;
     }
 
-    if (userMessage.toLowerCase().trim() === 'agendar cita' || (isInteractiveReply && msg.interactiveReply.id === 'schedule_appointment_btn')) {
+    if (userMessage.toLowerCase().trim() === 'agendar cita') {
         return handleIntent(clinicId, msg, 'schedule_appointment', userPhone, whatsAppName, templates, clinicProfile, conversation);
     }
     
-    if (userMessage.toLowerCase().trim() === 'preguntar otra cosa' || (isInteractiveReply && msg.interactiveReply.id === 'faq_btn')) {
+    if (userMessage.toLowerCase().trim() === 'preguntar otra cosa') {
         await updateConversationState(clinicId, userPhone, 'idle', userMessage, conversation?.patientId, conversation?.patientName, {});
         await msg.reply("Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.");
         return;
@@ -255,5 +248,3 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
-
-    
