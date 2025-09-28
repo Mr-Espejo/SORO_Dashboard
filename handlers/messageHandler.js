@@ -53,7 +53,7 @@ async function handleMessage(clinicId, msg) {
     
     const templates = await getMessageTemplates(clinicId);
     const clinicProfile = await getClinicProfile(clinicId);
-
+    
     // --- Manejo de comandos explícitos PRIMERO ---
     if (lowerCaseMessage === 'menu') {
         const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- "Agendar cita"\n- "Preguntar otra cosa"`;
@@ -256,3 +256,5 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
+
+    
