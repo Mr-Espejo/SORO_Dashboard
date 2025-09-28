@@ -47,7 +47,13 @@ async function handleMessage(clinicId, msg) {
     const userPhone = msg.from.split('@')[0];
     const whatsAppName = msg._data.notifyName || '';
     const userMessage = msg.body;
-    const lowerCaseMessage = userMessage.toLowerCase().trim();
+    
+    // Normalización del texto: minúsculas, sin espacios extra, y sin tildes.
+    const normalizedMessage = userMessage
+        .toLowerCase()
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
 
     const conversation = await getConversationState(clinicId, userPhone);
     const currentState = conversation?.state;
@@ -56,18 +62,18 @@ async function handleMessage(clinicId, msg) {
     const clinicProfile = await getClinicProfile(clinicId);
     
     // --- Manejo de comandos explícitos PRIMERO ---
-    if (lowerCaseMessage === 'menu') {
+    if (normalizedMessage === 'menu') {
         const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Preguntar otra cosa"*`;
         await msg.reply(menuText);
         return;
     }
 
-    if (lowerCaseMessage === 'agendar cita') {
+    if (normalizedMessage === 'agendar cita') {
         // Directamente iniciamos el flujo de agendamiento
         return handleIntent(clinicId, msg, 'schedule_appointment', userPhone, whatsAppName, templates, clinicProfile, conversation);
     }
     
-    if (lowerCaseMessage === 'preguntar otra cosa') {
+    if (normalizedMessage === 'preguntar otra cosa') {
         await updateConversationState(clinicId, userPhone, 'idle', userMessage, conversation?.patientId, conversation?.patientName, {});
         await msg.reply("Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.");
         return;
@@ -79,7 +85,8 @@ async function handleMessage(clinicId, msg) {
     }
 
     // --- Detección de intención para nuevos mensajes (si no es un comando explícito) ---
-    const intentResult = await geminiService.routeUserIntent(userMessage);
+    // Usamos el mensaje normalizado para la detección de intención
+    const intentResult = await geminiService.routeUserIntent(normalizedMessage);
     const intent = intentResult.intent || 'other';
 
     return handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation);
@@ -296,7 +303,12 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             if (finalAppointmentTime) {
                  currentAppointmentData.startDateTime = finalAppointmentTime;
                  
-                 const durationInMinutes = currentAppointmentData.duration || 30; // Usar la duración guardada, fallback a 30
+                 let durationInMinutes = 30; // Default
+                 if (currentAppointmentData.service && currentAppointmentData.service.toLowerCase().includes('ortodoncia')) {
+                     durationInMinutes = 15;
+                 } else if (currentAppointmentData.duration) {
+                     durationInMinutes = currentAppointmentData.duration;
+                 }
                  
                  currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + durationInMinutes * 60 * 1000);
                  
@@ -386,3 +398,5 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
+
+    
