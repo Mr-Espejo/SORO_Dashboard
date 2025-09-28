@@ -25,8 +25,8 @@ async function handleMessage(clinicId, msg) {
     const templates = await getMessageTemplates(clinicId);
     const clinicProfile = await getClinicProfile(clinicId);
     
-    // 3. Manejo de comandos explícitos PRIMERO
-    if (normalizedMessage === 'menu' || normalizedMessage === 'agendar cita' || normalizedMessage === 'preguntar otra cosa') {
+    // 3. Manejo de comandos explícitos o numéricos PRIMERO
+    if (['menu', '1', '2', '3', '4', 'agendar cita', 'preguntar otra cosa'].includes(normalizedMessage)) {
         // Los comandos directos se tratan como una nueva intención
         return await handleIntent(clinicId, msg, normalizedMessage, templates, clinicProfile, conversation);
     }

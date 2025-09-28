@@ -13,6 +13,19 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
     const userPhone = msg.from.split('@')[0];
     const whatsAppName = msg._data.notifyName || '';
 
+    // Mapeo de respuestas numéricas a intenciones
+    const numericIntentMap = {
+        '1': 'agendar cita',
+        '2': 'ask_treatment',
+        '3': 'manage_appointment',
+        '4': 'preguntar otra cosa',
+    };
+
+    let resolvedIntent = intent;
+    if (numericIntentMap[intent]) {
+        resolvedIntent = numericIntentMap[intent];
+    }
+
     const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
     const patientId = registrationResult.patientId;
 
@@ -29,7 +42,7 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
     const currentPatientName = conversation?.patientName || whatsAppName;
 
     // Manejo de Comandos directos y de intención
-    switch (intent) {
+    switch (resolvedIntent) {
         case 'menu':
             responseMessage = responses.commands.menu(clinicProfile.name);
             await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
