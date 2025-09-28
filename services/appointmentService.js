@@ -108,20 +108,26 @@ async function createAppointment(clinicId, details) {
  */
 async function getUpcomingAppointmentsByPhone(clinicId, userPhone) {
     const appointmentsRef = db.collection('appointments');
-    const now = Timestamp.now();
+    const now = new Date();
     
     const snapshot = await appointmentsRef
         .where('clinicId', '==', clinicId)
         .where('patientPhone', '==', userPhone)
-        .where('startDateTime', '>=', now)
-        .orderBy('startDateTime', 'asc')
         .get();
         
     if (snapshot.empty) {
         return [];
     }
     
-    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const allAppointments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+
+    // Filter for upcoming appointments in code to avoid composite index requirement
+    const upcoming = allAppointments.filter(apt => apt.startDateTime.toDate() >= now);
+    
+    // Sort by date
+    upcoming.sort((a, b) => a.startDateTime.toDate() - b.startDateTime.toDate());
+    
+    return upcoming;
 }
 
 /**
