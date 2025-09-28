@@ -12,7 +12,7 @@ const responses = {
         unrecognized: "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o escribe *'menu'* para ver las opciones disponibles.",
         invalidOption: "Opción no válida. Por favor, elige un *número* de la lista o escribe el *nombre exacto*.",
         invalidTimeSlot: "Opción no válida. Por favor, elige *'1'* para la mañana o *'2'* para la tarde.",
-        unclearConfirmation: "No entendí tu respuesta. Por favor, responde 'sí' para confirmar, o indica una hora específica. Para reiniciar, escribe *'menu'*.",
+        unclearConfirmation: "No entendí tu respuesta. Por favor, responde 'sí' para confirmar o 'no' para ver otras opciones. Para reiniciar, escribe *'menu'*.",
     },
     commands: {
         menu: (clinicName) => `Hola, soy SORO™, tu asistente virtual en ${clinicName || 'la clínica'}. ¿Cómo puedo ayudarte?\n\n*1.* Agendar cita\n*2.* Consultar tratamientos\n*3.* Ya tengo una cita\n*4.* Preguntar otra cosa\n\nPor favor, responde con el número de la opción que deseas.`,
@@ -44,10 +44,19 @@ const responses = {
         selectTimeSlot: "¿En qué horario prefieres tu cita?\n\n*1.* Mañana (9am - 12pm)\n*2.* Tarde (2pm - 6pm)\n\nPor favor, responde con el *número* de la opción.",
         confirmFinalTime: (finalAppointmentTime) => {
             const formattedTime = finalAppointmentTime.toLocaleTimeString('es-CO', { timeStyle: 'short' });
-            return `¡Perfecto! Encontré un espacio disponible para ti a las *${formattedTime}*. ¿Confirmas la cita a esta hora?\n\nResponde *"sí"* para confirmar, o si prefieres, indícame otra hora.`;
+            return `¡Perfecto! Encontré un espacio disponible para ti a las *${formattedTime}*. \n\n¿Confirmas la cita a esta hora?\nResponde *"sí"* para confirmar o *"no"* para ver otras opciones.`;
         },
-        noAvailabilityForSlot: (slot) => `Lo siento, no encontré un horario disponible cercano en la ${slot}. Por favor, contacta a la clínica directamente para más opciones.`,
+        noAvailabilityForSlotSuggestingAlternative: (searchedBlock, alternativeBlock) => {
+            const blockSpanish = searchedBlock === 'morning' ? 'la mañana' : 'la tarde';
+            const alternativeBlockSpanish = alternativeBlock === 'morning' ? 'la mañana' : 'la tarde';
+            return `Lo siento, no encontré un horario disponible cercano en ${blockSpanish}. ¿Te gustaría que buscara un espacio en ${alternativeBlockSpanish}? Responde *1* para ${alternativeBlockSpanish} o elige otro día escribiendo 'menu'.`;
+        },
         timeNotAvailable: "Lo siento, esa hora tampoco está disponible. Por favor, elige otra hora o escribe *'menu'* para empezar de nuevo.",
+        suggestAlternativeTimes: (slots) => {
+            const slotsText = slots.map((slot, index) => `*${index + 1}.* ${slot.toLocaleTimeString('es-CO', { timeStyle: 'short' })}`).join('\n');
+            return `Entendido. Aquí tienes otras opciones disponibles:\n\n${slotsText}\n\nPor favor, responde con el número de la opción que prefieres.`;
+        },
+        noMoreSlots: "Lo siento, no encontré más horarios disponibles para hoy. Por favor, intenta agendar para otro día escribiendo 'menu'.",
         confirmation: (templates, patientName, service, clinicName, doctorName, confirmationDate) => {
             if (templates.confirmation) {
                 return templates.confirmation

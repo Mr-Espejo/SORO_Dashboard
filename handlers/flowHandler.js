@@ -5,7 +5,7 @@ const { getServicesByClinic } = require('../services/firestoreService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const { getConversationState, updateConversationState, deleteConversationState } = require('../services/conversationService');
 const responses = require('../utils/responses');
-const { getNextAvailableDays, bookAppointment } = require('./flowHelpers');
+const { getNextAvailableDays, bookAppointment, findNextAvailableSlots } = require('./flowHelpers');
 
 async function handleConversationFlow(clinicId, msg, normalizedMessage, conversation, templates, clinicProfile) {
     let responseMessage = "";
@@ -88,77 +88,85 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             }
             break;
         
-        case 'awaiting_time_slot_choice':
+        case 'awaiting_time_slot_choice': {
             const slotChoice = userMessage.trim().toLowerCase();
-            let chosenHour;
+            let timeBlock;
             if (slotChoice === '1' || slotChoice.includes('mañana')) {
-                chosenHour = 9; // 9 AM
+                timeBlock = 'morning';
             } else if (slotChoice === '2' || slotChoice.includes('tarde')) {
-                chosenHour = 14; // 2 PM
+                timeBlock = 'afternoon';
             } else {
                 responseMessage = responses.general.invalidTimeSlot;
                 await msg.reply(responseMessage);
                 return;
             }
-
-            const chosenDateObj = new Date(currentAppointmentData.chosenDate);
-            chosenDateObj.setHours(chosenHour, 0, 0, 0);
-
-            const durationInMinutes = currentAppointmentData.duration || 30;
-            let finalAppointmentTime = null;
-            let attempts = 0;
-            const maxAttempts = 12;
-
-            while (attempts < maxAttempts) {
-                const endDateObj = new Date(chosenDateObj.getTime() + durationInMinutes * 60 * 1000);
-                const isAvailable = await appointmentService.checkAvailability(clinicId, currentAppointmentData.doctor.id, chosenDateObj, endDateObj);
-                if (isAvailable) {
-                    finalAppointmentTime = new Date(chosenDateObj);
-                    break;
-                }
-                chosenDateObj.setMinutes(chosenDateObj.getMinutes() + 15);
-                attempts++;
-            }
-
-            if (finalAppointmentTime) {
-                 // Guardar como ISO strings para consistencia en Firestore
-                 currentAppointmentData.startDateTime = finalAppointmentTime.toISOString();
-                 currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + durationInMinutes * 60 * 1000).toISOString();
-                 
-                 responseMessage = responses.scheduling.confirmFinalTime(finalAppointmentTime);
-                 await updateConversationState(clinicId, userPhone, 'awaiting_final_confirmation', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+        
+            const chosenDate = new Date(currentAppointmentData.chosenDate);
+            const duration = currentAppointmentData.duration || 30;
+            const doctorId = currentAppointmentData.doctor.id;
+        
+            const firstAvailableSlot = await findNextAvailableSlots(clinicId, doctorId, chosenDate, duration, timeBlock, 1);
+        
+            if (firstAvailableSlot.length > 0) {
+                const finalAppointmentTime = firstAvailableSlot[0];
+                currentAppointmentData.startDateTime = finalAppointmentTime.toISOString();
+                currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + duration * 60 * 1000).toISOString();
+        
+                responseMessage = responses.scheduling.confirmFinalTime(finalAppointmentTime);
+                await updateConversationState(clinicId, userPhone, 'awaiting_final_confirmation', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
-                responseMessage = responses.scheduling.noAvailabilityForSlot(slotChoice.includes('mañana') ? 'mañana' : 'tarde');
-                await deleteConversationState(clinicId, userPhone);
+                const alternativeBlock = timeBlock === 'morning' ? 'afternoon' : 'morning';
+                responseMessage = responses.scheduling.noAvailabilityForSlotSuggestingAlternative(timeBlock, alternativeBlock);
+                await updateConversationState(clinicId, userPhone, 'awaiting_time_slot_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             }
             break;
+        }
             
-        case 'awaiting_final_confirmation':
-            if (normalizedMessage === 'si' || normalizedMessage === 'sí') {
+        case 'awaiting_final_confirmation': {
+            const userConfirms = normalizedMessage === 'si' || normalizedMessage === 'sí';
+            const userRejects = normalizedMessage === 'no';
+
+            if (userConfirms) {
                 responseMessage = await bookAppointment(clinicId, userPhone, conversation.appointmentData, templates, clinicProfile);
                 await deleteConversationState(clinicId, userPhone);
-            } else {
-                const extractedTime = await geminiService.extractDateTime(userMessage);
-                if (extractedTime.dateTime) {
-                    const newProposedDate = new Date(extractedTime.dateTime);
-                    const durationInMinutes = conversation.appointmentData.duration || 30;
-                    const newProposedEndDate = new Date(newProposedDate.getTime() + durationInMinutes * 60 * 1000);
-                    
-                    const isAvailable = await appointmentService.checkAvailability(clinicId, conversation.appointmentData.doctor.id, newProposedDate, newProposedEndDate);
-                    
-                    if (isAvailable) {
-                        currentAppointmentData.startDateTime = newProposedDate.toISOString();
-                        currentAppointmentData.endDateTime = newProposedEndDate.toISOString();
-                        responseMessage = await bookAppointment(clinicId, userPhone, currentAppointmentData, templates, clinicProfile);
-                        await deleteConversationState(clinicId, userPhone);
-                    } else {
-                        responseMessage = responses.scheduling.timeNotAvailable;
-                    }
+            } else if (userRejects) {
+                const { chosenDate, duration, doctor, startDateTime } = conversation.appointmentData;
+                const searchDate = new Date(chosenDate);
+                const searchFrom = new Date(startDateTime);
+                
+                const nextSlots = await findNextAvailableSlots(clinicId, doctor.id, searchDate, duration, 'any', 4, searchFrom);
+
+                if (nextSlots.length > 0) {
+                    currentAppointmentData.alternativeSlots = nextSlots.map(d => d.toISOString());
+                    responseMessage = responses.scheduling.suggestAlternativeTimes(nextSlots);
+                    await updateConversationState(clinicId, userPhone, 'awaiting_alternative_time_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
                 } else {
-                    responseMessage = responses.general.unclearConfirmation;
+                    responseMessage = responses.scheduling.noMoreSlots;
+                    await deleteConversationState(clinicId, userPhone);
                 }
+            } else {
+                responseMessage = responses.general.unclearConfirmation;
             }
             break;
+        }
+
+        case 'awaiting_alternative_time_choice': {
+            const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
+            if (conversation.appointmentData.alternativeSlots && conversation.appointmentData.alternativeSlots[choiceIndex]) {
+                const chosenSlot = conversation.appointmentData.alternativeSlots[choiceIndex];
+                const duration = conversation.appointmentData.duration || 30;
+
+                currentAppointmentData.startDateTime = new Date(chosenSlot).toISOString();
+                currentAppointmentData.endDateTime = new Date(new Date(chosenSlot).getTime() + duration * 60 * 1000).toISOString();
+                
+                responseMessage = await bookAppointment(clinicId, userPhone, currentAppointmentData, templates, clinicProfile);
+                await deleteConversationState(clinicId, userPhone);
+            } else {
+                responseMessage = responses.general.invalidOption;
+            }
+            break;
+        }
+
         default:
              responseMessage = responses.general.error;
              await deleteConversationState(clinicId, userPhone);
@@ -171,5 +179,3 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
 }
 
 module.exports = { handleConversationFlow };
-
-    

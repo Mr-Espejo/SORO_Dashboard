@@ -25,7 +25,7 @@ async function getConversationState(clinicId, userPhone) {
         const hoursDiff = (now - lastUpdate) / (1000 * 60 * 60);
         
         if (hoursDiff > CONVERSATION_TTL_HOURS) {
-            await deleteConversationState(userPhone, clinicId);
+            await deleteConversationState(clinicId, userPhone);
             return null;
         }
 

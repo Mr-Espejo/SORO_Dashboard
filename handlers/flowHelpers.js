@@ -59,9 +59,58 @@ async function bookAppointment(clinicId, userPhone, appointmentData, templates, 
 }
 
 
+async function findNextAvailableSlots(clinicId, doctorId, date, duration, timeBlock, limit = 1, startAfter = null) {
+    const availableSlots = [];
+    const baseDate = new Date(date);
+    
+    let searchStartHour = 9; // 9 AM
+    let searchEndHour = 18;  // 6 PM (appointment can start at 17:59 at the latest)
+
+    if (timeBlock === 'morning') {
+        searchEndHour = 12;
+    } else if (timeBlock === 'afternoon') {
+        searchStartHour = 14;
+    }
+
+    const currentSlot = startAfter ? new Date(startAfter) : new Date(baseDate);
+    if (!startAfter) {
+         currentSlot.setHours(searchStartHour, 0, 0, 0);
+    } else {
+        // Start searching 15 mins after the previously proposed slot
+        currentSlot.setMinutes(currentSlot.getMinutes() + 15);
+    }
+
+    while (availableSlots.length < limit) {
+        const currentHour = currentSlot.getHours();
+        if (currentHour >= searchEndHour) {
+            break; // End of search window
+        }
+
+        const endSlot = new Date(currentSlot.getTime() + duration * 60 * 1000);
+
+        // Check if the proposed slot is within the valid range for the time block
+        if (timeBlock === 'morning' && endSlot.getHours() >= 12 && endSlot.getMinutes() > 0) {
+            currentSlot.setMinutes(currentSlot.getMinutes() + 15);
+            continue;
+        }
+        if (timeBlock === 'afternoon' && endSlot.getHours() >= 18 && endSlot.getMinutes() > 0) {
+            break;
+        }
+
+        const isAvailable = await appointmentService.checkAvailability(clinicId, doctorId, currentSlot, endSlot);
+        if (isAvailable) {
+            availableSlots.push(new Date(currentSlot));
+        }
+
+        currentSlot.setMinutes(currentSlot.getMinutes() + 15);
+    }
+    return availableSlots;
+}
+
+
+
 module.exports = {
     getNextAvailableDays,
-    bookAppointment
+    bookAppointment,
+    findNextAvailableSlots,
 };
-
-    
