@@ -190,6 +190,7 @@ function toServiceClient(service: Service): ServiceClient {
         clinicId: service.clinicId,
         name: service.name,
         description: service.description,
+        duration: service.duration,
         createdAt: service.createdAt.toDate().toISOString(),
         updatedAt: service.updatedAt.toDate().toISOString(),
     };
@@ -727,5 +728,3 @@ export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'cre
     });
     return docRef.id;
 }
-
-    

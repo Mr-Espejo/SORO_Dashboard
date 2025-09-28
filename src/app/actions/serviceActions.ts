@@ -8,11 +8,12 @@ import {
   getServicesByClinic as getServicesByClinicService,
   deleteService as deleteServiceService,
 } from '@/services/firestoreService';
-import type { ServiceClient } from '@/types/firestore';
+import type { ServiceClient, ServiceCreateInput } from '@/types/firestore';
 
 const ServiceCreateSchema = z.object({
   name: z.string().min(3, "El nombre del servicio es requerido (mín. 3 caracteres).").max(100, "El nombre no puede exceder 100 caracteres."),
   description: z.string().max(300, "La descripción no puede exceder 300 caracteres.").optional(),
+  duration: z.coerce.number().positive("La duración debe ser un número positivo.").optional(),
 });
 
 interface CreateServiceResult {
@@ -23,7 +24,7 @@ interface CreateServiceResult {
 }
 
 export async function createServiceAction(
-  input: { name: string; description?: string },
+  input: ServiceCreateInput,
   callingUserId: string
 ): Promise<CreateServiceResult> {
   if (!callingUserId) {

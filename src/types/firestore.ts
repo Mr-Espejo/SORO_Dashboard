@@ -286,6 +286,7 @@ export interface Service {
   clinicId: string;
   name: string;
   description?: string;
+  duration?: number;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -299,7 +300,7 @@ export interface ServiceClient extends Omit<Service, 'id' | 'createdAt' | 'updat
 export type ServiceCreateInput = Omit<Service, 'id' | 'clinicId' | 'createdAt' | 'updatedAt'>;
 
 // New types for conversation tracking
-export type ConversationState = 'awaiting_email' | 'awaiting_service' | 'awaiting_doctor_choice' | 'awaiting_datetime' | 'idle';
+export type ConversationState = 'awaiting_email' | 'awaiting_service' | 'awaiting_doctor_choice' | 'awaiting_datetime' | 'idle' | 'awaiting_service_choice' | 'awaiting_day_choice' | 'awaiting_time_slot_choice' ;
 
 export interface BotConversation {
     id?: string; // Corresponds to userPhone
@@ -309,6 +310,7 @@ export interface BotConversation {
     state: ConversationState;
     lastMessage: string;
     lastMessageTimestamp: Timestamp;
+    appointmentData?: any;
 }
 
 export interface BotConversationClient extends Omit<BotConversation, 'id' | 'lastMessageTimestamp'> {
@@ -325,5 +327,3 @@ export interface ManualReply {
     createdAt: Timestamp;
     status: 'pending' | 'sent' | 'failed';
 }
-
-    

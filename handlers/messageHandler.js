@@ -192,17 +192,18 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             let chosenService = null;
 
             if (services[choiceIndex]) {
-                chosenService = services[choiceIndex].name;
+                chosenService = services[choiceIndex];
             } else {
                 const lowerUserMessage = userMessage.toLowerCase().trim();
                 const foundService = services.find(s => s.name.toLowerCase() === lowerUserMessage);
                 if (foundService) {
-                    chosenService = foundService.name;
+                    chosenService = foundService;
                 }
             }
 
             if (chosenService) {
-                currentAppointmentData.service = chosenService;
+                currentAppointmentData.service = chosenService.name;
+                currentAppointmentData.duration = chosenService.duration || 30; // Leer duración, default a 30.
                 const doctors = await appointmentService.getAvailableDoctors(clinicId);
                 if (doctors.length === 0) {
                      responseMessage = "Lo siento, no hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.";
@@ -295,10 +296,8 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             if (finalAppointmentTime) {
                  currentAppointmentData.startDateTime = finalAppointmentTime;
                  
-                 let durationInMinutes = 60; // Default duration
-                 if (currentAppointmentData.service.toLowerCase().includes('ortodoncia')) {
-                     durationInMinutes = 15;
-                 }
+                 const durationInMinutes = currentAppointmentData.duration || 30; // Usar la duración guardada, fallback a 30
+                 
                  currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + durationInMinutes * 60 * 1000);
                  
                  const appointmentDetails = {
@@ -346,7 +345,8 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             const isAvailable = await appointmentService.checkAvailability(clinicId, currentAppointmentData.doctor.id, new Date(extractedTime.dateTime));
             if (isAvailable) {
                 currentAppointmentData.startDateTime = new Date(extractedTime.dateTime);
-                currentAppointmentData.endDateTime = new Date(currentAppointmentData.startDateTime.getTime() + 60 * 60 * 1000); 
+                const durationInMinutes = currentAppointmentData.duration || 60; // Usar duración, fallback a 60
+                currentAppointmentData.endDateTime = new Date(currentAppointmentData.startDateTime.getTime() + durationInMinutes * 60 * 1000); 
                 
                 const appointmentDetails = {
                     patientId: currentAppointmentData.patientId,
@@ -386,6 +386,3 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
-
-    
-    

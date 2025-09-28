@@ -15,14 +15,16 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Loader2, ArrowLeft, Stethoscope, PlusCircle, Trash2 } from 'lucide-react';
+import { Loader2, ArrowLeft, Stethoscope, PlusCircle, Trash2, Clock } from 'lucide-react';
 
 const ServiceCreateSchema = z.object({
     name: z.string().min(3, "El nombre es requerido (mín. 3 caracteres).").max(100),
     description: z.string().max(300, "La descripción no puede exceder 300 caracteres.").optional(),
+    duration: z.coerce.number().positive().optional(),
 });
 
 type ServiceFormValues = z.infer<typeof ServiceCreateSchema>;
@@ -36,7 +38,7 @@ export default function ManageServicesPage() {
 
     const form = useForm<ServiceFormValues>({
         resolver: zodResolver(ServiceCreateSchema),
-        defaultValues: { name: '', description: '' },
+        defaultValues: { name: '', description: '', duration: 30 },
     });
 
     const fetchServices = React.useCallback(async () => {
@@ -97,7 +99,7 @@ export default function ManageServicesPage() {
                 <CardHeader>
                     <CardTitle>Añadir Nuevo Servicio</CardTitle>
                     <CardDescription>
-                        Define los servicios que ofreces. Estos aparecerán en el formulario de agendamiento.
+                        Define los servicios que ofreces. Estos aparecerán en el formulario de agendamiento y el bot los usará.
                     </CardDescription>
                 </CardHeader>
                 <Form {...form}>
@@ -110,6 +112,29 @@ export default function ManageServicesPage() {
                                     <FormMessage />
                                 </FormItem>
                             )} />
+                             <FormField
+                                control={form.control}
+                                name="duration"
+                                render={({ field }) => (
+                                    <FormItem>
+                                    <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4" />Duración Estimada</FormLabel>
+                                    <Select onValueChange={field.onChange} defaultValue={String(field.value)}>
+                                        <FormControl>
+                                        <SelectTrigger>
+                                            <SelectValue placeholder="Selecciona una duración" />
+                                        </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="15">15 minutos</SelectItem>
+                                            <SelectItem value="30">30 minutos</SelectItem>
+                                            <SelectItem value="45">45 minutos</SelectItem>
+                                            <SelectItem value="60">60 minutos</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                    </FormItem>
+                                )}
+                                />
                             <FormField control={form.control} name="description" render={({ field }) => (
                                 <FormItem>
                                     <FormLabel>Descripción Breve (Opcional)</FormLabel>
@@ -151,7 +176,10 @@ export default function ManageServicesPage() {
                                 {services.map(service => (
                                     <Card key={service.id} className="w-full">
                                         <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                            <CardTitle className="text-base">{service.name}</CardTitle>
+                                            <div>
+                                               <CardTitle className="text-base">{service.name}</CardTitle>
+                                               {service.duration && <CardDescription>{service.duration} min</CardDescription>}
+                                            </div>
                                             <AlertDialog>
                                                 <AlertDialogTrigger asChild>
                                                     <Button variant="ghost" size="icon">
@@ -186,6 +214,7 @@ export default function ManageServicesPage() {
                                         <TableRow>
                                             <TableHead>Nombre</TableHead>
                                             <TableHead>Descripción</TableHead>
+                                            <TableHead>Duración</TableHead>
                                             <TableHead className="text-right">Acciones</TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -194,6 +223,7 @@ export default function ManageServicesPage() {
                                             <TableRow key={service.id}>
                                                 <TableCell className="font-medium">{service.name}</TableCell>
                                                 <TableCell className="min-w-[200px] max-w-xs truncate">{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
+                                                <TableCell>{service.duration ? `${service.duration} min` : <span className="text-muted-foreground">N/A</span>}</TableCell>
                                                 <TableCell className="text-right">
                                                     <AlertDialog>
                                                         <AlertDialogTrigger asChild>
