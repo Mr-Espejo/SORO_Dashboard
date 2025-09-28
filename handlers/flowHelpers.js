@@ -29,14 +29,18 @@ function getNextAvailableDays(doctor) {
 }
 
 async function bookAppointment(clinicId, userPhone, appointmentData, templates, clinicProfile) {
+    // Ensure that startDateTime and endDateTime are Date objects before passing them
+    const startDateTime = new Date(appointmentData.startDateTime);
+    const endDateTime = new Date(appointmentData.endDateTime);
+
     const appointmentDetails = {
         patientId: appointmentData.patientId,
         patientName: appointmentData.patientName,
         staffId: appointmentData.doctor.id,
         staffName: appointmentData.doctor.name,
         service: appointmentData.service,
-        startDateTime: appointmentData.startDateTime,
-        endDateTime: appointmentData.endDateTime,
+        startDateTime: startDateTime,
+        endDateTime: endDateTime,
     };
 
     const createdAppointment = await appointmentService.createAppointment(clinicId, appointmentDetails);

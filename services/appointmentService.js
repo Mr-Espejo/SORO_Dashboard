@@ -71,6 +71,12 @@ async function checkAvailability(clinicId, doctorId, desiredStartDateTime, desir
  * Crea un nuevo documento de cita en Firestore.
  */
 async function createAppointment(clinicId, details) {
+    // Robust validation to ensure dates are valid Date objects.
+    if (!(details.startDateTime instanceof Date) || isNaN(details.startDateTime) || !(details.endDateTime instanceof Date) || isNaN(details.endDateTime)) {
+        console.error('(appointmentService) createAppointment: Fechas inválidas recibidas.', details);
+        throw new Error("No se pudo crear la cita debido a fechas inválidas.");
+    }
+    
     const appointmentsRef = db.collection('appointments');
     const now = Timestamp.now();
 
