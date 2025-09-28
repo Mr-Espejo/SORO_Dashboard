@@ -44,16 +44,16 @@ async function handleMessage(clinicId, msg) {
 
     const userPhone = msg.from.split('@')[0];
     const whatsAppName = msg._data.notifyName || '';
-    const conversation = await getConversationState(clinicId, userPhone);
-    const currentState = conversation?.state;
-    const isInteractiveReply = msg.type === 'interactive' && msg.interactiveReply;
-    const userMessage = isInteractiveReply ? msg.interactiveReply.title : msg.body;
-
-    const templates = await getMessageTemplates(clinicId);
-    const clinicProfile = await getClinicProfile(clinicId);
+    const userMessage = msg.body;
     const lowerCaseMessage = userMessage.toLowerCase().trim();
 
-    // --- Manejo de comandos explícitos ---
+    const conversation = await getConversationState(clinicId, userPhone);
+    const currentState = conversation?.state;
+    
+    const templates = await getMessageTemplates(clinicId);
+    const clinicProfile = await getClinicProfile(clinicId);
+
+    // --- Manejo de comandos explícitos PRIMERO ---
     if (lowerCaseMessage === 'menu') {
         const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Preguntar otra cosa"*`;
         await msg.reply(menuText);
@@ -61,6 +61,7 @@ async function handleMessage(clinicId, msg) {
     }
 
     if (lowerCaseMessage === 'agendar cita') {
+        // Directamente iniciamos el flujo de agendamiento
         return handleIntent(clinicId, msg, 'schedule_appointment', userPhone, whatsAppName, templates, clinicProfile, conversation);
     }
     
@@ -75,11 +76,11 @@ async function handleMessage(clinicId, msg) {
         return await handleConversationFlow(clinicId, msg, userPhone, conversation, templates, clinicProfile);
     }
 
-    // --- Detección de intención para nuevos mensajes ---
+    // --- Detección de intención para nuevos mensajes (si no es un comando explícito) ---
     const intentResult = await geminiService.routeUserIntent(userMessage);
     const intent = intentResult.intent || 'other';
 
-    await handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation);
+    return handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation);
 }
 
 async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation) {
@@ -98,8 +99,6 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
     const currentPatientId = conversation?.patientId || patientId;
     const currentPatientName = conversation?.patientName || whatsAppName;
 
-    await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
-    
     switch (intent) {
         case 'faq':
             const kbRef = db.collection('knowledgeBases').doc(clinicId);
@@ -107,6 +106,7 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
             const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "No se ha proporcionado base de conocimientos.";
             responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, msg.body);
             statsToIncrement.faqsAnswered = true;
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
             break;
         
         case 'schedule_appointment':
@@ -139,17 +139,21 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
               ? templates.greeting.replace('{paciente}', currentPatientName).replace('{clinica}', clinicProfile.name)
               : `¡Hola, ${currentPatientName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy?`;
             responseMessage += "\n\nPuedes escribir 'menu' para ver las opciones.";
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
             break;
 
         case 'other':
         default:
             responseMessage = "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o escribe 'menu' para ver las opciones disponibles.";
             statsToIncrement.escalations = true;
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
             break;
     }
     
     await msg.reply(responseMessage);
-    await updateChatbotStats(clinicId, statsToIncrement);
+    if(Object.keys(statsToIncrement).length > 0) {
+        await updateChatbotStats(clinicId, statsToIncrement);
+    }
 }
 
 
@@ -251,3 +255,5 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
+
+    
