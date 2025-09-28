@@ -110,26 +110,14 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
             break;
         
         case 'schedule_appointment':
-            const patientData = await db.collection('patients').doc(currentPatientId).get();
-            if (!patientData.exists) {
-                await msg.reply("No pude encontrarte en nuestros registros. Por favor, contacta a la clínica.");
-                return;
-            }
-            const patientEmail = patientData.data().contact?.email;
-
             const appointmentDetails = {
                 patientId: currentPatientId,
                 patientName: currentPatientName,
                 clinicId: clinicId,
             };
             
-            if (!patientEmail) {
-                await updateConversationState(clinicId, userPhone, 'awaiting_email', msg.body, currentPatientId, currentPatientName, appointmentDetails);
-                responseMessage = "¡Perfecto! Para agendar tu cita, primero necesito tu correo electrónico, por favor.";
-            } else {
-                await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, currentPatientId, currentPatientName, appointmentDetails);
-                responseMessage = `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
-            }
+            await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, currentPatientId, currentPatientName, appointmentDetails);
+            responseMessage = `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
             break;
 
         case 'greeting':
@@ -162,19 +150,6 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
     const userMessage = msg.body;
 
     switch (state) {
-        case 'awaiting_email':
-            const email = userMessage.trim();
-            if (/\S+@\S+\.\S+/.test(email)) {
-                if(currentAppointmentData.patientId) {
-                    await db.collection('patients').doc(currentAppointmentData.patientId).update({ 'contact.email': email });
-                }
-                responseMessage = "¡Gracias! Tu correo ha sido guardado. Ahora, ¿qué servicio o tratamiento te gustaría agendar?";
-                await updateConversationState(clinicId, userPhone, 'awaiting_service', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
-            } else {
-                responseMessage = "Parece que eso no es un correo válido. Por favor, envíame tu correo electrónico.";
-            }
-            break;
-
         case 'awaiting_service':
             currentAppointmentData.service = userMessage.trim();
             const doctors = await appointmentService.getAvailableDoctors(clinicId);
