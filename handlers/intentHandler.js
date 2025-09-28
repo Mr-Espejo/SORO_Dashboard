@@ -1,0 +1,98 @@
+
+const { db } = require('../config/firebase');
+const geminiService = require('../services/geminiService');
+const { getServicesByClinic } = require('../services/firestoreService');
+const { handlePatientRegistration } = require('../services/registrationService');
+const { updateChatbotStats } = require('../utils/statsUpdater');
+const { updateConversationState } = require('../services/conversationService');
+const responses = require('../utils/responses');
+
+// --- Intent Router ---
+
+async function handleIntent(clinicId, msg, intent, templates, clinicProfile, conversation) {
+    const userPhone = msg.from.split('@')[0];
+    const whatsAppName = msg._data.notifyName || '';
+
+    const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
+    const patientId = registrationResult.patientId;
+
+    if (!patientId) {
+        console.error(`(intentHandler) CRITICAL: No se pudo obtener o crear un patientId para el teléfono ${userPhone}.`);
+        await msg.reply(responses.general.error);
+        return;
+    }
+
+    let responseMessage = "";
+    const statsToIncrement = {};
+    
+    const currentPatientId = conversation?.patientId || patientId;
+    const currentPatientName = conversation?.patientName || whatsAppName;
+
+    // Manejo de Comandos directos y de intención
+    switch (intent) {
+        case 'menu':
+            responseMessage = responses.commands.menu(clinicProfile.name);
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            break;
+
+        case 'preguntar otra cosa':
+            responseMessage = responses.commands.askAnything;
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            break;
+        
+        case 'agendar cita':
+        case 'schedule_appointment':
+            const services = await getServicesByClinic(clinicId);
+            if (!services || services.length === 0) {
+                responseMessage = responses.scheduling.noServices;
+                await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+                break;
+            }
+
+            const appointmentDetails = {
+                patientId: currentPatientId,
+                patientName: currentPatientName,
+                clinicId: clinicId,
+            };
+
+            responseMessage = responses.scheduling.selectService(currentPatientName, services);
+            await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', msg.body, currentPatientId, currentPatientName, appointmentDetails);
+            break;
+            
+        case 'faq':
+        case 'ask_treatment':
+        case 'ask_info':
+            const kbRef = db.collection('knowledgeBases').doc(clinicId);
+            const kbDoc = await kbRef.get();
+            const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "No se ha proporcionado base de conocimientos.";
+            responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, msg.body);
+            statsToIncrement.faqsAnswered = true;
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            break;
+        
+        case 'manage_appointment':
+            responseMessage = responses.managing.notAvailable;
+            statsToIncrement.escalations = true;
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            break;
+        
+        case 'greeting':
+            responseMessage = responses.general.greeting(templates, currentPatientName, clinicProfile.name);
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            break;
+
+        case 'other':
+        default:
+            responseMessage = responses.general.unrecognized;
+            statsToIncrement.escalations = true;
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            break;
+    }
+    
+    await msg.reply(responseMessage);
+    if(Object.keys(statsToIncrement).length > 0) {
+        await updateChatbotStats(clinicId, statsToIncrement);
+    }
+}
+
+module.exports = { handleIntent };

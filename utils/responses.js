@@ -1,0 +1,67 @@
+
+const responses = {
+    general: {
+        error: "Lo siento, tuve un problema al procesar tu solicitud. Por favor, intenta de nuevo o contacta directamente a la clínica.",
+        greeting: (templates, patientName, clinicName) => {
+            let message = templates.greeting
+              ? templates.greeting.replace('{paciente}', patientName).replace('{clinica}', clinicName)
+              : `¡Hola, ${patientName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy?`;
+            message += "\n\nPuedes escribir *'menu'* para ver las opciones.";
+            return message;
+        },
+        unrecognized: "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o escribe *'menu'* para ver las opciones disponibles.",
+        invalidOption: "Opción no válida. Por favor, elige un *número* de la lista o escribe el *nombre exacto*.",
+        invalidTimeSlot: "Opción no válida. Por favor, elige *'1'* para la mañana o *'2'* para la tarde.",
+        unclearConfirmation: "No entendí tu respuesta. Por favor, responde 'sí' para confirmar, o indica una hora específica. Para reiniciar, escribe *'menu'*.",
+    },
+    commands: {
+        menu: (clinicName) => `Hola, soy SORO™, tu asistente virtual en ${clinicName || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Consultar tratamientos"*\n- *"Ya tengo una cita"*\n- *"Preguntar otra cosa"*`,
+        askAnything: "Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.",
+    },
+    managing: {
+        notAvailable: "Por ahora, para gestionar tu cita (reprogramar, cancelar o consultar), por favor, contacta directamente a la clínica. ¡Pronto podrás hacerlo desde aquí!",
+    },
+    scheduling: {
+        noServices: "Lo siento, no hay servicios disponibles para agendar en este momento. Por favor, contacta directamente a la clínica.",
+        selectService: (patientName, services) => {
+            const serviceListText = services.map((s, i) => `*${i + 1}.* ${s.name}`).join('\n');
+            return `¡Hola, ${patientName}! Qué bueno verte. ¿Cuál de los siguientes servicios te gustaría agendar?\n\n${serviceListText}\n\nPor favor, responde con el *número* o el *nombre* del servicio.`;
+        },
+        noDoctors: "Lo siento, no hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.",
+        noAvailabilityForDoctor: (doctorName) => `El Dr. *${doctorName}* no tiene días disponibles próximamente. Por favor, contacta a la clínica.`,
+        selectDay: (service, doctorName, days) => {
+            const daysListText = days.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
+            return `Perfecto. Tu cita para *"${service}"* será con *${doctorName}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
+        },
+        selectDoctor: (doctors) => {
+            const doctorListText = doctors.map((d, i) => `*${i + 1}.* ${d.name} (${d.specialty})`).join('\n');
+            return `Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n${doctorListText}\n\nPor favor, responde con el *número* del doctor.`;
+        },
+        selectDayWithDoctor: (doctorName, days) => {
+            const daysListText = days.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
+            return `¡Excelente elección! Agendaremos con *${doctorName}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
+        },
+        selectTimeSlot: "¿En qué horario prefieres tu cita?\n\n*1.* Mañana (9am - 12pm)\n*2.* Tarde (2pm - 6pm)\n\nPor favor, responde con el *número* de la opción.",
+        confirmFinalTime: (finalAppointmentTime) => {
+            const formattedTime = finalAppointmentTime.toLocaleTimeString('es-CO', { timeStyle: 'short' });
+            return `¡Perfecto! Encontré un espacio disponible para ti a las *${formattedTime}*. ¿Confirmas la cita a esta hora?\n\nResponde *"sí"* para confirmar, o si prefieres, indícame otra hora.`;
+        },
+        noAvailabilityForSlot: (slot) => `Lo siento, no encontré un horario disponible cercano en la ${slot}. Por favor, contacta a la clínica directamente para más opciones.`,
+        timeNotAvailable: "Lo siento, esa hora tampoco está disponible. Por favor, elige otra hora o escribe *'menu'* para empezar de nuevo.",
+        confirmation: (templates, patientName, service, clinicName, doctorName, confirmationDate) => {
+            if (templates.confirmation) {
+                return templates.confirmation
+                    .replace('{paciente}', patientName)
+                    .replace('{servicio}', service)
+                    .replace('{clinica}', clinicName)
+                    .replace('{doctor}', doctorName)
+                    .replace('{fecha}', confirmationDate.toLocaleDateString('es-CO', { dateStyle: 'full' }))
+                    .replace('{hora}', confirmationDate.toLocaleTimeString('es-CO', { timeStyle: 'short' }));
+            }
+            const formattedDateTime = confirmationDate.toLocaleString('es-CO', { dateStyle: 'full', timeStyle: 'short' });
+            return `¡Listo, ${patientName}! Tu cita ha sido agendada con ${doctorName} el ${formattedDateTime}. ¡Te esperamos!`;
+        }
+    }
+};
+
+module.exports = responses;

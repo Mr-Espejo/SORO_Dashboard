@@ -1,22 +1,15 @@
 
-
-const { db, FieldValue } = require('../config/firebase');
-const geminiService = require('../services/geminiService');
-const appointmentService = require('../services/appointmentService');
-const { getServicesByClinic } = require('../services/firestoreService');
-const { handlePatientRegistration } = require('../services/registrationService');
-const { updateChatbotStats } = require('../utils/statsUpdater');
+const { getConversationState } = require('../services/conversationService');
 const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
-const { getConversationState, updateConversationState, deleteConversationState } = require('../services/conversationService');
+const { handleIntent } = require('./intentHandler');
+const { handleConversationFlow } = require('./flowHandler');
+const geminiService = require('../services/geminiService');
 
-
-// --- Main Handler ---
 
 async function handleMessage(clinicId, msg) {
     if (msg.fromMe) return;
 
     const userPhone = msg.from.split('@')[0];
-    const whatsAppName = msg._data.notifyName || '';
     const userMessage = msg.body;
     
     // 1. Normalización del texto
@@ -33,341 +26,21 @@ async function handleMessage(clinicId, msg) {
     const clinicProfile = await getClinicProfile(clinicId);
     
     // 3. Manejo de comandos explícitos PRIMERO
-    if (normalizedMessage === 'menu') {
-        const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Consultar tratamientos"*\n- *"Ya tengo una cita"*\n- *"Preguntar otra cosa"*`;
-        await msg.reply(menuText);
-        // Reseteamos el estado a 'idle' para permitir un nuevo flujo si el usuario escribe 'menu' a mitad de algo.
-        await updateConversationState(clinicId, userPhone, 'idle', userMessage, conversation?.patientId, conversation?.patientName, {});
-        return;
-    }
-
-    if (normalizedMessage === 'agendar cita') {
-        // Directamente iniciamos el flujo de agendamiento
-        return handleIntent(clinicId, msg, 'schedule_appointment', userPhone, whatsAppName, templates, clinicProfile, conversation);
+    if (normalizedMessage === 'menu' || normalizedMessage === 'agendar cita' || normalizedMessage === 'preguntar otra cosa') {
+        // Los comandos directos se tratan como una nueva intención
+        return await handleIntent(clinicId, msg, normalizedMessage, templates, clinicProfile, conversation);
     }
     
-    if (normalizedMessage === 'preguntar otra cosa') {
-        await updateConversationState(clinicId, userPhone, 'idle', userMessage, conversation?.patientId, conversation?.patientName, {});
-        await msg.reply("Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.");
-        return;
-    }
-
     // 4. Manejo de flujo de conversación existente
     if (currentState && currentState !== 'idle') {
-        return await handleConversationFlow(clinicId, msg, userPhone, normalizedMessage, conversation, templates, clinicProfile);
+        return await handleConversationFlow(clinicId, msg, normalizedMessage, conversation, templates, clinicProfile);
     }
 
     // 5. Detección de intención para nuevos mensajes
     const intentResult = await geminiService.routeUserIntent(normalizedMessage);
     const intent = intentResult.intent || 'other';
 
-    return handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation);
+    return await handleIntent(clinicId, msg, intent, templates, clinicProfile, conversation);
 }
-
-// --- Intent Router ---
-
-async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation) {
-    const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
-    const patientId = registrationResult.patientId;
-
-    if (!patientId) {
-        console.error(`(messageHandler) CRITICAL: No se pudo obtener o crear un patientId para el teléfono ${userPhone}.`);
-        await msg.reply("Lo siento, tuve un problema al procesar tu solicitud. Por favor, intenta de nuevo o contacta directamente a la clínica.");
-        return;
-    }
-
-    let responseMessage = "";
-    const statsToIncrement = {};
-    
-    // Usar el patientId de la conversación si existe, sino el recién creado/obtenido.
-    const currentPatientId = conversation?.patientId || patientId;
-    const currentPatientName = conversation?.patientName || whatsAppName;
-    
-    switch (intent) {
-        case 'faq':
-        case 'ask_treatment':
-        case 'ask_info':
-            const kbRef = db.collection('knowledgeBases').doc(clinicId);
-            const kbDoc = await kbRef.get();
-            const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "No se ha proporcionado base de conocimientos.";
-            responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, msg.body);
-            statsToIncrement.faqsAnswered = true;
-            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
-            break;
-        
-        case 'manage_appointment':
-            responseMessage = "Por ahora, para gestionar tu cita (reprogramar, cancelar o consultar), por favor, contacta directamente a la clínica. ¡Pronto podrás hacerlo desde aquí!";
-            statsToIncrement.escalations = true;
-            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
-            break;
-        
-        case 'schedule_appointment':
-            const services = await getServicesByClinic(clinicId);
-            if (!services || services.length === 0) {
-                responseMessage = "Lo siento, no hay servicios disponibles para agendar en este momento. Por favor, contacta directamente a la clínica.";
-                await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
-                break;
-            }
-
-            const appointmentDetails = {
-                patientId: currentPatientId,
-                patientName: currentPatientName,
-                clinicId: clinicId,
-            };
-
-            const serviceListText = services.map((s, i) => `*${i + 1}.* ${s.name}`).join('\n');
-            responseMessage = `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Cuál de los siguientes servicios te gustaría agendar?\n\n${serviceListText}\n\nPor favor, responde con el *número* o el *nombre* del servicio.`;
-            
-            await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', msg.body, currentPatientId, currentPatientName, appointmentDetails);
-            break;
-
-        case 'greeting':
-            responseMessage = templates.greeting
-              ? templates.greeting.replace('{paciente}', currentPatientName).replace('{clinica}', clinicProfile.name)
-              : `¡Hola, ${currentPatientName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy?`;
-            responseMessage += "\n\nPuedes escribir *'menu'* para ver las opciones.";
-            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
-            break;
-
-        case 'other':
-        default:
-            responseMessage = "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o escribe *'menu'* para ver las opciones disponibles.";
-            statsToIncrement.escalations = true;
-            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
-            break;
-    }
-    
-    await msg.reply(responseMessage);
-    if(Object.keys(statsToIncrement).length > 0) {
-        await updateChatbotStats(clinicId, statsToIncrement);
-    }
-}
-
-// --- Conversation Flow Handler ---
-
-async function handleConversationFlow(clinicId, msg, userPhone, normalizedMessage, conversation, templates, clinicProfile) {
-    let responseMessage = "";
-    let currentAppointmentData = conversation.appointmentData || {};
-    const state = conversation.state;
-    const userMessage = msg.body;
-
-    switch (state) {
-        case 'awaiting_service_choice':
-            const services = await getServicesByClinic(clinicId);
-            const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
-            let chosenService = null;
-
-            if (services[choiceIndex]) {
-                chosenService = services[choiceIndex];
-            } else {
-                const lowerUserMessage = userMessage.toLowerCase().trim();
-                const foundService = services.find(s => s.name.toLowerCase() === lowerUserMessage);
-                if (foundService) {
-                    chosenService = foundService;
-                }
-            }
-
-            if (chosenService) {
-                currentAppointmentData.service = chosenService.name;
-                currentAppointmentData.duration = chosenService.duration || 30;
-                
-                const doctors = await appointmentService.getAvailableDoctors(clinicId);
-                if (doctors.length === 0) {
-                     responseMessage = "Lo siento, no hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.";
-                     await deleteConversationState(userPhone);
-                } else if (doctors.length === 1) {
-                    currentAppointmentData.doctor = doctors[0];
-                    const nextDays = getNextAvailableDays(doctors[0]);
-                    if (nextDays.length === 0) {
-                        responseMessage = `El Dr. *${doctors[0].name}* no tiene días disponibles próximamente. Por favor, contacta a la clínica.`;
-                        await deleteConversationState(userPhone);
-                    } else {
-                        currentAppointmentData.availableDays = nextDays.map(d => ({ label: d.label, date: d.date.toISOString() }));
-                        const daysListText = nextDays.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
-                        responseMessage = `Perfecto. Tu cita para *"${currentAppointmentData.service}"* será con *${doctors[0].name}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
-                        await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
-                    }
-                } else {
-                    const doctorListText = doctors.map((d, i) => `*${i + 1}.* ${d.name} (${d.specialty})`).join('\n');
-                    responseMessage = `Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n${doctorListText}\n\nPor favor, responde con el *número* del doctor.`;
-                    await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
-                }
-            } else {
-                responseMessage = "Opción no válida. Por favor, elige un *número* de la lista o escribe el *nombre exacto* del servicio.";
-            }
-            break;
-
-        case 'awaiting_doctor_choice':
-            const choice = parseInt(userMessage.trim(), 10) - 1;
-            const availableDoctors = await appointmentService.getAvailableDoctors(clinicId);
-            if (availableDoctors[choice]) {
-                currentAppointmentData.doctor = availableDoctors[choice];
-                const nextDays = getNextAvailableDays(availableDoctors[choice]);
-                if (nextDays.length === 0) {
-                    responseMessage = `El Dr. *${availableDoctors[choice].name}* no tiene días disponibles próximamente. Por favor, contacta a la clínica.`;
-                    await deleteConversationState(userPhone);
-                } else {
-                    currentAppointmentData.availableDays = nextDays.map(d => ({ label: d.label, date: d.date.toISOString() }));
-                    const daysListText = nextDays.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
-                    responseMessage = `¡Excelente elección! Agendaremos con *${currentAppointmentData.doctor.name}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
-                    await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
-                }
-            } else {
-                responseMessage = "Opción no válida. Por favor, elige un *número* de la lista.";
-            }
-            break;
-        
-        case 'awaiting_day_choice':
-            const dayChoiceIndex = parseInt(userMessage.trim(), 10) - 1;
-            if (conversation.appointmentData.availableDays && conversation.appointmentData.availableDays[dayChoiceIndex]) {
-                currentAppointmentData.chosenDate = conversation.appointmentData.availableDays[dayChoiceIndex].date;
-                responseMessage = "¿En qué horario prefieres tu cita?\n\n*1.* Mañana (9am - 12pm)\n*2.* Tarde (2pm - 6pm)\n\nPor favor, responde con el *número* de la opción.";
-                await updateConversationState(clinicId, userPhone, 'awaiting_time_slot_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
-            } else {
-                responseMessage = "Opción no válida. Por favor, elige un *número* de la lista de días.";
-            }
-            break;
-        
-        case 'awaiting_time_slot_choice':
-            const slotChoice = userMessage.trim().toLowerCase();
-            let chosenHour;
-            if (slotChoice === '1' || slotChoice.includes('mañana')) {
-                chosenHour = 9; // 9 AM
-            } else if (slotChoice === '2' || slotChoice.includes('tarde')) {
-                chosenHour = 14; // 2 PM
-            } else {
-                responseMessage = "Opción no válida. Por favor, elige *'1'* para la mañana o *'2'* para la tarde.";
-                await msg.reply(responseMessage);
-                return;
-            }
-
-            const chosenDateObj = new Date(currentAppointmentData.chosenDate);
-            chosenDateObj.setHours(chosenHour, 0, 0, 0);
-
-            const durationInMinutes = currentAppointmentData.duration || 30;
-            let finalAppointmentTime = null;
-            let attempts = 0;
-            const maxAttempts = 12; // Buscar en las próximas 3 horas (12 * 15 min)
-
-            while (attempts < maxAttempts) {
-                const endDateObj = new Date(chosenDateObj.getTime() + durationInMinutes * 60 * 1000);
-                const isAvailable = await appointmentService.checkAvailability(clinicId, currentAppointmentData.doctor.id, chosenDateObj, endDateObj);
-                if (isAvailable) {
-                    finalAppointmentTime = new Date(chosenDateObj);
-                    break;
-                }
-                chosenDateObj.setMinutes(chosenDateObj.getMinutes() + 15);
-                attempts++;
-            }
-
-            if (finalAppointmentTime) {
-                 currentAppointmentData.startDateTime = finalAppointmentTime;
-                 currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + durationInMinutes * 60 * 1000);
-                 
-                 const formattedTime = finalAppointmentTime.toLocaleTimeString('es-CO', { timeStyle: 'short' });
-                 responseMessage = `¡Perfecto! Encontré un espacio disponible para ti a las *${formattedTime}*. ¿Confirmas la cita a esta hora?\n\nResponde *"sí"* para confirmar, o si prefieres, indícame otra hora.`;
-                 
-                 await updateConversationState(clinicId, userPhone, 'awaiting_final_confirmation', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
-            } else {
-                responseMessage = `Lo siento, no encontré un horario disponible cercano en la ${slotChoice.includes('mañana') ? 'mañana' : 'tarde'}. Por favor, contacta a la clínica directamente para más opciones.`;
-                await deleteConversationState(userPhone);
-            }
-            break;
-            
-        case 'awaiting_final_confirmation':
-            if (normalizedMessage === 'si' || normalizedMessage === 'sí') {
-                responseMessage = await bookAppointment(clinicId, userPhone, conversation.appointmentData, templates, clinicProfile);
-            } else {
-                const extractedTime = await geminiService.extractDateTime(userMessage);
-                if (extractedTime.dateTime) {
-                    const newProposedDate = new Date(extractedTime.dateTime);
-                    const durationInMinutes = conversation.appointmentData.duration || 30;
-                    const newProposedEndDate = new Date(newProposedDate.getTime() + durationInMinutes * 60 * 1000);
-                    
-                    const isAvailable = await appointmentService.checkAvailability(clinicId, conversation.appointmentData.doctor.id, newProposedDate, newProposedEndDate);
-                    
-                    if (isAvailable) {
-                        currentAppointmentData.startDateTime = newProposedDate;
-                        currentAppointmentData.endDateTime = newProposedEndDate;
-                        responseMessage = await bookAppointment(clinicId, userPhone, currentAppointmentData, templates, clinicProfile);
-                    } else {
-                        responseMessage = "Lo siento, esa hora tampoco está disponible. Por favor, elige otra hora o escribe *'menu'* para empezar de nuevo.";
-                        await deleteConversationState(userPhone);
-                    }
-                } else {
-                    responseMessage = "No entendí tu respuesta. Por favor, responde 'sí' para confirmar, o indica una hora específica. Para reiniciar, escribe *'menu'*."
-                }
-            }
-            break;
-        default:
-             responseMessage = "Lo siento, ha ocurrido un error en mi lógica. Para reiniciar, escribe *'menu'*.";
-             await deleteConversationState(userPhone);
-             break;
-    }
-
-    if (responseMessage) {
-        await msg.reply(responseMessage);
-    }
-}
-
-
-// --- Helper Functions ---
-
-function getNextAvailableDays(doctor) {
-    if (!doctor.workingHours) return [];
-    
-    const availableDays = [];
-    const today = new Date();
-    const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-    const dayNamesSpanish = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
-
-    for (let i = 0; i < 7 && availableDays.length < 3; i++) {
-        const nextDay = new Date(today);
-        nextDay.setDate(today.getDate() + i);
-        const dayIndex = nextDay.getDay();
-        const dayKey = dayNames[dayIndex];
-        
-        if (doctor.workingHours[dayKey] && doctor.workingHours[dayKey].active) {
-            let dayLabel = dayNamesSpanish[dayIndex];
-            if (i === 0) dayLabel = 'Hoy';
-            if (i === 1) dayLabel = 'Mañana';
-            availableDays.push({ label: `${dayLabel} (${dayNamesSpanish[dayIndex]})`, date: nextDay });
-        }
-    }
-    return availableDays;
-}
-
-async function bookAppointment(clinicId, userPhone, appointmentData, templates, clinicProfile) {
-    const appointmentDetails = {
-        patientId: appointmentData.patientId,
-        patientName: appointmentData.patientName,
-        staffId: appointmentData.doctor.id,
-        staffName: appointmentData.doctor.name,
-        service: appointmentData.service,
-        startDateTime: appointmentData.startDateTime,
-        endDateTime: appointmentData.endDateTime,
-    };
-
-    const createdAppointment = await appointmentService.createAppointment(clinicId, appointmentDetails);
-    
-    let responseMessage;
-    const confirmationDate = new Date(createdAppointment.startDateTime.toDate());
-    if (templates.confirmation) {
-        responseMessage = templates.confirmation
-            .replace('{paciente}', appointmentData.patientName)
-            .replace('{servicio}', appointmentData.service)
-            .replace('{clinica}', clinicProfile.name)
-            .replace('{doctor}', appointmentData.doctor.name)
-            .replace('{fecha}', confirmationDate.toLocaleDateString('es-CO', { dateStyle: 'full' }))
-            .replace('{hora}', confirmationDate.toLocaleTimeString('es-CO', { timeStyle: 'short' }));
-    } else {
-        responseMessage = `¡Listo! Tu cita ha sido agendada con ${appointmentData.doctor.name} el ${createdAppointment.formattedDateTime}. ¡Te esperamos!`;
-    }
-
-    await updateChatbotStats(clinicId, { appointmentsScheduled: true });
-    await deleteConversationState(userPhone);
-    return responseMessage;
-}
-
 
 module.exports = { handleMessage };
