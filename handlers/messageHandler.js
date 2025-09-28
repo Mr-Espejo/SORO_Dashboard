@@ -7,9 +7,6 @@ const { updateChatbotStats } = require('../utils/statsUpdater');
 const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
 const { Buttons } = require('whatsapp-web.js');
 
-// Mapas en memoria para gestionar los datos de las citas (esto se puede migrar a Firestore también si se necesita persistencia entre reinicios)
-const appointmentData = new Map();
-
 // --- Funciones de Estado de Conversación ---
 
 async function getConversationState(clinicId, userPhone) {
@@ -21,19 +18,24 @@ async function getConversationState(clinicId, userPhone) {
     return doc.data();
 }
 
-async function updateConversationState(clinicId, userPhone, newState, lastMessage = '', patientId = null, patientName = '') {
+async function updateConversationState(clinicId, userPhone, newState, lastMessage = '', patientId = null, patientName = '', appointmentData = {}) {
     const convoRef = db.collection('botConversations').doc(userPhone);
-    const data = {
+    
+    // Construir el objeto de datos a guardar.
+    // Usamos `...data.appointmentData` para mantener los datos de la cita existentes.
+    const dataToSet = {
         clinicId,
         state: newState,
         lastMessage,
         lastMessageTimestamp: FieldValue.serverTimestamp(),
+        appointmentData: appointmentData,
     };
-    if (patientId) data.patientId = patientId;
-    if (patientName) data.patientName = patientName;
+    if (patientId) dataToSet.patientId = patientId;
+    if (patientName) dataToSet.patientName = patientName;
     
-    await convoRef.set(data, { merge: true });
+    await convoRef.set(dataToSet, { merge: true });
 }
+
 
 async function deleteConversationState(userPhone) {
     const convoRef = db.collection('botConversations').doc(userPhone);
@@ -64,14 +66,13 @@ async function handleMessage(clinicId, msg) {
 
     // Flujo #1: Si el usuario está en medio de una conversación de agendamiento
     if (currentState && currentState !== 'idle') {
-        return await handleConversationFlow(clinicId, msg, userPhone, currentState, templates, clinicProfile);
+        return await handleConversationFlow(clinicId, msg, userPhone, conversation, templates, clinicProfile);
     }
 
     // Flujo #2: Si es un mensaje nuevo, registrar paciente (si es nuevo) y determinar intención
     const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
     const patientId = registrationResult.patientId;
 
-    // 🔴 FIX: Verificación crucial para evitar crash si patientId no se encuentra.
     if (!patientId) {
         console.error(`(messageHandler) CRITICAL: No se pudo obtener o crear un patientId para el teléfono ${userPhone}.`);
         await msg.reply("Lo siento, tuve un problema al procesar tu solicitud. Por favor, intenta de nuevo o contacta directamente a la clínica.");
@@ -85,7 +86,7 @@ async function handleMessage(clinicId, msg) {
     const statsToIncrement = {};
     let responseWithButtons = null;
 
-    // Actualizar el estado de la conversación con el mensaje del usuario
+    // Almacenamos el patientId en el estado de la conversación para futuras referencias
     await updateConversationState(clinicId, userPhone, 'idle', userMessage, patientId, whatsAppName);
 
 
@@ -106,17 +107,18 @@ async function handleMessage(clinicId, msg) {
             }
             const patientEmail = patientData.data().contact?.email;
 
-            appointmentData.set(userPhone, {
+            // Iniciamos el objeto de cita dentro del estado de la conversación
+            const appointmentDetails = {
                 patientId: patientId,
                 patientName: `${whatsAppName}`,
                 clinicId: clinicId,
-            });
+            };
 
             if (!patientEmail) {
-                await updateConversationState(clinicId, userPhone, 'awaiting_email', userMessage, patientId, whatsAppName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_email', userMessage, patientId, whatsAppName, appointmentDetails);
                 responseMessage = "¡Perfecto! Para agendar tu cita, primero necesito tu correo electrónico, por favor.";
             } else {
-                await updateConversationState(clinicId, userPhone, 'awaiting_service', userMessage, patientId, whatsAppName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_service', userMessage, patientId, whatsAppName, appointmentDetails);
                 responseMessage = templates.greeting
                   ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
                   : `¡Hola, ${whatsAppName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
@@ -128,7 +130,6 @@ async function handleMessage(clinicId, msg) {
               ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
               : `¡Hola, ${whatsAppName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy?`;
             
-            // Adjuntar botón
             responseWithButtons = new Buttons(responseMessage, [{body: 'Ver menú'}], 'Menú de Opciones');
             break;
 
@@ -136,7 +137,6 @@ async function handleMessage(clinicId, msg) {
         default:
             responseMessage = "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o presiona el botón para ver las opciones disponibles.";
             statsToIncrement.escalations = true;
-            // Adjuntar botón
             responseWithButtons = new Buttons(responseMessage, [{body: 'Ver menú'}], 'Menú de Opciones');
             break;
     }
@@ -151,21 +151,21 @@ async function handleMessage(clinicId, msg) {
 }
 
 
-async function handleConversationFlow(clinicId, msg, userPhone, state, templates, clinicProfile) {
+async function handleConversationFlow(clinicId, msg, userPhone, conversation, templates, clinicProfile) {
     let responseMessage = "";
-    let currentAppointmentData = appointmentData.get(userPhone);
-    const conversation = await getConversationState(clinicId, userPhone);
-
-    await updateConversationState(clinicId, userPhone, state, msg.body, conversation.patientId, conversation.patientName);
-
+    let currentAppointmentData = conversation.appointmentData || {};
+    const state = conversation.state;
 
     switch (state) {
         case 'awaiting_email':
             const email = msg.body.trim();
             if (/\S+@\S+\.\S+/.test(email)) {
-                await db.collection('patients').doc(currentAppointmentData.patientId).update({ 'contact.email': email });
+                // El patientId ya debe estar en currentAppointmentData
+                if(currentAppointmentData.patientId) {
+                    await db.collection('patients').doc(currentAppointmentData.patientId).update({ 'contact.email': email });
+                }
                 responseMessage = "¡Gracias! Tu correo ha sido guardado. Ahora, ¿qué servicio o tratamiento te gustaría agendar?";
-                await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, conversation.patientId, conversation.patientName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
                 responseMessage = "Parece que eso no es un correo válido. Por favor, envíame tu correo electrónico.";
             }
@@ -177,14 +177,13 @@ async function handleConversationFlow(clinicId, msg, userPhone, state, templates
             if (doctors.length === 0) {
                  responseMessage = "No hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.";
                  await deleteConversationState(userPhone);
-                 appointmentData.delete(userPhone);
             } else if (doctors.length === 1) {
                 currentAppointmentData.doctor = doctors[0];
                 responseMessage = `Perfecto. Tu cita para "${currentAppointmentData.service}" será con ${doctors[0].name}. ¿Qué día y hora te gustaría?`;
-                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', msg.body, conversation.patientId, conversation.patientName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
                 responseMessage = "Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n" + doctors.map((d, i) => `${i + 1}. ${d.name} (${d.specialty})`).join('\n');
-                await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', msg.body, conversation.patientId, conversation.patientName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
             }
             break;
 
@@ -194,7 +193,7 @@ async function handleConversationFlow(clinicId, msg, userPhone, state, templates
             if (availableDoctors[choice]) {
                 currentAppointmentData.doctor = availableDoctors[choice];
                 responseMessage = `¡Excelente elección! Agendaremos con ${currentAppointmentData.doctor.name}. Ahora, ¿para qué día y hora te gustaría tu cita?`;
-                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', msg.body, conversation.patientId, conversation.patientName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
                 responseMessage = "Opción no válida. Por favor, elige un número de la lista.";
             }
@@ -239,7 +238,6 @@ async function handleConversationFlow(clinicId, msg, userPhone, state, templates
                 await updateChatbotStats(clinicId, { appointmentsScheduled: true });
 
                 await deleteConversationState(userPhone);
-                appointmentData.delete(userPhone);
             } else {
                 responseMessage = `Lo siento, el Dr. ${currentAppointmentData.doctor.name} no está disponible en ese horario. Por favor, elige otra fecha u hora.`;
             }
@@ -251,5 +249,3 @@ async function handleConversationFlow(clinicId, msg, userPhone, state, templates
 
 
 module.exports = { handleMessage };
-
-    
