@@ -294,7 +294,12 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
             if (finalAppointmentTime) {
                  currentAppointmentData.startDateTime = finalAppointmentTime;
-                 currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + 60 * 60 * 1000); // Asumir 1 hora
+                 
+                 let durationInMinutes = 60; // Default duration
+                 if (currentAppointmentData.service.toLowerCase().includes('ortodoncia')) {
+                     durationInMinutes = 15;
+                 }
+                 currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + durationInMinutes * 60 * 1000);
                  
                  const appointmentDetails = {
                      patientId: currentAppointmentData.patientId,
@@ -382,4 +387,5 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 module.exports = { handleMessage };
 
+    
     
