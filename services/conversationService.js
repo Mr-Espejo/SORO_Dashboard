@@ -70,10 +70,10 @@ async function updateConversationState(clinicId, userPhone, state, lastMessage, 
 
 /**
  * Deletes a conversation state.
- * @param {string} userPhone - The user's phone number.
  * @param {string} clinicId - The clinic ID.
+ * @param {string} userPhone - The user's phone number.
  */
-async function deleteConversationState(userPhone, clinicId) {
+async function deleteConversationState(clinicId, userPhone) {
     const docId = `${clinicId}_${userPhone}`;
     const conversationRef = db.collection('botConversations').doc(docId);
     try {
