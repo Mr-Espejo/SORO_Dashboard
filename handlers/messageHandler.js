@@ -1,5 +1,5 @@
 
-const { db, serverTimestamp, Timestamp } = require('../config/firebase');
+const { db, FieldValue } = require('../config/firebase');
 const geminiService = require('../services/geminiService');
 const appointmentService = require('../services/appointmentService');
 const { handlePatientRegistration } = require('../services/registrationService');
@@ -26,7 +26,7 @@ async function updateConversationState(clinicId, userPhone, newState, lastMessag
         clinicId,
         state: newState,
         lastMessage,
-        lastMessageTimestamp: serverTimestamp(),
+        lastMessageTimestamp: FieldValue.serverTimestamp(),
     };
     if (patientId) data.patientId = patientId;
     if (patientName) data.patientName = patientName;
