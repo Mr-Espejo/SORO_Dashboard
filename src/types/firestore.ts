@@ -302,7 +302,7 @@ export type ServiceCreateInput = Omit<Service, 'id' | 'clinicId' | 'createdAt' |
 export type ServiceUpdateInput = Partial<ServiceCreateInput>;
 
 // New types for conversation tracking
-export type ConversationState = 'awaiting_email' | 'awaiting_service' | 'awaiting_doctor_choice' | 'awaiting_datetime' | 'idle' | 'awaiting_service_choice' | 'awaiting_day_choice' | 'awaiting_time_slot_choice' ;
+export type ConversationState = 'awaiting_service_choice' | 'awaiting_doctor_choice' | 'awaiting_day_choice' | 'awaiting_time_slot_choice' | 'awaiting_final_confirmation' | 'idle';
 
 export interface BotConversation {
     id?: string; // Corresponds to userPhone
@@ -329,5 +329,3 @@ export interface ManualReply {
     createdAt: Timestamp;
     status: 'pending' | 'sent' | 'failed';
 }
-
-    
