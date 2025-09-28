@@ -128,9 +128,7 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
                 responseMessage = "¡Perfecto! Para agendar tu cita, primero necesito tu correo electrónico, por favor.";
             } else {
                 await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, currentPatientId, currentPatientName, appointmentDetails);
-                responseMessage = templates.greeting
-                  ? templates.greeting.replace('{paciente}', currentPatientName).replace('{clinica}', clinicProfile.name)
-                  : `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
+                responseMessage = `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
             }
             break;
 
@@ -255,5 +253,3 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
-
-    
