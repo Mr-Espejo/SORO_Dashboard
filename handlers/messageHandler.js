@@ -257,12 +257,12 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
                     } else {
                         currentAppointmentData.availableDays = nextDays.map(d => ({ label: d.label, date: d.date.toISOString() })); // Store as ISO string
                         const daysListText = nextDays.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
-                        responseMessage = `Perfecto. Tu cita para *"${currentAppointmentData.service}"* será con *${doctors[0].name}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}`;
+                        responseMessage = `Perfecto. Tu cita para *"${currentAppointmentData.service}"* será con *${doctors[0].name}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
                         await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
                     }
                 } else {
                     const doctorListText = doctors.map((d, i) => `*${i + 1}.* ${d.name} (${d.specialty})`).join('\n');
-                    responseMessage = `Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n${doctorListText}`;
+                    responseMessage = `Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n${doctorListText}\n\nPor favor, responde con el *número* del doctor.`;
                     await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
                 }
             } else {
@@ -282,7 +282,7 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
                 } else {
                     currentAppointmentData.availableDays = nextDays.map(d => ({ label: d.label, date: d.date.toISOString() })); // Store as ISO string
                     const daysListText = nextDays.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
-                    responseMessage = `¡Excelente elección! Agendaremos con *${currentAppointmentData.doctor.name}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}`;
+                    responseMessage = `¡Excelente elección! Agendaremos con *${currentAppointmentData.doctor.name}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
                     await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
                 }
             } else {
@@ -310,7 +310,7 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             } else if (slotChoice === '2' || slotChoice.includes('tarde')) {
                 chosenHour = 14; // 2 PM
             } else {
-                responseMessage = "Opción no válida. Por favor, elige '1' para la mañana o '2' para la tarde.";
+                responseMessage = "Opción no válida. Por favor, elige *'1'* para la mañana o *'2'* para la tarde.";
                 await msg.reply(responseMessage);
                 return;
             }
@@ -345,7 +345,7 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
                  await updateConversationState(clinicId, userPhone, 'awaiting_final_confirmation', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
 
             } else {
-                responseMessage = `Lo siento, no encontré un horario disponible cercano en la ${slotChoice === '1' ? 'mañana' : 'tarde'}. Por favor, contacta a la clínica directamente para más opciones.`;
+                responseMessage = `Lo siento, no encontré un horario disponible cercano en la ${slotChoice.includes('mañana') ? 'mañana' : 'tarde'}. Por favor, contacta a la clínica directamente para más opciones.`;
                 await deleteConversationState(userPhone);
             }
             break;
@@ -386,5 +386,7 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
+
+    
 
     
