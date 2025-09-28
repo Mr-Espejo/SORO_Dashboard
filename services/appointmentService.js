@@ -32,31 +32,38 @@ async function getAvailableDoctors(clinicId) {
 /**
  * Verifica si un doctor tiene disponibilidad en un horario específico.
  * Compara el horario deseado con las citas ya existentes para ese doctor.
+ * @param {string} clinicId - El ID de la clínica.
+ * @param {string} doctorId - El ID del doctor.
+ * @param {Date} desiredStartDateTime - El inicio del horario deseado.
+ * @param {Date} desiredEndDateTime - El fin del horario deseado.
  */
-async function checkAvailability(clinicId, doctorId, desiredDateTime) {
-    // Validar que desiredDateTime sea un objeto Date válido
-    if (!(desiredDateTime instanceof Date) || isNaN(desiredDateTime)) {
-        console.error('(appointmentService) checkAvailability: desiredDateTime no es una fecha válida.', desiredDateTime);
-        return false; // No está disponible si la fecha es inválida
+async function checkAvailability(clinicId, doctorId, desiredStartDateTime, desiredEndDateTime) {
+    // Validar que las fechas sean válidas
+    if (!(desiredStartDateTime instanceof Date) || isNaN(desiredStartDateTime) || !(desiredEndDateTime instanceof Date) || isNaN(desiredEndDateTime)) {
+        console.error('(appointmentService) checkAvailability: una o ambas fechas no son válidas.', { start: desiredStartDateTime, end: desiredEndDateTime });
+        return false;
     }
 
     const appointmentsRef = db.collection('appointments');
-    const desiredTime = Timestamp.fromDate(desiredDateTime);
-
-    // Creamos un rango de 1 hora para la cita deseada. Esto es un fallback, la duración real se usa en la creación.
-    const oneHourLater = new Date(desiredDateTime.getTime() + 60 * 60 * 1000);
+    const startTime = Timestamp.fromDate(desiredStartDateTime);
+    const endTime = Timestamp.fromDate(desiredEndDateTime);
 
     const snapshot = await appointmentsRef
         .where('clinicId', '==', clinicId)
         .where('staffId', '==', doctorId)
-        .where('startDateTime', '<', Timestamp.fromDate(oneHourLater))
-        .where('endDateTime', '>', desiredTime)
-        .limit(1)
+        // Cita existente termina después de que la nueva comienza
+        .where('endDateTime', '>', startTime)
         .get();
+        
+    // Filtrado en el lado del cliente porque Firestore no permite dos desigualdades en campos diferentes.
+    const conflictingAppointments = snapshot.docs.filter(doc => {
+        const docData = doc.data();
+        // Cita existente comienza antes de que la nueva termine
+        return docData.startDateTime.toDate() < desiredEndDateTime;
+    });
 
-    // Si la consulta devuelve algún documento, significa que hay un conflicto.
-    // Por lo tanto, no está disponible.
-    return snapshot.empty;
+    // Si la consulta filtrada devuelve algún documento, significa que hay un conflicto.
+    return conflictingAppointments.length === 0;
 }
 
 /**

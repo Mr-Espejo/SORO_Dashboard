@@ -322,9 +322,11 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             let finalAppointmentTime = null;
             let attempts = 0;
             const maxAttempts = 12; // Buscar en las próximas 3 horas (12 * 15 min)
+            const durationInMinutes = currentAppointmentData.duration || 30;
 
             while (attempts < maxAttempts) {
-                const isAvailable = await appointmentService.checkAvailability(clinicId, currentAppointmentData.doctor.id, chosenDateObj);
+                const endDateObj = new Date(chosenDateObj.getTime() + durationInMinutes * 60 * 1000);
+                const isAvailable = await appointmentService.checkAvailability(clinicId, currentAppointmentData.doctor.id, chosenDateObj, endDateObj);
                 if (isAvailable) {
                     finalAppointmentTime = new Date(chosenDateObj);
                     break;
@@ -335,7 +337,6 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
             if (finalAppointmentTime) {
                  currentAppointmentData.startDateTime = finalAppointmentTime;
-                 const durationInMinutes = currentAppointmentData.duration || 30;
                  currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + durationInMinutes * 60 * 1000);
                  
                  const formattedTime = finalAppointmentTime.toLocaleTimeString('es-CO', { timeStyle: 'short' });
@@ -357,13 +358,15 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
                 const extractedTime = await geminiService.extractDateTime(userMessage);
                 if (extractedTime.dateTime) {
                     const newProposedDate = new Date(extractedTime.dateTime);
-                    const isAvailable = await appointmentService.checkAvailability(clinicId, conversation.appointmentData.doctor.id, newProposedDate);
+                    const durationInMinutes = conversation.appointmentData.duration || 30;
+                    const newProposedEndDate = new Date(newProposedDate.getTime() + durationInMinutes * 60 * 1000);
+                    
+                    const isAvailable = await appointmentService.checkAvailability(clinicId, conversation.appointmentData.doctor.id, newProposedDate, newProposedEndDate);
                     
                     if (isAvailable) {
                         currentAppointmentData = conversation.appointmentData;
                         currentAppointmentData.startDateTime = newProposedDate;
-                        const durationInMinutes = currentAppointmentData.duration || 30;
-                        currentAppointmentData.endDateTime = new Date(newProposedDate.getTime() + durationInMinutes * 60 * 1000);
+                        currentAppointmentData.endDateTime = newProposedEndDate;
                         
                         responseMessage = await bookAppointment(clinicId, userPhone, currentAppointmentData, templates, clinicProfile);
                     } else {
