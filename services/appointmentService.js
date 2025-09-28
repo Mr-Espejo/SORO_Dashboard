@@ -45,21 +45,22 @@ async function checkAvailability(clinicId, doctorId, desiredStartDateTime, desir
     }
 
     const appointmentsRef = db.collection('appointments');
-    const startTime = Timestamp.fromDate(desiredStartDateTime);
-    const endTime = Timestamp.fromDate(desiredEndDateTime);
-
+    
+    // Consulta simplificada para evitar la necesidad del índice compuesto.
+    // Solo filtramos por el doctor, el filtrado de fechas se hace en el cliente.
     const snapshot = await appointmentsRef
         .where('clinicId', '==', clinicId)
         .where('staffId', '==', doctorId)
-        // Cita existente termina después de que la nueva comienza
-        .where('endDateTime', '>', startTime)
         .get();
         
-    // Filtrado en el lado del cliente porque Firestore no permite dos desigualdades en campos diferentes.
+    // Filtrado en el lado del cliente para la superposición de horarios.
     const conflictingAppointments = snapshot.docs.filter(doc => {
         const docData = doc.data();
-        // Cita existente comienza antes de que la nueva termine
-        return docData.startDateTime.toDate() < desiredEndDateTime;
+        const existingStart = docData.startDateTime.toDate();
+        const existingEnd = docData.endDateTime.toDate();
+
+        // Lógica de superposición: (StartA < EndB) and (EndA > StartB)
+        return desiredStartDateTime < existingEnd && desiredEndDateTime > existingStart;
     });
 
     // Si la consulta filtrada devuelve algún documento, significa que hay un conflicto.
