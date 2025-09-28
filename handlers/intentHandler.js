@@ -1,7 +1,7 @@
 
 const { db } = require('../config/firebase');
 const geminiService = require('../services/geminiService');
-const { getServicesByClinic } = require('../services/firestoreService');
+const { getServicesByClinic, getUpcomingAppointmentsByPhone } = require('../services/firestoreService');
 const { handlePatientRegistration } = require('../services/registrationService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const { updateConversationState } = require('../services/conversationService');
@@ -83,11 +83,19 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
             await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
             break;
         
-        case 'manage_appointment':
-            responseMessage = responses.managing.notAvailable;
-            statsToIncrement.escalations = true;
-            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+        case 'manage_appointment': {
+            const upcomingAppointments = await getUpcomingAppointmentsByPhone(clinicId, userPhone);
+            if (upcomingAppointments.length === 0) {
+                responseMessage = responses.managing.noUpcomingAppointments;
+                await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            } else {
+                const appointmentData = { upcomingAppointments: upcomingAppointments.map(apt => ({ id: apt.id, startDateTime: apt.startDateTime.toDate().toISOString(), service: apt.service, staffName: apt.staffName })) };
+                responseMessage = responses.managing.menu;
+                await updateConversationState(clinicId, userPhone, 'awaiting_management_choice', msg.body, currentPatientId, currentPatientName, appointmentData);
+            }
+            statsToIncrement.escalations = true; // Could be changed later
             break;
+        }
         
         case 'greeting':
             responseMessage = responses.general.greeting(templates, currentPatientName, clinicProfile.name);

@@ -79,6 +79,7 @@ async function createAppointment(clinicId, details) {
         clinicId: clinicId,
         patientId: details.patientId,
         patientName: details.patientName,
+        patientPhone: details.patientPhone, // Guardar el teléfono para búsquedas
         staffId: details.staffId,
         staffName: details.staffName,
         service: details.service,
@@ -100,10 +101,49 @@ async function createAppointment(clinicId, details) {
 }
 
 
+/**
+ * Retrieves upcoming appointments for a specific user based on their phone number.
+ * @param {string} clinicId - The ID of the clinic.
+ * @param {string} userPhone - The user's phone number.
+ */
+async function getUpcomingAppointmentsByPhone(clinicId, userPhone) {
+    const appointmentsRef = db.collection('appointments');
+    const now = Timestamp.now();
+    
+    const snapshot = await appointmentsRef
+        .where('clinicId', '==', clinicId)
+        .where('patientPhone', '==', userPhone)
+        .where('startDateTime', '>=', now)
+        .orderBy('startDateTime', 'asc')
+        .get();
+        
+    if (snapshot.empty) {
+        return [];
+    }
+    
+    return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+}
+
+/**
+ * Updates the status of a specific appointment.
+ * @param {string} appointmentId - The ID of the appointment to update.
+ * @param {string} status - The new status.
+ */
+async function updateAppointmentStatus(appointmentId, status) {
+    const appointmentRef = db.collection('appointments').doc(appointmentId);
+    await appointmentRef.update({
+        status: status,
+        updatedAt: Timestamp.now()
+    });
+}
+
+
 module.exports = {
     getAvailableDoctors,
     checkAvailability,
-    createAppointment
+    createAppointment,
+    getUpcomingAppointmentsByPhone,
+    updateAppointmentStatus,
 };
 
     

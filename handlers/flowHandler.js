@@ -15,7 +15,8 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
     const userPhone = msg.from.split('@')[0];
 
     switch (state) {
-        case 'awaiting_service_choice':
+        // --- APPOINTMENT SCHEDULING FLOW ---
+        case 'awaiting_service_choice': {
             const services = await getServicesByClinic(clinicId);
             const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
             let chosenService = null;
@@ -57,8 +58,8 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 responseMessage = responses.general.invalidOption;
             }
             break;
-
-        case 'awaiting_doctor_choice':
+        }
+        case 'awaiting_doctor_choice': {
             const choice = parseInt(userMessage.trim(), 10) - 1;
             const availableDoctors = await appointmentService.getAvailableDoctors(clinicId);
             if (availableDoctors[choice]) {
@@ -76,8 +77,8 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 responseMessage = responses.general.invalidOption;
             }
             break;
-        
-        case 'awaiting_day_choice':
+        }
+        case 'awaiting_day_choice': {
             const dayChoiceIndex = parseInt(userMessage.trim(), 10) - 1;
             if (conversation.appointmentData.availableDays && conversation.appointmentData.availableDays[dayChoiceIndex]) {
                 currentAppointmentData.chosenDate = conversation.appointmentData.availableDays[dayChoiceIndex].date;
@@ -87,7 +88,7 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 responseMessage = responses.general.invalidOption;
             }
             break;
-        
+        }
         case 'awaiting_time_slot_choice': {
             const slotChoice = userMessage.trim().toLowerCase();
             let timeBlock;
@@ -121,7 +122,6 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             }
             break;
         }
-            
         case 'awaiting_final_confirmation': {
             const userConfirms = normalizedMessage === 'si' || normalizedMessage === 'sí';
             const userRejects = normalizedMessage === 'no';
@@ -149,7 +149,6 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             }
             break;
         }
-
         case 'awaiting_alternative_time_choice': {
             const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
             if (conversation.appointmentData.alternativeSlots && conversation.appointmentData.alternativeSlots[choiceIndex]) {
@@ -160,6 +159,41 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 currentAppointmentData.endDateTime = new Date(new Date(chosenSlot).getTime() + duration * 60 * 1000).toISOString();
                 
                 responseMessage = await bookAppointment(clinicId, userPhone, currentAppointmentData, templates, clinicProfile);
+                await deleteConversationState(clinicId, userPhone);
+            } else {
+                responseMessage = responses.general.invalidOption;
+            }
+            break;
+        }
+
+        // --- APPOINTMENT MANAGEMENT FLOW ---
+        case 'awaiting_management_choice': {
+            const choice = userMessage.trim();
+            const { upcomingAppointments } = conversation.appointmentData;
+
+            if (choice === '1') { // Consultar
+                responseMessage = responses.managing.showAppointments(upcomingAppointments);
+                await deleteConversationState(clinicId, userPhone);
+            } else if (choice === '2') { // Cancelar
+                responseMessage = responses.managing.selectAppointmentToCancel(upcomingAppointments);
+                await updateConversationState(clinicId, userPhone, 'awaiting_cancellation_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+            } else if (choice === '3') { // Reprogramar
+                responseMessage = responses.managing.rescheduleInfo;
+                await deleteConversationState(clinicId, userPhone);
+            } else {
+                responseMessage = responses.general.invalidOption;
+            }
+            break;
+        }
+
+        case 'awaiting_cancellation_choice': {
+            const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
+            const { upcomingAppointments } = conversation.appointmentData;
+
+            if (upcomingAppointments && upcomingAppointments[choiceIndex]) {
+                const appointmentToCancel = upcomingAppointments[choiceIndex];
+                await appointmentService.updateAppointmentStatus(appointmentToCancel.id, 'cancelled_patient');
+                responseMessage = responses.managing.cancellationConfirmed(appointmentToCancel);
                 await deleteConversationState(clinicId, userPhone);
             } else {
                 responseMessage = responses.general.invalidOption;

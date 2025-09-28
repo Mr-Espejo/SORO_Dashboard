@@ -20,6 +20,29 @@ const responses = {
     },
     managing: {
         notAvailable: "Por ahora, para gestionar tu cita (reprogramar, cancelar o consultar), por favor, contacta directamente a la clínica. ¡Pronto podrás hacerlo desde aquí!",
+        noUpcomingAppointments: "No encontré citas programadas a tu nombre en el futuro. ¿Te gustaría agendar una nueva? Puedes escribir *'menu'* para ver las opciones.",
+        menu: "¡Claro! ¿Qué te gustaría hacer con tus citas?\n\n*1.* Consultar mis próximas citas\n*2.* Cancelar una cita\n*3.* Reprogramar una cita\n\nPor favor, responde con el número de la opción que deseas.",
+        showAppointments: (appointments) => {
+            const appointmentList = appointments.map(apt => {
+                const date = new Date(apt.startDateTime).toLocaleDateString('es-CO', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+                const time = new Date(apt.startDateTime).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+                return `• *${apt.service}* con *${apt.staffName}*\n  El ${date} a las ${time}`;
+            }).join('\n\n');
+            return `He encontrado las siguientes citas a tu nombre:\n\n${appointmentList}`;
+        },
+        selectAppointmentToCancel: (appointments) => {
+            const appointmentList = appointments.map((apt, index) => {
+                const date = new Date(apt.startDateTime).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
+                const time = new Date(apt.startDateTime).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+                return `*${index + 1}.* ${apt.service} - ${date} a las ${time}`;
+            }).join('\n');
+            return `Por favor, selecciona el número de la cita que deseas cancelar:\n\n${appointmentList}`;
+        },
+        cancellationConfirmed: (appointment) => {
+            const date = new Date(appointment.startDateTime).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
+            return `Tu cita para *${appointment.service}* del día ${date} ha sido cancelada exitosamente.`;
+        },
+        rescheduleInfo: "Por ahora, para reprogramar tu cita, por favor contacta directamente a la clínica por teléfono. ¡Pronto podrás hacerlo desde aquí!",
     },
     scheduling: {
         noServices: "Lo siento, no hay servicios disponibles para agendar en este momento. Por favor, contacta directamente a la clínica.",

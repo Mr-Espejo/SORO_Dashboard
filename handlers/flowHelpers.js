@@ -36,6 +36,7 @@ async function bookAppointment(clinicId, userPhone, appointmentData, templates, 
     const appointmentDetails = {
         patientId: appointmentData.patientId,
         patientName: appointmentData.patientName,
+        patientPhone: userPhone,
         staffId: appointmentData.doctor.id,
         staffName: appointmentData.doctor.name,
         service: appointmentData.service,
