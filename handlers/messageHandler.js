@@ -59,6 +59,13 @@ async function handleMessage(clinicId, msg) {
     // Flujo #2: Si es un mensaje nuevo, registrar paciente (si es nuevo) y determinar intención
     const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
     const patientId = registrationResult.patientId;
+
+    // 🔴 FIX: Verificación crucial para evitar crash si patientId no se encuentra.
+    if (!patientId) {
+        console.error(`(messageHandler) CRITICAL: No se pudo obtener o crear un patientId para el teléfono ${userPhone}.`);
+        await msg.reply("Lo siento, tuve un problema al procesar tu solicitud. Por favor, intenta de nuevo o contacta directamente a la clínica.");
+        return;
+    }
     
     const intentResult = await geminiService.routeUserIntent(msg.body);
     const intent = intentResult.intent || 'other';
