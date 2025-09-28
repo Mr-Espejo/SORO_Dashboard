@@ -7,8 +7,9 @@ import {
   createService as createServiceService,
   getServicesByClinic as getServicesByClinicService,
   deleteService as deleteServiceService,
+  updateService as updateServiceService,
 } from '@/services/firestoreService';
-import type { ServiceClient, ServiceCreateInput } from '@/types/firestore';
+import type { ServiceClient, ServiceCreateInput, ServiceUpdateInput } from '@/types/firestore';
 
 const ServiceCreateSchema = z.object({
   name: z.string().min(3, "El nombre del servicio es requerido (mín. 3 caracteres).").max(100, "El nombre no puede exceder 100 caracteres."),
@@ -99,3 +100,43 @@ export async function deleteServiceAction(serviceId: string, callingUserId: stri
         return { success: false, error: errorMessage };
     }
 }
+
+
+interface UpdateServiceResult {
+  success: boolean;
+  error?: string;
+  errorDetails?: z.ZodIssue[];
+}
+
+export async function updateServiceAction(
+  serviceId: string,
+  input: ServiceUpdateInput,
+  callingUserId: string
+): Promise<UpdateServiceResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  if (!serviceId) {
+    return { success: false, error: "ID de servicio no proporcionado." };
+  }
+
+  const validation = ServiceCreateSchema.safeParse(input);
+  if (!validation.success) {
+    return { success: false, error: "Datos del servicio inválidos.", errorDetails: validation.error.issues };
+  }
+
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+
+    await updateServiceService(serviceId, userProfile.clinicId, validation.data);
+    return { success: true };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el servicio.";
+    return { success: false, error: errorMessage };
+  }
+}
+
+    

@@ -29,6 +29,7 @@ import type {
   Service,
   ServiceClient,
   ServiceCreateInput,
+  ServiceUpdateInput,
   ClinicHours,
   MessageTemplate,
   MessageTemplateClient,
@@ -693,6 +694,18 @@ export async function getServicesByClinic(clinicId: string): Promise<ServiceClie
     return snapshot.docs.map(doc => toServiceClient({ id: doc.id, ...doc.data() } as Service));
 }
 
+export async function updateService(serviceId: string, clinicId: string, data: ServiceUpdateInput): Promise<void> {
+    const serviceRef = doc(db, 'services', serviceId);
+    const docSnap = await getDoc(serviceRef);
+    if (!docSnap.exists() || docSnap.data().clinicId !== clinicId) {
+        throw new Error("Servicio no encontrado o permiso denegado.");
+    }
+    await updateDoc(serviceRef, {
+        ...data,
+        updatedAt: serverTimestamp(),
+    });
+}
+
 export async function deleteService(serviceId: string, clinicId: string): Promise<void> {
     const serviceRef = doc(db, 'services', serviceId);
     const serviceSnap = await getDoc(serviceRef);
@@ -728,3 +741,5 @@ export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'cre
     });
     return docRef.id;
 }
+
+    

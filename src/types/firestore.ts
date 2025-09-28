@@ -1,3 +1,4 @@
+
 import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
@@ -298,6 +299,7 @@ export interface ServiceClient extends Omit<Service, 'id' | 'createdAt' | 'updat
 }
 
 export type ServiceCreateInput = Omit<Service, 'id' | 'clinicId' | 'createdAt' | 'updatedAt'>;
+export type ServiceUpdateInput = Partial<ServiceCreateInput>;
 
 // New types for conversation tracking
 export type ConversationState = 'awaiting_email' | 'awaiting_service' | 'awaiting_doctor_choice' | 'awaiting_datetime' | 'idle' | 'awaiting_service_choice' | 'awaiting_day_choice' | 'awaiting_time_slot_choice' ;
@@ -327,3 +329,5 @@ export interface ManualReply {
     createdAt: Timestamp;
     status: 'pending' | 'sent' | 'failed';
 }
+
+    

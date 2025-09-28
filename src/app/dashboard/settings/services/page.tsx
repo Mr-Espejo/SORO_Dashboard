@@ -8,8 +8,8 @@ import { z } from 'zod';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { createServiceAction, getServicesAction, deleteServiceAction } from '@/app/actions/serviceActions';
-import type { ServiceClient } from '@/types/firestore';
+import { createServiceAction, getServicesAction, deleteServiceAction, updateServiceAction } from '@/app/actions/serviceActions';
+import type { ServiceClient, ServiceUpdateInput } from '@/types/firestore';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,25 +19,114 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Separator } from '@/components/ui/separator';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { Loader2, ArrowLeft, Stethoscope, PlusCircle, Trash2, Clock } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
+import { Loader2, ArrowLeft, Stethoscope, PlusCircle, Trash2, Clock, Edit } from 'lucide-react';
 
-const ServiceCreateSchema = z.object({
+const ServiceSchema = z.object({
     name: z.string().min(3, "El nombre es requerido (mín. 3 caracteres).").max(100),
     description: z.string().max(300, "La descripción no puede exceder 300 caracteres.").optional(),
     duration: z.coerce.number().positive().optional(),
 });
 
-type ServiceFormValues = z.infer<typeof ServiceCreateSchema>;
+type ServiceFormValues = z.infer<typeof ServiceSchema>;
+
+// --- Edit Dialog Component ---
+function EditServiceDialog({ service, onUpdate }: { service: ServiceClient, onUpdate: () => void }) {
+    const { user } = useAuth();
+    const { toast } = useToast();
+    const [isOpen, setIsOpen] = useState(false);
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const form = useForm<ServiceFormValues>({
+        resolver: zodResolver(ServiceSchema),
+        defaultValues: {
+            name: service.name,
+            description: service.description || '',
+            duration: service.duration || 30,
+        },
+    });
+
+    const onSubmit = async (data: ServiceFormValues) => {
+        if (!user?.uid) return;
+        setIsSubmitting(true);
+        const result = await updateServiceAction(service.id, data, user.uid);
+        if (result.success) {
+            toast({ title: "Éxito", description: "Servicio actualizado." });
+            setIsOpen(false);
+            onUpdate();
+        } else {
+            toast({ title: "Error", description: result.error, variant: "destructive" });
+        }
+        setIsSubmitting(false);
+    };
+
+    return (
+        <Dialog open={isOpen} onOpenChange={setIsOpen}>
+            <DialogTrigger asChild>
+                <Button variant="outline" size="sm" className="hidden md:inline-flex">
+                    <Edit className="mr-1 h-4 w-4" /> Editar
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <DialogHeader>
+                    <DialogTitle>Editar Servicio</DialogTitle>
+                    <DialogDescription>Modifica los detalles del servicio "{service.name}".</DialogDescription>
+                </DialogHeader>
+                 <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                        <FormField control={form.control} name="name" render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Nombre del Servicio</FormLabel>
+                                <FormControl><Input {...field} /></FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
+                        <FormField control={form.control} name="duration" render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Duración Estimada</FormLabel>
+                                <Select onValueChange={field.onChange} defaultValue={String(field.value)}>
+                                    <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                                    <SelectContent>
+                                        <SelectItem value="15">15 minutos</SelectItem>
+                                        <SelectItem value="30">30 minutos</SelectItem>
+                                        <SelectItem value="45">45 minutos</SelectItem>
+                                        <SelectItem value="60">60 minutos</SelectItem>
+                                    </SelectContent>
+                                </Select>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
+                        <FormField control={form.control} name="description" render={({ field }) => (
+                            <FormItem>
+                                <FormLabel>Descripción Breve</FormLabel>
+                                <FormControl><Textarea {...field} rows={3} /></FormControl>
+                                <FormMessage />
+                            </FormItem>
+                        )} />
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={() => setIsOpen(false)} disabled={isSubmitting}>Cancelar</Button>
+                            <Button type="submit" disabled={isSubmitting}>
+                                {isSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                Guardar Cambios
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 
 export default function ManageServicesPage() {
     const { user } = useAuth();
     const { toast } = useToast();
     const [services, setServices] = useState<ServiceClient[]>([]);
     const [isLoading, setIsLoading] = useState(true);
-    const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isCreateSubmitting, setIsCreateSubmitting] = useState(false);
 
     const form = useForm<ServiceFormValues>({
-        resolver: zodResolver(ServiceCreateSchema),
+        resolver: zodResolver(ServiceSchema),
         defaultValues: { name: '', description: '', duration: 30 },
     });
 
@@ -57,9 +146,9 @@ export default function ManageServicesPage() {
         fetchServices();
     }, [fetchServices]);
 
-    const onSubmit = async (data: ServiceFormValues) => {
+    const onCreateSubmit = async (data: ServiceFormValues) => {
         if (!user?.uid) return;
-        setIsSubmitting(true);
+        setIsCreateSubmitting(true);
         const result = await createServiceAction(data, user.uid);
         if (result.success) {
             toast({ title: "Éxito", description: "Servicio añadido correctamente." });
@@ -68,7 +157,7 @@ export default function ManageServicesPage() {
         } else {
             toast({ title: "Error", description: result.error, variant: "destructive" });
         }
-        setIsSubmitting(false);
+        setIsCreateSubmitting(false);
     };
 
     const handleDelete = async (serviceId: string) => {
@@ -103,7 +192,7 @@ export default function ManageServicesPage() {
                     </CardDescription>
                 </CardHeader>
                 <Form {...form}>
-                    <form onSubmit={form.handleSubmit(onSubmit)}>
+                    <form onSubmit={form.handleSubmit(onCreateSubmit)}>
                         <CardContent className="space-y-4">
                             <FormField control={form.control} name="name" render={({ field }) => (
                                 <FormItem>
@@ -144,8 +233,8 @@ export default function ManageServicesPage() {
                             )} />
                         </CardContent>
                         <CardFooter>
-                            <Button type="submit" disabled={isSubmitting}>
-                                {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />}
+                            <Button type="submit" disabled={isCreateSubmitting}>
+                                {isCreateSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />}
                                 Añadir Servicio
                             </Button>
                         </CardFooter>
@@ -175,12 +264,16 @@ export default function ManageServicesPage() {
                             <div className="grid grid-cols-1 gap-4 md:hidden">
                                 {services.map(service => (
                                     <Card key={service.id} className="w-full">
-                                        <CardHeader className="flex flex-row items-center justify-between pb-2">
-                                            <div>
-                                               <CardTitle className="text-base">{service.name}</CardTitle>
-                                               {service.duration && <CardDescription>{service.duration} min</CardDescription>}
-                                            </div>
-                                            <AlertDialog>
+                                        <CardHeader className="pb-2">
+                                            <CardTitle className="text-base">{service.name}</CardTitle>
+                                            {service.duration && <CardDescription>{service.duration} min</CardDescription>}
+                                        </CardHeader>
+                                        <CardContent>
+                                            <p className="text-sm text-muted-foreground">{service.description || 'Sin descripción.'}</p>
+                                        </CardContent>
+                                        <CardFooter className="flex justify-end gap-2">
+                                            <EditServiceDialog service={service} onUpdate={fetchServices} />
+                                             <AlertDialog>
                                                 <AlertDialogTrigger asChild>
                                                     <Button variant="ghost" size="icon">
                                                         <Trash2 className="h-4 w-4 text-destructive" />
@@ -190,7 +283,7 @@ export default function ManageServicesPage() {
                                                     <AlertDialogHeader>
                                                         <AlertDialogTitle>¿Estás seguro?</AlertDialogTitle>
                                                         <AlertDialogDescription>
-                                                            Esta acción no se puede deshacer. Esto eliminará permanentemente el servicio "{service.name}".
+                                                            Esta acción eliminará permanentemente el servicio "{service.name}".
                                                         </AlertDialogDescription>
                                                     </AlertDialogHeader>
                                                     <AlertDialogFooter>
@@ -199,10 +292,7 @@ export default function ManageServicesPage() {
                                                     </AlertDialogFooter>
                                                 </AlertDialogContent>
                                             </AlertDialog>
-                                        </CardHeader>
-                                        <CardContent>
-                                            <p className="text-sm text-muted-foreground">{service.description || 'Sin descripción.'}</p>
-                                        </CardContent>
+                                        </CardFooter>
                                     </Card>
                                 ))}
                             </div>
@@ -224,7 +314,8 @@ export default function ManageServicesPage() {
                                                 <TableCell className="font-medium">{service.name}</TableCell>
                                                 <TableCell className="min-w-[200px] max-w-xs truncate">{service.description || <span className="text-muted-foreground">N/A</span>}</TableCell>
                                                 <TableCell>{service.duration ? `${service.duration} min` : <span className="text-muted-foreground">N/A</span>}</TableCell>
-                                                <TableCell className="text-right">
+                                                <TableCell className="text-right space-x-2">
+                                                    <EditServiceDialog service={service} onUpdate={fetchServices} />
                                                     <AlertDialog>
                                                         <AlertDialogTrigger asChild>
                                                             <Button variant="ghost" size="icon">
@@ -257,3 +348,5 @@ export default function ManageServicesPage() {
         </div>
     );
 }
+
+    
