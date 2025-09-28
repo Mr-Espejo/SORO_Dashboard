@@ -63,7 +63,7 @@ async function handleMessage(clinicId, msg) {
     
     // --- Manejo de comandos explícitos PRIMERO ---
     if (normalizedMessage === 'menu') {
-        const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Preguntar otra cosa"*`;
+        const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Consultar tratamientos"*\n- *"Ya tengo una cita"*\n- *"Preguntar otra cosa"*`;
         await msg.reply(menuText);
         return;
     }
@@ -107,14 +107,23 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
     
     const currentPatientId = conversation?.patientId || patientId;
     const currentPatientName = conversation?.patientName || whatsAppName;
+    
+    const kbRef = db.collection('knowledgeBases').doc(clinicId);
+    const kbDoc = await kbRef.get();
+    const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "No se ha proporcionado base de conocimientos.";
 
     switch (intent) {
         case 'faq':
-            const kbRef = db.collection('knowledgeBases').doc(clinicId);
-            const kbDoc = await kbRef.get();
-            const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "No se ha proporcionado base de conocimientos.";
+        case 'ask_treatment':
+        case 'ask_info':
             responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, msg.body);
             statsToIncrement.faqsAnswered = true;
+            await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            break;
+        
+        case 'manage_appointment':
+            responseMessage = "Por ahora, para gestionar tu cita (reprogramar, cancelar o consultar), por favor, contacta directamente a la clínica. ¡Pronto podrás hacerlo desde aquí!";
+            statsToIncrement.escalations = true; // Count this as an escalation for now
             await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
             break;
         
@@ -386,7 +395,3 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
-
-    
-
-    

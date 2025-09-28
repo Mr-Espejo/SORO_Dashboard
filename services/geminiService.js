@@ -1,4 +1,5 @@
 
+
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const genAI = new GoogleGenerativeAI("AIzaSyArcxQutnl3_FveKSktVX1KvLeGyEhzD88");
 
@@ -11,7 +12,10 @@ async function routeUserIntent(userMessage) {
       Tu tarea es clasificar la intención del paciente en una de estas categorías:
       - "greeting": El usuario está saludando.
       - "schedule_appointment": El usuario quiere agendar, reservar o pedir una cita.
-      - "faq": El usuario está haciendo una pregunta general sobre la clínica, precios, horarios, etc.
+      - "manage_appointment": El usuario quiere consultar, reprogramar o cancelar una cita existente.
+      - "ask_treatment": El usuario pregunta sobre un tratamiento específico (ortodoncia, implantes, etc.).
+      - "ask_info": El usuario pregunta por información general de la clínica como horarios, ubicación o métodos de pago.
+      - "faq": El usuario está haciendo una pregunta general que no encaja en las anteriores.
       - "other": La intención no encaja en ninguna de las anteriores.
 
       Ejemplos:
@@ -21,8 +25,11 @@ async function routeUserIntent(userMessage) {
       Paciente: "Necesito un turno para una limpieza" -> {"intent": "schedule_appointment"}
       Paciente: "Tienen citas para mañana?" -> {"intent": "schedule_appointment"}
       Paciente: "¿Cuánto cuesta el blanqueamiento dental?" -> {"intent": "faq"}
+      Paciente: "¿Tienen ortodoncia invisible?" -> {"intent": "ask_treatment"}
+      Paciente: "¿A qué hora abren los sábados?" -> {"intent": "ask_info"}
       Paciente: "¿Aceptan seguro Sura?" -> {"intent": "faq"}
-      Paciente: "¿A qué hora abren los sábados?" -> {"intent": "faq"}
+      Paciente: "Necesito cambiar mi cita del viernes" -> {"intent": "manage_appointment"}
+      Paciente: "Cómo puedo cancelar una reserva?" -> {"intent": "manage_appointment"}
       Paciente: "Gracias, muy amable" -> {"intent": "other"}
       Paciente: "Ok" -> {"intent": "other"}
 
