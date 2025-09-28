@@ -43,47 +43,55 @@ async function handleMessage(clinicId, msg) {
     if (msg.fromMe) return;
 
     const userPhone = msg.from.split('@')[0];
-    const userMessage = msg.body;
     const whatsAppName = msg._data.notifyName || '';
     const conversation = await getConversationState(clinicId, userPhone);
     const currentState = conversation?.state;
+    const isInteractiveReply = msg.type === 'interactive' && msg.interactiveReply;
+    const userMessage = isInteractiveReply ? msg.interactiveReply.title : msg.body;
 
-    // Cargar plantillas y perfil de clínica al inicio de la conversación
     const templates = await getMessageTemplates(clinicId);
     const clinicProfile = await getClinicProfile(clinicId);
 
-    // --- Manejo de Respuestas de Menú de Texto ---
+    // --- Manejo de menú ---
     if (userMessage.toLowerCase().trim() === 'menu') {
-        const menuText = `¿Cómo puedo ayudarte?\n\n1. Agendar cita\n2. Preguntar otra cosa\n\nPor favor, responde con el número o la opción que deseas.`;
-        await msg.reply(menuText);
+        const menuPayload = {
+            type: "interactive",
+            interactive: {
+                type: "button",
+                body: { text: `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?` },
+                footer: { text: "Elige una opción" },
+                action: {
+                    buttons: [
+                        { type: "reply", reply: { id: "schedule_appointment_btn", title: "Agendar cita" } },
+                        { type: "reply", reply: { id: "faq_btn", title: "Preguntar otra cosa" } }
+                    ]
+                }
+            }
+        };
+        await msg.reply(menuPayload);
         return;
     }
 
-    if (userMessage.trim() === '1' || userMessage.toLowerCase().trim() === 'agendar cita') {
-        // Forzamos la intención de agendar cita si el usuario elige la opción del menú
+    if (userMessage.toLowerCase().trim() === 'agendar cita' || (isInteractiveReply && msg.interactiveReply.id === 'schedule_appointment_btn')) {
         return handleIntent(clinicId, msg, 'schedule_appointment', userPhone, whatsAppName, templates, clinicProfile, conversation);
     }
     
-    if (userMessage.trim() === '2' || userMessage.toLowerCase().trim() === 'preguntar otra cosa') {
+    if (userMessage.toLowerCase().trim() === 'preguntar otra cosa' || (isInteractiveReply && msg.interactiveReply.id === 'faq_btn')) {
         await updateConversationState(clinicId, userPhone, 'idle', userMessage, conversation?.patientId, conversation?.patientName, {});
         await msg.reply("Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.");
         return;
     }
 
-
-    // Flujo #1: Si el usuario está en medio de una conversación de agendamiento
     if (currentState && currentState !== 'idle') {
         return await handleConversationFlow(clinicId, msg, userPhone, conversation, templates, clinicProfile);
     }
 
-    // Flujo #2: Si es un mensaje nuevo, determinar intención (o registrar si es necesario)
     const intentResult = await geminiService.routeUserIntent(userMessage);
     const intent = intentResult.intent || 'other';
 
     await handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation);
 }
 
-// Función auxiliar para manejar la lógica de la intención
 async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation) {
     const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
     const patientId = registrationResult.patientId;
@@ -97,7 +105,6 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
     let responseMessage = "";
     const statsToIncrement = {};
     
-    // Si la conversación no existía, poblamos el patientId y nombre
     const currentPatientId = conversation?.patientId || patientId;
     const currentPatientName = conversation?.patientName || whatsAppName;
 
@@ -160,23 +167,24 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
     let responseMessage = "";
     let currentAppointmentData = conversation.appointmentData || {};
     const state = conversation.state;
+    const userMessage = msg.body;
 
     switch (state) {
         case 'awaiting_email':
-            const email = msg.body.trim();
+            const email = userMessage.trim();
             if (/\S+@\S+\.\S+/.test(email)) {
                 if(currentAppointmentData.patientId) {
                     await db.collection('patients').doc(currentAppointmentData.patientId).update({ 'contact.email': email });
                 }
                 responseMessage = "¡Gracias! Tu correo ha sido guardado. Ahora, ¿qué servicio o tratamiento te gustaría agendar?";
-                await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
+                await updateConversationState(clinicId, userPhone, 'awaiting_service', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
                 responseMessage = "Parece que eso no es un correo válido. Por favor, envíame tu correo electrónico.";
             }
             break;
 
         case 'awaiting_service':
-            currentAppointmentData.service = msg.body.trim();
+            currentAppointmentData.service = userMessage.trim();
             const doctors = await appointmentService.getAvailableDoctors(clinicId);
             if (doctors.length === 0) {
                  responseMessage = "No hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.";
@@ -184,27 +192,27 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             } else if (doctors.length === 1) {
                 currentAppointmentData.doctor = doctors[0];
                 responseMessage = `Perfecto. Tu cita para "${currentAppointmentData.service}" será con ${doctors[0].name}. ¿Qué día y hora te gustaría?`;
-                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
+                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
                 responseMessage = "Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n" + doctors.map((d, i) => `${i + 1}. ${d.name} (${d.specialty})`).join('\n');
-                await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
+                await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             }
             break;
 
         case 'awaiting_doctor_choice':
-            const choice = parseInt(msg.body.trim(), 10) - 1;
+            const choice = parseInt(userMessage.trim(), 10) - 1;
             const availableDoctors = await appointmentService.getAvailableDoctors(clinicId);
             if (availableDoctors[choice]) {
                 currentAppointmentData.doctor = availableDoctors[choice];
                 responseMessage = `¡Excelente elección! Agendaremos con ${currentAppointmentData.doctor.name}. Ahora, ¿para qué día y hora te gustaría tu cita?`;
-                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', msg.body, conversation.patientId, conversation.patientName, currentAppointmentData);
+                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
                 responseMessage = "Opción no válida. Por favor, elige un número de la lista.";
             }
             break;
 
         case 'awaiting_datetime':
-            const extractedTime = await geminiService.extractDateTime(msg.body);
+            const extractedTime = await geminiService.extractDateTime(userMessage);
             if (!extractedTime.dateTime) {
                 responseMessage = "No entendí la fecha y hora. Por favor, sé más específico (ej. 'mañana a las 3pm' o 'el 25 de diciembre a las 10:00').";
                 break;
@@ -253,5 +261,3 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
-
-    
