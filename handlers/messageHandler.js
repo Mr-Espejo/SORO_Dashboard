@@ -1,4 +1,5 @@
 
+
 const { db, FieldValue } = require('../config/firebase');
 const geminiService = require('../services/geminiService');
 const appointmentService = require('../services/appointmentService');
@@ -152,6 +153,31 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
     }
 }
 
+// Helper para obtener los próximos días disponibles del doctor
+function getNextAvailableDays(doctor) {
+    if (!doctor.workingHours) return [];
+    
+    const availableDays = [];
+    const today = new Date();
+    const dayNames = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+    const dayNamesSpanish = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+    for (let i = 0; i < 7 && availableDays.length < 3; i++) {
+        const nextDay = new Date(today);
+        nextDay.setDate(today.getDate() + i);
+        const dayIndex = nextDay.getDay();
+        const dayKey = dayNames[dayIndex];
+        
+        if (doctor.workingHours[dayKey] && doctor.workingHours[dayKey].active) {
+            let dayLabel = dayNamesSpanish[dayIndex];
+            if (i === 0) dayLabel = 'Hoy';
+            if (i === 1) dayLabel = 'Mañana';
+            availableDays.push({ label: `${dayLabel} (${dayNamesSpanish[dayIndex]})`, date: nextDay });
+        }
+    }
+    return availableDays;
+}
+
 
 async function handleConversationFlow(clinicId, msg, userPhone, conversation, templates, clinicProfile) {
     let responseMessage = "";
@@ -183,8 +209,16 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
                      await deleteConversationState(userPhone);
                 } else if (doctors.length === 1) {
                     currentAppointmentData.doctor = doctors[0];
-                    responseMessage = `Perfecto. Tu cita para "${currentAppointmentData.service}" será con ${doctors[0].name}. ¿Qué día y hora te gustaría?`;
-                    await updateConversationState(clinicId, userPhone, 'awaiting_datetime', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+                    const nextDays = getNextAvailableDays(doctors[0]);
+                    if (nextDays.length === 0) {
+                        responseMessage = `El Dr. ${doctors[0].name} no tiene días disponibles próximamente. Por favor, contacta a la clínica.`;
+                        await deleteConversationState(userPhone);
+                    } else {
+                        currentAppointmentData.availableDays = nextDays;
+                        const daysListText = nextDays.map((d, i) => `${i + 1}. ${d.label}`).join('\n');
+                        responseMessage = `Perfecto. Tu cita para "${currentAppointmentData.service}" será con ${doctors[0].name}. ¿Cuál de los siguientes días prefieres?\n\n${daysListText}`;
+                        await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+                    }
                 } else {
                     responseMessage = "Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n" + doctors.map((d, i) => `${i + 1}. ${d.name} (${d.specialty})`).join('\n');
                     await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
@@ -199,14 +233,103 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
             const availableDoctors = await appointmentService.getAvailableDoctors(clinicId);
             if (availableDoctors[choice]) {
                 currentAppointmentData.doctor = availableDoctors[choice];
-                responseMessage = `¡Excelente elección! Agendaremos con ${currentAppointmentData.doctor.name}. Ahora, ¿para qué día y hora te gustaría tu cita?`;
-                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+                const nextDays = getNextAvailableDays(availableDoctors[choice]);
+                if (nextDays.length === 0) {
+                    responseMessage = `El Dr. ${availableDoctors[choice].name} no tiene días disponibles próximamente. Por favor, contacta a la clínica.`;
+                    await deleteConversationState(userPhone);
+                } else {
+                    currentAppointmentData.availableDays = nextDays;
+                    const daysListText = nextDays.map((d, i) => `${i + 1}. ${d.label}`).join('\n');
+                    responseMessage = `¡Excelente elección! Agendaremos con ${currentAppointmentData.doctor.name}. ¿Cuál de los siguientes días prefieres?\n\n${daysListText}`;
+                    await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+                }
             } else {
                 responseMessage = "Opción no válida. Por favor, elige un número de la lista.";
             }
             break;
+        
+        case 'awaiting_day_choice':
+            const dayChoiceIndex = parseInt(userMessage.trim(), 10) - 1;
+            if (conversation.appointmentData.availableDays && conversation.appointmentData.availableDays[dayChoiceIndex]) {
+                currentAppointmentData.chosenDate = conversation.appointmentData.availableDays[dayChoiceIndex].date;
+                responseMessage = "¿En qué horario prefieres tu cita?\n\n1. Mañana (9am - 12pm)\n2. Tarde (2pm - 6pm)";
+                await updateConversationState(clinicId, userPhone, 'awaiting_time_slot_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+            } else {
+                responseMessage = "Opción no válida. Por favor, elige un número de la lista de días.";
+            }
+            break;
+        
+        case 'awaiting_time_slot_choice':
+            const slotChoice = userMessage.trim().toLowerCase();
+            let chosenHour;
+            if (slotChoice === '1' || slotChoice.includes('mañana')) {
+                chosenHour = 9; // 9 AM
+            } else if (slotChoice === '2' || slotChoice.includes('tarde')) {
+                chosenHour = 14; // 2 PM
+            } else {
+                responseMessage = "Opción no válida. Por favor, elige '1' para la mañana o '2' para la tarde.";
+                await msg.reply(responseMessage);
+                return;
+            }
+
+            const chosenDate = new Date(currentAppointmentData.chosenDate);
+            chosenDate.setHours(chosenHour, 0, 0, 0);
+
+            // Intentar agendar en el horario elegido o el próximo disponible
+            let finalAppointmentTime = null;
+            let attempts = 0;
+            const maxAttempts = 12; // Buscar en las próximas 3 horas (12 * 15 min)
+
+            while (attempts < maxAttempts) {
+                const isAvailable = await appointmentService.checkAvailability(clinicId, currentAppointmentData.doctor.id, chosenDate);
+                if (isAvailable) {
+                    finalAppointmentTime = new Date(chosenDate);
+                    break;
+                }
+                chosenDate.setMinutes(chosenDate.getMinutes() + 15); // Intentar 15 minutos después
+                attempts++;
+            }
+
+            if (finalAppointmentTime) {
+                 currentAppointmentData.startDateTime = finalAppointmentTime;
+                 currentAppointmentData.endDateTime = new Date(finalAppointmentTime.getTime() + 60 * 60 * 1000); // Asumir 1 hora
+                 
+                 const appointmentDetails = {
+                     patientId: currentAppointmentData.patientId,
+                     patientName: currentAppointmentData.patientName,
+                     staffId: currentAppointmentData.doctor.id,
+                     staffName: currentAppointmentData.doctor.name,
+                     service: currentAppointmentData.service,
+                     startDateTime: currentAppointmentData.startDateTime,
+                     endDateTime: currentAppointmentData.endDateTime
+                 };
+ 
+                 const createdAppointment = await appointmentService.createAppointment(clinicId, appointmentDetails);
+                 
+                 if (templates.confirmation) {
+                     responseMessage = templates.confirmation
+                         .replace('{paciente}', currentAppointmentData.patientName)
+                         .replace('{servicio}', currentAppointmentData.service)
+                         .replace('{clinica}', clinicProfile.name)
+                         .replace('{doctor}', currentAppointmentData.doctor.name)
+                         .replace('{fecha}', new Date(createdAppointment.startDateTime.toDate()).toLocaleDateString('es-CO', { dateStyle: 'full' }))
+                         .replace('{hora}', new Date(createdAppointment.startDateTime.toDate()).toLocaleTimeString('es-CO', { timeStyle: 'short' }));
+                 } else {
+                     responseMessage = `¡Listo! Tu cita ha sido agendada con ${currentAppointmentData.doctor.name} el ${createdAppointment.formattedDateTime}. ¡Te esperamos!`;
+                 }
+ 
+                 await updateChatbotStats(clinicId, { appointmentsScheduled: true });
+                 await deleteConversationState(userPhone);
+
+            } else {
+                responseMessage = `Lo siento, no encontré un horario disponible cercano en la ${slotChoice === '1' ? 'mañana' : 'tarde'}. Por favor, contacta a la clínica directamente para más opciones.`;
+                await deleteConversationState(userPhone);
+            }
+            break;
+
 
         case 'awaiting_datetime':
+            // Este caso se mantiene como fallback por si algo falla en el nuevo flujo
             const extractedTime = await geminiService.extractDateTime(userMessage);
             if (!extractedTime.dateTime) {
                 responseMessage = "No entendí la fecha y hora. Por favor, sé más específico (ej. 'mañana a las 3pm' o 'el 25 de diciembre a las 10:00').";
