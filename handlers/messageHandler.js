@@ -2,6 +2,7 @@
 const { db, FieldValue } = require('../config/firebase');
 const geminiService = require('../services/geminiService');
 const appointmentService = require('../services/appointmentService');
+const { getServicesByClinic } = require('../services/firestoreService');
 const { handlePatientRegistration } = require('../services/registrationService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
@@ -55,7 +56,7 @@ async function handleMessage(clinicId, msg) {
 
     // --- Manejo de comandos explícitos PRIMERO ---
     if (lowerCaseMessage === 'menu') {
-        const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Preguntar otra cosa"*`;
+        const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- "Agendar cita"\n- "Preguntar otra cosa"`;
         await msg.reply(menuText);
         return;
     }
@@ -110,14 +111,23 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
             break;
         
         case 'schedule_appointment':
+            const services = await getServicesByClinic(clinicId);
+            if (!services || services.length === 0) {
+                responseMessage = "Lo siento, no hay servicios disponibles para agendar en este momento. Por favor, contacta directamente a la clínica.";
+                await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+                break;
+            }
+
             const appointmentDetails = {
                 patientId: currentPatientId,
                 patientName: currentPatientName,
                 clinicId: clinicId,
             };
+
+            const serviceListText = services.map((s, i) => `${i + 1}. ${s.name}`).join('\n');
+            responseMessage = `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Cuál de los siguientes servicios te gustaría agendar?\n\n${serviceListText}\n\nPor favor, responde con el número o el nombre del servicio.`;
             
-            await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, currentPatientId, currentPatientName, appointmentDetails);
-            responseMessage = `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
+            await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', msg.body, currentPatientId, currentPatientName, appointmentDetails);
             break;
 
         case 'greeting':
@@ -150,19 +160,37 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
     const userMessage = msg.body;
 
     switch (state) {
-        case 'awaiting_service':
-            currentAppointmentData.service = userMessage.trim();
-            const doctors = await appointmentService.getAvailableDoctors(clinicId);
-            if (doctors.length === 0) {
-                 responseMessage = "No hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.";
-                 await deleteConversationState(userPhone);
-            } else if (doctors.length === 1) {
-                currentAppointmentData.doctor = doctors[0];
-                responseMessage = `Perfecto. Tu cita para "${currentAppointmentData.service}" será con ${doctors[0].name}. ¿Qué día y hora te gustaría?`;
-                await updateConversationState(clinicId, userPhone, 'awaiting_datetime', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+        case 'awaiting_service_choice':
+            const services = await getServicesByClinic(clinicId);
+            const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
+            let chosenService = null;
+
+            if (services[choiceIndex]) {
+                chosenService = services[choiceIndex].name;
             } else {
-                responseMessage = "Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n" + doctors.map((d, i) => `${i + 1}. ${d.name} (${d.specialty})`).join('\n');
-                await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+                const lowerUserMessage = userMessage.toLowerCase().trim();
+                const foundService = services.find(s => s.name.toLowerCase() === lowerUserMessage);
+                if (foundService) {
+                    chosenService = foundService.name;
+                }
+            }
+
+            if (chosenService) {
+                currentAppointmentData.service = chosenService;
+                const doctors = await appointmentService.getAvailableDoctors(clinicId);
+                if (doctors.length === 0) {
+                     responseMessage = "No hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.";
+                     await deleteConversationState(userPhone);
+                } else if (doctors.length === 1) {
+                    currentAppointmentData.doctor = doctors[0];
+                    responseMessage = `Perfecto. Tu cita para "${currentAppointmentData.service}" será con ${doctors[0].name}. ¿Qué día y hora te gustaría?`;
+                    await updateConversationState(clinicId, userPhone, 'awaiting_datetime', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+                } else {
+                    responseMessage = "Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n" + doctors.map((d, i) => `${i + 1}. ${d.name} (${d.specialty})`).join('\n');
+                    await updateConversationState(clinicId, userPhone, 'awaiting_doctor_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
+                }
+            } else {
+                responseMessage = "Opción no válida. Por favor, elige un número de la lista o escribe el nombre exacto del servicio.";
             }
             break;
 
