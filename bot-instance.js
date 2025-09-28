@@ -3,6 +3,8 @@
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const { db, FieldValue } = require('./config/firebase');
 const { handleMessage } = require('./handlers/messageHandler');
+const fs = require('fs');
+const path = require('path');
 
 const clinicId = process.argv[2];
 if (!clinicId) {
@@ -10,14 +12,31 @@ if (!clinicId) {
     process.exit(1);
 }
 
+// 📌 Ruta local donde whatsapp-web.js guarda la sesión de esta clínica
+const SESSION_DIR = path.join(__dirname, '.wwebjs_auth', `session-${clinicId}`);
+
 const client = new Client({
     authStrategy: new LocalAuth({ clientId: clinicId }),
     puppeteer: {
         headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-accelerated-2d-canvas', '--no-first-run', '--no-zygote', '--single-process', '--disable-gpu'],
+        args: [
+            '--no-sandbox',
+            '--disable-setuid-sandbox',
+            '--disable-dev-shm-usage',
+            '--disable-accelerated-2d-canvas',
+            '--no-first-run',
+            '--no-zygote',
+            '--single-process',
+            '--disable-gpu'
+        ],
     }
 });
 
+
+/**
+ * Escucha en tiempo real los documentos en la colección 'manualReplies'
+ * que están pendientes de ser enviados para una clínica específica.
+ */
 function listenForManualReplies() {
     const q = db.collection('manualReplies')
         .where('clinicId', '==', clinicId)
@@ -30,6 +49,7 @@ function listenForManualReplies() {
                 const replyId = change.doc.id;
                 console.log(`INSTANCIA DE BOT (${clinicId}): Nuevo reply manual detectado (ID: ${replyId}).`);
                 
+                // El número de teléfono se guarda sin el @c.us en la DB
                 const userChatId = `${replyData.userPhone}@c.us`;
                 
                 client.sendMessage(userChatId, replyData.message)
@@ -44,50 +64,101 @@ function listenForManualReplies() {
             }
         });
     }, err => {
-        console.error(`INSTANCIA DE BOT (${clinicId}): Error escuchando replies manuales.`, err);
+        console.error(`INSTANCIA DE BOT (${clinicId}): Error crítico escuchando replies manuales.`, err);
     });
 }
 
 
+// 🔹 Función para limpiar la caché local
+function clearLocalCache() {
+    try {
+        if (fs.existsSync(SESSION_DIR)) {
+            fs.rmSync(SESSION_DIR, { recursive: true, force: true });
+            console.log(`🧹 Cache local borrada para clínica ${clinicId}`);
+        }
+    } catch (err) {
+        console.error(`⚠️ Error al borrar cache de ${clinicId}:`, err);
+    }
+}
+
 client.on('qr', async (qr) => {
     console.log(`INSTANCIA DE BOT (${clinicId}): QR generado.`);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
-    await sessionRef.set({ qrData: qr, status: 'PENDING_QR_SCAN', lastUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    await sessionRef.set({
+        qrData: qr,
+        status: 'PENDING_QR_SCAN',
+        lastUpdatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
 });
 
 client.on('ready', async () => {
     console.log(`INSTANCIA DE BOT (${clinicId}): Cliente listo.`);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
-    await sessionRef.set({ status: 'CONNECTED', qrData: null, errorMessage: null, lastUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    await sessionRef.set({
+        status: 'CONNECTED',
+        qrData: null,
+        errorMessage: null,
+        lastUpdatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
     
-    // Iniciar el listener para respuestas manuales
+    // Iniciar el listener para respuestas manuales una vez que el bot está listo.
     listenForManualReplies();
 });
 
 client.on('message', (msg) => handleMessage(clinicId, msg));
 
 client.on('disconnected', async (reason) => {
-    console.log(`INSTANCIA DE BOT (${clinicId}): Cliente desconectado. Razón:`, reason);
+    console.log(`INSTANCIA DE BOT (${clinicId}): Cliente desconectado. Razón: ${reason}`);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
-    await sessionRef.set({ status: 'DISCONNECTED', errorMessage: 'Sesión desconectada. Por favor, reconecta.', lastUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    await sessionRef.set({
+        status: 'DISCONNECTED',
+        errorMessage: `Sesión desconectada: ${reason}. Por favor, reconecta.`,
+        lastUpdatedAt: FieldValue.serverTimestamp()
+    }, { merge: true });
+
+    // 🔹 Limpiar caché si la sesión fue invalidada
+    if (reason === 'LOGOUT' || reason === 'AUTHENTICATION_FAILED') {
+        clearLocalCache();
+    }
+
     process.exit(1);
 });
 
+// 🔹 Manejo de SIGTERM para apagado limpio
 process.on('SIGTERM', async () => {
-  console.log(`INSTANCIA DE BOT (${clinicId}): Recibida señal de apagado (SIGTERM).`);
-  if (client) {
-    await client.destroy();
-  }
-  process.exit(0);
+    console.log(`INSTANCIA DE BOT (${clinicId}): Recibida señal de apagado (SIGTERM).`);
+    try {
+        const sessionRef = db.collection('whatsappSessions').doc(clinicId);
+        await sessionRef.set({
+            status: 'DISCONNECTED',
+            errorMessage: 'Apagado solicitado por el orquestador.',
+            lastUpdatedAt: FieldValue.serverTimestamp()
+        }, { merge: true });
+
+        if (client) {
+            await client.destroy();
+        }
+    } catch (err) {
+        console.error(`⚠️ Error al cerrar bot de ${clinicId}:`, err);
+    } finally {
+        process.exit(0);
+    }
 });
 
 console.log(`INSTANCIA DE BOT: Inicializando para la clínica ${clinicId}...`);
+
 client.initialize().catch(err => {
     const errorMessage = err.message || 'Error desconocido';
     console.error(`INSTANCIA DE BOT (${clinicId}): Error fatal al inicializar.`, errorMessage);
     const sessionRef = db.collection('whatsappSessions').doc(clinicId);
-    sessionRef.set({ status: 'ERROR', errorMessage: `Error fatal al iniciar: ${errorMessage}`, lastUpdatedAt: FieldValue.serverTimestamp() }, { merge: true })
-        .finally(() => process.exit(1));
-});
 
-    
+    sessionRef.set({
+        status: 'ERROR',
+        errorMessage: `Error fatal al iniciar: ${errorMessage}`,
+        lastUpdatedAt: FieldValue.serverTimestamp()
+    }, { merge: true }).finally(() => {
+        // 🔹 Si falla al inicializar → limpiar cache para evitar loops infinitos
+        clearLocalCache();
+        process.exit(1);
+    });
+});
