@@ -5,7 +5,6 @@ const appointmentService = require('../services/appointmentService');
 const { handlePatientRegistration } = require('../services/registrationService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
-const { Buttons } = require('whatsapp-web.js');
 
 // --- Funciones de Estado de Conversación ---
 
@@ -21,8 +20,6 @@ async function getConversationState(clinicId, userPhone) {
 async function updateConversationState(clinicId, userPhone, newState, lastMessage = '', patientId = null, patientName = '', appointmentData = {}) {
     const convoRef = db.collection('botConversations').doc(userPhone);
     
-    // Construir el objeto de datos a guardar.
-    // Usamos `...data.appointmentData` para mantener los datos de la cita existentes.
     const dataToSet = {
         clinicId,
         state: newState,
@@ -55,11 +52,21 @@ async function handleMessage(clinicId, msg) {
     const templates = await getMessageTemplates(clinicId);
     const clinicProfile = await getClinicProfile(clinicId);
 
-    // --- Manejo de Respuestas de Botones ---
-    if (userMessage.toLowerCase() === 'ver menú') {
-        const buttonBody = '¿Cómo puedo ayudarte?';
-        const buttons = new Buttons(buttonBody, [{body: 'Agendar cita'}, {body: 'Preguntar otra cosa'}], 'Menú Principal');
-        await msg.reply(buttons);
+    // --- Manejo de Respuestas de Menú de Texto ---
+    if (userMessage.toLowerCase().trim() === 'menu') {
+        const menuText = `¿Cómo puedo ayudarte?\n\n1. Agendar cita\n2. Preguntar otra cosa\n\nPor favor, responde con el número o la opción que deseas.`;
+        await msg.reply(menuText);
+        return;
+    }
+
+    if (userMessage.trim() === '1' || userMessage.toLowerCase().trim() === 'agendar cita') {
+        // Forzamos la intención de agendar cita si el usuario elige la opción del menú
+        return handleIntent(clinicId, msg, 'schedule_appointment', userPhone, whatsAppName, templates, clinicProfile, conversation);
+    }
+    
+    if (userMessage.trim() === '2' || userMessage.toLowerCase().trim() === 'preguntar otra cosa') {
+        await updateConversationState(clinicId, userPhone, 'idle', userMessage, conversation?.patientId, conversation?.patientName, {});
+        await msg.reply("Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.");
         return;
     }
 
@@ -69,7 +76,15 @@ async function handleMessage(clinicId, msg) {
         return await handleConversationFlow(clinicId, msg, userPhone, conversation, templates, clinicProfile);
     }
 
-    // Flujo #2: Si es un mensaje nuevo, registrar paciente (si es nuevo) y determinar intención
+    // Flujo #2: Si es un mensaje nuevo, determinar intención (o registrar si es necesario)
+    const intentResult = await geminiService.routeUserIntent(userMessage);
+    const intent = intentResult.intent || 'other';
+
+    await handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation);
+}
+
+// Función auxiliar para manejar la lógica de la intención
+async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, templates, clinicProfile, conversation) {
     const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
     const patientId = registrationResult.patientId;
 
@@ -78,75 +93,65 @@ async function handleMessage(clinicId, msg) {
         await msg.reply("Lo siento, tuve un problema al procesar tu solicitud. Por favor, intenta de nuevo o contacta directamente a la clínica.");
         return;
     }
-    
-    const intentResult = await geminiService.routeUserIntent(userMessage);
-    const intent = intentResult.intent || 'other';
 
     let responseMessage = "";
     const statsToIncrement = {};
-    let responseWithButtons = null;
+    
+    // Si la conversación no existía, poblamos el patientId y nombre
+    const currentPatientId = conversation?.patientId || patientId;
+    const currentPatientName = conversation?.patientName || whatsAppName;
 
-    // Almacenamos el patientId en el estado de la conversación para futuras referencias
-    await updateConversationState(clinicId, userPhone, 'idle', userMessage, patientId, whatsAppName);
-
-
+    await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+    
     switch (intent) {
         case 'faq':
             const kbRef = db.collection('knowledgeBases').doc(clinicId);
             const kbDoc = await kbRef.get();
             const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "No se ha proporcionado base de conocimientos.";
-            responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, userMessage);
+            responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, msg.body);
             statsToIncrement.faqsAnswered = true;
             break;
         
         case 'schedule_appointment':
-            const patientData = await db.collection('patients').doc(patientId).get();
+            const patientData = await db.collection('patients').doc(currentPatientId).get();
             if (!patientData.exists) {
                 await msg.reply("No pude encontrarte en nuestros registros. Por favor, contacta a la clínica.");
                 return;
             }
             const patientEmail = patientData.data().contact?.email;
 
-            // Iniciamos el objeto de cita dentro del estado de la conversación
             const appointmentDetails = {
-                patientId: patientId,
-                patientName: `${whatsAppName}`,
+                patientId: currentPatientId,
+                patientName: currentPatientName,
                 clinicId: clinicId,
             };
 
             if (!patientEmail) {
-                await updateConversationState(clinicId, userPhone, 'awaiting_email', userMessage, patientId, whatsAppName, appointmentDetails);
+                await updateConversationState(clinicId, userPhone, 'awaiting_email', msg.body, currentPatientId, currentPatientName, appointmentDetails);
                 responseMessage = "¡Perfecto! Para agendar tu cita, primero necesito tu correo electrónico, por favor.";
             } else {
-                await updateConversationState(clinicId, userPhone, 'awaiting_service', userMessage, patientId, whatsAppName, appointmentDetails);
+                await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, currentPatientId, currentPatientName, appointmentDetails);
                 responseMessage = templates.greeting
-                  ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
-                  : `¡Hola, ${whatsAppName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
+                  ? templates.greeting.replace('{paciente}', currentPatientName).replace('{clinica}', clinicProfile.name)
+                  : `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
             }
             break;
 
         case 'greeting':
             responseMessage = templates.greeting
-              ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
-              : `¡Hola, ${whatsAppName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy?`;
-            
-            responseWithButtons = new Buttons(responseMessage, [{body: 'Ver menú'}], 'Menú de Opciones');
+              ? templates.greeting.replace('{paciente}', currentPatientName).replace('{clinica}', clinicProfile.name)
+              : `¡Hola, ${currentPatientName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy?`;
+            responseMessage += "\n\nPuedes escribir 'menu' para ver las opciones.";
             break;
 
         case 'other':
         default:
-            responseMessage = "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o presiona el botón para ver las opciones disponibles.";
+            responseMessage = "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o escribe 'menu' para ver las opciones disponibles.";
             statsToIncrement.escalations = true;
-            responseWithButtons = new Buttons(responseMessage, [{body: 'Ver menú'}], 'Menú de Opciones');
             break;
     }
     
-    if (responseWithButtons) {
-        await msg.reply(responseWithButtons);
-    } else {
-        await msg.reply(responseMessage);
-    }
-
+    await msg.reply(responseMessage);
     await updateChatbotStats(clinicId, statsToIncrement);
 }
 
@@ -160,7 +165,6 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
         case 'awaiting_email':
             const email = msg.body.trim();
             if (/\S+@\S+\.\S+/.test(email)) {
-                // El patientId ya debe estar en currentAppointmentData
                 if(currentAppointmentData.patientId) {
                     await db.collection('patients').doc(currentAppointmentData.patientId).update({ 'contact.email': email });
                 }
@@ -249,3 +253,5 @@ async function handleConversationFlow(clinicId, msg, userPhone, conversation, te
 
 
 module.exports = { handleMessage };
+
+    
