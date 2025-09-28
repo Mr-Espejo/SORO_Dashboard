@@ -1,14 +1,35 @@
 
 const { GoogleGenerativeAI } = require('@google/generative-ai');
-const genAI = new GoogleGenerativeAI("AIzaSyDzvLQN3I5asasxCSn-Hgh9XhwbWzkSV9g");
+const genAI = new GoogleGenerativeAI("AIzaSyArcxQutnl3_FveKSktVX1KvLeGyEhzD88");
 
 /**
- * Determina la intención principal del mensaje de un usuario.
+ * Determina la intención principal del mensaje de un usuario utilizando few-shot prompting.
  */
 async function routeUserIntent(userMessage) {
-    const prompt = `Analyze the user's message and determine their primary intent. Respond with a JSON object.
-      User Message: "${userMessage}"
-      Possible intents: "faq", "schedule_appointment", "greeting", "other".`;
+    const prompt = `
+      Eres un asistente de IA para una clínica odontológica.
+      Tu tarea es clasificar la intención del paciente en una de estas categorías:
+      - "greeting": El usuario está saludando.
+      - "schedule_appointment": El usuario quiere agendar, reservar o pedir una cita.
+      - "faq": El usuario está haciendo una pregunta general sobre la clínica, precios, horarios, etc.
+      - "other": La intención no encaja en ninguna de las anteriores.
+
+      Ejemplos:
+      Paciente: "Hola, ¿cómo están?" -> {"intent": "greeting"}
+      Paciente: "Buen día" -> {"intent": "greeting"}
+      Paciente: "Quisiera agendar una cita por favor" -> {"intent": "schedule_appointment"}
+      Paciente: "Necesito un turno para una limpieza" -> {"intent": "schedule_appointment"}
+      Paciente: "Tienen citas para mañana?" -> {"intent": "schedule_appointment"}
+      Paciente: "¿Cuánto cuesta el blanqueamiento dental?" -> {"intent": "faq"}
+      Paciente: "¿Aceptan seguro Sura?" -> {"intent": "faq"}
+      Paciente: "¿A qué hora abren los sábados?" -> {"intent": "faq"}
+      Paciente: "Gracias, muy amable" -> {"intent": "other"}
+      Paciente: "Ok" -> {"intent": "other"}
+
+      Ahora, clasifica el siguiente mensaje. Responde únicamente con el objeto JSON.
+
+      Paciente: "${userMessage}"
+    `;
     
     try {
         const model = genAI.getGenerativeModel({ 
@@ -17,7 +38,9 @@ async function routeUserIntent(userMessage) {
         });
         const result = await model.generateContent(prompt);
         const responseText = result.response.text();
-        return JSON.parse(responseText); // Expected: { "intent": "faq" }
+        // Limpiar la respuesta para asegurarse de que sea un JSON válido
+        const cleanedJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+        return JSON.parse(cleanedJson);
     } catch (error) {
         console.error("Error en routeUserIntent:", error);
         return { intent: "other" }; // Default to 'other' on error
