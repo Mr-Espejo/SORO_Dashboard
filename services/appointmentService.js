@@ -34,6 +34,12 @@ async function getAvailableDoctors(clinicId) {
  * Compara el horario deseado con las citas ya existentes para ese doctor.
  */
 async function checkAvailability(clinicId, doctorId, desiredDateTime) {
+    // Validar que desiredDateTime sea un objeto Date válido
+    if (!(desiredDateTime instanceof Date) || isNaN(desiredDateTime)) {
+        console.error('(appointmentService) checkAvailability: desiredDateTime no es una fecha válida.', desiredDateTime);
+        return false; // No está disponible si la fecha es inválida
+    }
+
     const appointmentsRef = db.collection('appointments');
     const desiredTime = Timestamp.fromDate(desiredDateTime);
 
@@ -97,3 +103,5 @@ module.exports = {
     checkAvailability,
     createAppointment
 };
+
+    
