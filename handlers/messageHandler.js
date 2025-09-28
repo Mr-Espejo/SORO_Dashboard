@@ -5,6 +5,7 @@ const appointmentService = require('../services/appointmentService');
 const { handlePatientRegistration } = require('../services/registrationService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
+const { Buttons } = require('whatsapp-web.js');
 
 // Mapas en memoria para gestionar los datos de las citas (esto se puede migrar a Firestore también si se necesita persistencia entre reinicios)
 const appointmentData = new Map();
@@ -43,6 +44,7 @@ async function handleMessage(clinicId, msg) {
     if (msg.fromMe) return;
 
     const userPhone = msg.from.split('@')[0];
+    const userMessage = msg.body;
     const whatsAppName = msg._data.notifyName || '';
     const conversation = await getConversationState(clinicId, userPhone);
     const currentState = conversation?.state;
@@ -50,6 +52,15 @@ async function handleMessage(clinicId, msg) {
     // Cargar plantillas y perfil de clínica al inicio de la conversación
     const templates = await getMessageTemplates(clinicId);
     const clinicProfile = await getClinicProfile(clinicId);
+
+    // --- Manejo de Respuestas de Botones ---
+    if (userMessage.toLowerCase() === 'ver menú') {
+        const buttonBody = '¿Cómo puedo ayudarte?';
+        const buttons = new Buttons(buttonBody, [{body: 'Agendar cita'}, {body: 'Preguntar otra cosa'}], 'Menú Principal');
+        await msg.reply(buttons);
+        return;
+    }
+
 
     // Flujo #1: Si el usuario está en medio de una conversación de agendamiento
     if (currentState && currentState !== 'idle') {
@@ -67,14 +78,15 @@ async function handleMessage(clinicId, msg) {
         return;
     }
     
-    const intentResult = await geminiService.routeUserIntent(msg.body);
+    const intentResult = await geminiService.routeUserIntent(userMessage);
     const intent = intentResult.intent || 'other';
 
     let responseMessage = "";
     const statsToIncrement = {};
+    let responseWithButtons = null;
 
     // Actualizar el estado de la conversación con el mensaje del usuario
-    await updateConversationState(clinicId, userPhone, 'idle', msg.body, patientId, whatsAppName);
+    await updateConversationState(clinicId, userPhone, 'idle', userMessage, patientId, whatsAppName);
 
 
     switch (intent) {
@@ -82,7 +94,7 @@ async function handleMessage(clinicId, msg) {
             const kbRef = db.collection('knowledgeBases').doc(clinicId);
             const kbDoc = await kbRef.get();
             const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "No se ha proporcionado base de conocimientos.";
-            responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, msg.body);
+            responseMessage = await geminiService.answerFAQ(knowledgeBaseContent, userMessage);
             statsToIncrement.faqsAnswered = true;
             break;
         
@@ -101,10 +113,10 @@ async function handleMessage(clinicId, msg) {
             });
 
             if (!patientEmail) {
-                await updateConversationState(clinicId, userPhone, 'awaiting_email', msg.body, patientId, whatsAppName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_email', userMessage, patientId, whatsAppName);
                 responseMessage = "¡Perfecto! Para agendar tu cita, primero necesito tu correo electrónico, por favor.";
             } else {
-                await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, patientId, whatsAppName);
+                await updateConversationState(clinicId, userPhone, 'awaiting_service', userMessage, patientId, whatsAppName);
                 responseMessage = templates.greeting
                   ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
                   : `¡Hola, ${whatsAppName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
@@ -114,17 +126,27 @@ async function handleMessage(clinicId, msg) {
         case 'greeting':
             responseMessage = templates.greeting
               ? templates.greeting.replace('{paciente}', whatsAppName).replace('{clinica}', clinicProfile.name)
-              : `¡Hola, ${whatsAppName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy? (Puedes pedirme agendar una cita, o preguntar sobre nuestros servicios).`;
+              : `¡Hola, ${whatsAppName || 'qué tal'}! Soy SORO™, tu asistente virtual. ¿En qué puedo ayudarte hoy?`;
+            
+            // Adjuntar botón
+            responseWithButtons = new Buttons(responseMessage, [{body: 'Ver menú'}], 'Menú de Opciones');
             break;
 
         case 'other':
         default:
-            responseMessage = "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o escribe 'agendar cita' para iniciar el proceso de reserva.";
+            responseMessage = "No estoy seguro de cómo ayudarte con eso. Intenta reformular tu pregunta o presiona el botón para ver las opciones disponibles.";
             statsToIncrement.escalations = true;
+            // Adjuntar botón
+            responseWithButtons = new Buttons(responseMessage, [{body: 'Ver menú'}], 'Menú de Opciones');
             break;
     }
+    
+    if (responseWithButtons) {
+        await msg.reply(responseWithButtons);
+    } else {
+        await msg.reply(responseMessage);
+    }
 
-    await msg.reply(responseMessage);
     await updateChatbotStats(clinicId, statsToIncrement);
 }
 
