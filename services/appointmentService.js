@@ -23,7 +23,7 @@ async function getAvailableDoctors(clinicId) {
             id: doc.id,
             name: data.name || 'Doctor sin nombre',
             specialty: data.specialty || 'General',
-            workingHours: data.workingHours, // <-- AÑADIDO
+            workingHours: data.workingHours,
         });
     });
     return doctors;
@@ -46,24 +46,19 @@ async function checkAvailability(clinicId, doctorId, desiredStartDateTime, desir
 
     const appointmentsRef = db.collection('appointments');
     
-    // Consulta simplificada para evitar la necesidad del índice compuesto.
-    // Solo filtramos por el doctor, el filtrado de fechas se hace en el cliente.
     const snapshot = await appointmentsRef
         .where('clinicId', '==', clinicId)
         .where('staffId', '==', doctorId)
         .get();
         
-    // Filtrado en el lado del cliente para la superposición de horarios.
     const conflictingAppointments = snapshot.docs.filter(doc => {
         const docData = doc.data();
         const existingStart = docData.startDateTime.toDate();
         const existingEnd = docData.endDateTime.toDate();
 
-        // Lógica de superposición: (StartA < EndB) and (EndA > StartB)
         return desiredStartDateTime < existingEnd && desiredEndDateTime > existingStart;
     });
 
-    // Si la consulta filtrada devuelve algún documento, significa que hay un conflicto.
     return conflictingAppointments.length === 0;
 }
 
@@ -72,7 +67,7 @@ async function checkAvailability(clinicId, doctorId, desiredStartDateTime, desir
  */
 async function createAppointment(clinicId, details) {
     // Robust validation to ensure dates are valid Date objects.
-    if (!(details.startDateTime instanceof Date) || isNaN(details.startDateTime) || !(details.endDateTime instanceof Date) || isNaN(details.endDateTime)) {
+    if (!(details.startDateTime instanceof Date) || isNaN(details.startDateTime.getTime()) || !(details.endDateTime instanceof Date) || isNaN(details.endDateTime.getTime())) {
         console.error('(appointmentService) createAppointment: Fechas inválidas recibidas.', details);
         throw new Error("No se pudo crear la cita debido a fechas inválidas.");
     }
@@ -98,16 +93,9 @@ async function createAppointment(clinicId, details) {
 
     const docRef = await appointmentsRef.add(newAppointmentData);
     
-    // Formatear fecha para el mensaje de confirmación
-    const formattedDateTime = details.startDateTime.toLocaleString('es-CO', {
-        dateStyle: 'full',
-        timeStyle: 'short',
-    });
-
     return {
         id: docRef.id,
         ...newAppointmentData,
-        formattedDateTime: formattedDateTime
     };
 }
 
