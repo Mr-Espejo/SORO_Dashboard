@@ -51,28 +51,31 @@ async function handleMessage(clinicId, msg) {
 
     const templates = await getMessageTemplates(clinicId);
     const clinicProfile = await getClinicProfile(clinicId);
+    const lowerCaseMessage = userMessage.toLowerCase().trim();
 
-    // --- Manejo de menú ---
-    if (userMessage.toLowerCase().trim() === 'menu') {
+    // --- Manejo de comandos explícitos ---
+    if (lowerCaseMessage === 'menu') {
         const menuText = `Hola, soy SORO™, tu asistente virtual en ${clinicProfile.name || 'la clínica'}. ¿Cómo puedo ayudarte?\n\nPuedes escribir:\n- *"Agendar cita"*\n- *"Preguntar otra cosa"*`;
         await msg.reply(menuText);
         return;
     }
 
-    if (userMessage.toLowerCase().trim() === 'agendar cita') {
+    if (lowerCaseMessage === 'agendar cita') {
         return handleIntent(clinicId, msg, 'schedule_appointment', userPhone, whatsAppName, templates, clinicProfile, conversation);
     }
     
-    if (userMessage.toLowerCase().trim() === 'preguntar otra cosa') {
+    if (lowerCaseMessage === 'preguntar otra cosa') {
         await updateConversationState(clinicId, userPhone, 'idle', userMessage, conversation?.patientId, conversation?.patientName, {});
         await msg.reply("Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.");
         return;
     }
 
+    // --- Manejo de flujo de conversación existente ---
     if (currentState && currentState !== 'idle') {
         return await handleConversationFlow(clinicId, msg, userPhone, conversation, templates, clinicProfile);
     }
 
+    // --- Detección de intención para nuevos mensajes ---
     const intentResult = await geminiService.routeUserIntent(userMessage);
     const intent = intentResult.intent || 'other';
 
@@ -119,13 +122,12 @@ async function handleIntent(clinicId, msg, intent, userPhone, whatsAppName, temp
                 patientName: currentPatientName,
                 clinicId: clinicId,
             };
-
-            await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, currentPatientId, currentPatientName, appointmentDetails);
-
+            
             if (!patientEmail) {
                 await updateConversationState(clinicId, userPhone, 'awaiting_email', msg.body, currentPatientId, currentPatientName, appointmentDetails);
                 responseMessage = "¡Perfecto! Para agendar tu cita, primero necesito tu correo electrónico, por favor.";
             } else {
+                await updateConversationState(clinicId, userPhone, 'awaiting_service', msg.body, currentPatientId, currentPatientName, appointmentDetails);
                 responseMessage = templates.greeting
                   ? templates.greeting.replace('{paciente}', currentPatientName).replace('{clinica}', clinicProfile.name)
                   : `¡Hola, ${currentPatientName}! Qué bueno verte. ¿Qué servicio o tratamiento te gustaría agendar?`;
