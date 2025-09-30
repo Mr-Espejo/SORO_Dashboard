@@ -57,7 +57,7 @@ async function updateConversationState(clinicId, userPhone, state, lastMessage, 
         patientName,
         state,
         lastMessage,
-        lastMessageTimestamp: FieldValue.serverTimestamp(),
+        lastMessageTimestamp: Timestamp.now(),
         appointmentData,
     };
     
