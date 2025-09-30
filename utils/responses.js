@@ -1,4 +1,5 @@
 
+
 const responses = {
     general: {
         error: "Lo siento, tuve un problema al procesar tu solicitud. Por favor, intenta de nuevo o contacta directamente a la clínica.",
@@ -42,6 +43,8 @@ const responses = {
             const date = new Date(appointment.startDateTime).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
             return `Tu cita para *${appointment.service}* del día ${date} ha sido cancelada exitosamente.`;
         },
+        askToReschedule: "¿Te gustaría agendar una nueva cita? Responde *'sí'* o *'no'*.",
+        endFlow: "Entendido. Si necesitas algo más, no dudes en escribirme. ¡Que tengas un buen día!",
         rescheduleInfo: "Por ahora, para reprogramar tu cita, por favor contacta directamente a la clínica por teléfono. ¡Pronto podrás hacerlo desde aquí!",
     },
     scheduling: {
