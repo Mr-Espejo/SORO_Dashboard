@@ -98,7 +98,7 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
                         id: apt.id, 
                         startDateTime: apt.startDateTime.toDate().toISOString(), 
                         service: apt.service, 
-                        staffName: apt.staffName 
+                        staffName: apt.staffName || "No asignado" // <<<<<<<<<<< FIX IS HERE
                     })) 
                 };
                 responseMessage = responses.managing.menu;
