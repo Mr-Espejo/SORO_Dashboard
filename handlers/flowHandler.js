@@ -259,6 +259,48 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             break;
         }
 
+        // --- NEW FAQ/TREATMENT FLOW ---
+        case 'awaiting_service_follow_up': {
+            const wantsToSchedule = normalizedMessage === 'si' || normalizedMessage === 'sí';
+            if (wantsToSchedule) {
+                // User wants to schedule, start the booking flow
+                const services = await getServicesByClinic(clinicId);
+                 if (!services || services.length === 0) {
+                    responseMessage = responses.scheduling.noServices;
+                    await deleteConversationState(clinicId, userPhone);
+                } else {
+                    const appointmentDetails = { patientId: conversation.patientId, patientName: conversation.patientName, clinicId: clinicId };
+                    responseMessage = responses.scheduling.selectService(conversation.patientName, services);
+                    await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', msg.body, conversation.patientId, conversation.patientName, appointmentDetails);
+                }
+            } else {
+                // User asked something else, try to answer with knowledge base
+                const kbRef = db.collection('knowledgeBases').doc(clinicId);
+                const kbDoc = await kbRef.get();
+                const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "";
+
+                if (knowledgeBaseContent) {
+                    const faqAnswer = await geminiService.answerFAQ(knowledgeBaseContent, userMessage);
+                    // A simple heuristic to check if Gemini found a relevant answer
+                    if (!faqAnswer.toLowerCase().includes("no tengo información")) {
+                        responseMessage = faqAnswer;
+                        await deleteConversationState(clinicId, userPhone); // End flow
+                    } else {
+                         // Gemini couldn't answer, escalate to agent
+                        responseMessage = responses.general.escalateToAgent;
+                        // Keep the state so it appears in the pending chats dashboard
+                        await updateConversationState(clinicId, userPhone, 'awaiting_agent', userMessage, conversation.patientId, conversation.patientName);
+                        await updateChatbotStats(clinicId, { escalations: true });
+                    }
+                } else {
+                    // No knowledge base, escalate immediately
+                    responseMessage = responses.general.escalateToAgent;
+                    await updateConversationState(clinicId, userPhone, 'awaiting_agent', userMessage, conversation.patientId, conversation.patientName);
+                    await updateChatbotStats(clinicId, { escalations: true });
+                }
+            }
+            break;
+        }
 
         default:
              responseMessage = responses.general.error;
@@ -272,3 +314,5 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
 }
 
 module.exports = { handleConversationFlow };
+
+    

@@ -75,8 +75,20 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
             await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', msg.body, currentPatientId, currentPatientName, appointmentDetails);
             break;
             
+        case 'ask_treatment': {
+            const servicesList = await getServicesByClinic(clinicId);
+            if (!servicesList || servicesList.length === 0) {
+                responseMessage = responses.scheduling.noServices;
+                 await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
+            } else {
+                responseMessage = responses.info.listServicesAndAskToSchedule(servicesList);
+                await updateConversationState(clinicId, userPhone, 'awaiting_service_follow_up', msg.body, currentPatientId, currentPatientName);
+            }
+            statsToIncrement.faqsAnswered = true;
+            break;
+        }
+
         case 'faq':
-        case 'ask_treatment':
         case 'ask_info':
             const kbRef = db.collection('knowledgeBases').doc(clinicId);
             const kbDoc = await kbRef.get();
@@ -128,3 +140,5 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
 }
 
 module.exports = { handleIntent };
+
+    

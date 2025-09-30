@@ -14,10 +14,17 @@ const responses = {
         invalidOption: "Opción no válida. Por favor, elige un *número* de la lista o escribe el *nombre exacto*.",
         invalidTimeSlot: "Opción no válida. Por favor, elige *'1'* para la mañana o *'2'* para la tarde.",
         unclearConfirmation: "No entendí tu respuesta. Por favor, responde 'sí' para confirmar o 'no' para ver otras opciones. Para reiniciar, escribe *'menu'*.",
+        escalateToAgent: "Entendido. No encontré una respuesta precisa para tu consulta. Un agente de la clínica se pondrá en contacto contigo en unos minutos para ayudarte personalmente."
     },
     commands: {
         menu: (clinicName) => `Hola, soy SORO™, tu asistente virtual en ${clinicName || 'la clínica'}. ¿Cómo puedo ayudarte?\n\n*1.* Agendar cita\n*2.* Consultar tratamientos\n*3.* Ya tengo una cita\n*4.* Preguntar otra cosa\n\nPor favor, responde con el número de la opción que deseas.`,
         askAnything: "Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.",
+    },
+    info: {
+        listServicesAndAskToSchedule: (services) => {
+            const serviceListText = services.map(s => `• ${s.name}`).join('\n');
+            return `¡Claro! Estos son los principales servicios y tratamientos que ofrecemos:\n\n${serviceListText}\n\n¿Te gustaría agendar una cita para alguno de estos servicios? Responde *'sí'* o hazme otra pregunta.`;
+        }
     },
     managing: {
         notAvailable: "Por ahora, para gestionar tu cita (reprogramar, cancelar o consultar), por favor, contacta directamente a la clínica. ¡Pronto podrás hacerlo desde aquí!",
@@ -112,3 +119,5 @@ const responses = {
 };
 
 module.exports = responses;
+
+    
