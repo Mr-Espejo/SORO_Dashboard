@@ -4,6 +4,7 @@
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const { db, FieldValue } = require('./config/firebase');
 const { handleMessage } = require('./handlers/messageHandler');
+const { updateConversationState } = require('./services/conversationService'); // Importar
 const fs = require('fs');
 const path = require('path');
 
@@ -50,17 +51,19 @@ function listenForManualReplies() {
                 const replyId = change.doc.id;
                 console.log(`INSTANCIA DE BOT (${clinicId}): Nuevo reply manual detectado (ID: ${replyId}).`);
                 
-                // BUG FIX: El campo 'userPhone' a veces puede venir con el formato 'clinicId_phone'.
-                // Nos aseguramos de extraer solo el número de teléfono.
                 const rawPhone = replyData.userPhone;
                 const userPhone = rawPhone.includes('_') ? rawPhone.split('_').pop() : rawPhone;
                 
                 const userChatId = `${userPhone}@c.us`;
                 
                 client.sendMessage(userChatId, replyData.message)
-                    .then(() => {
+                    .then(async () => {
                         console.log(`INSTANCIA DE BOT (${clinicId}): Mensaje manual enviado a ${userPhone}.`);
-                        db.collection('manualReplies').doc(replyId).update({ status: 'sent' });
+                        // Actualizar estado de la respuesta a 'sent'
+                        await db.collection('manualReplies').doc(replyId).update({ status: 'sent' });
+                        // Poner al bot en pausa para este usuario
+                        await updateConversationState(clinicId, userPhone, 'agent_chat', 'Respuesta manual del agente.', replyData.patientId, replyData.patientName);
+                        console.log(`INSTANCIA DE BOT (${clinicId}): Bot en pausa para ${userPhone} (estado: agent_chat).`);
                     })
                     .catch(err => {
                         console.error(`INSTANCIA DE BOT (${clinicId}): Error al enviar mensaje manual a ${userPhone}.`, err);

@@ -723,7 +723,7 @@ export async function getPendingConversations(clinicId: string): Promise<BotConv
     const q = query(
         botConversationsCollection,
         where('clinicId', '==', clinicId),
-        where('state', '!=', 'idle'),
+        where('state', 'in', ['awaiting_agent', 'agent_chat']),
         orderBy('lastMessageTimestamp', 'asc')
     );
     const snapshot = await getDocs(q);
@@ -741,5 +741,3 @@ export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'cre
     });
     return docRef.id;
 }
-
-    

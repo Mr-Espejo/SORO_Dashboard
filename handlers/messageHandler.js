@@ -32,17 +32,23 @@ async function handleMessage(clinicId, msg) {
         return await handleIntent(clinicId, msg, 'menu', templates, clinicProfile, conversation);
     }
     
-    // 4. Si no es 'menu', manejar flujo de conversación existente
+    // 4. **NUEVA PRIORIDAD**: Si el chat está en modo 'agente', no hacer nada.
+    if (currentState === 'agent_chat') {
+        console.log(`(messageHandler) Mensaje de ${userPhone} ignorado, chat en modo agente.`);
+        return; // El bot no responde mientras un agente está hablando.
+    }
+    
+    // 5. Si no es 'menu', manejar flujo de conversación existente
     if (currentState && currentState !== 'idle') {
         return await handleConversationFlow(clinicId, msg, normalizedMessage, conversation, templates, clinicProfile);
     }
 
-    // 5. Manejo de otros comandos explícitos o numéricos si NO hay flujo activo
+    // 6. Manejo de otros comandos explícitos o numéricos si NO hay flujo activo
     if (['1', '2', '3', '4', 'agendar cita', 'preguntar otra cosa'].includes(normalizedMessage)) {
         return await handleIntent(clinicId, msg, normalizedMessage, templates, clinicProfile, conversation);
     }
     
-    // 6. Detección de intención para nuevos mensajes (si no es comando ni hay flujo)
+    // 7. Detección de intención para nuevos mensajes (si no es comando ni hay flujo)
     const intentResult = await geminiService.routeUserIntent(normalizedMessage);
     const intent = intentResult.intent || 'other';
 

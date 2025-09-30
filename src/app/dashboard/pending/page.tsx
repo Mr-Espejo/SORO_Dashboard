@@ -23,8 +23,7 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
     const handleSendReply = async () => {
         if (!user?.uid || !reply.trim()) return;
 
-        // BUG FIX: Extraer el número de teléfono real del ID de la conversación.
-        // El ID tiene el formato 'clinicId_userPhone'.
+        // Extraer el número de teléfono real del ID de la conversación.
         const userPhone = conversation.id.split('_').pop();
 
         if (!userPhone) {
@@ -36,7 +35,10 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
         try {
             const result = await sendManualReplyAction({
                 userPhone: userPhone,
-                message: reply
+                message: reply,
+                // Pasamos los datos del paciente para que el bot-instance los pueda usar
+                patientId: conversation.patientId, 
+                patientName: conversation.patientName,
             }, user.uid);
             
             if (result.success) {

@@ -38,6 +38,8 @@ export async function getPendingConversationsAction(callingUserId: string): Prom
 const ManualReplySchema = z.object({
   userPhone: z.string().min(5, "El teléfono del usuario es requerido."),
   message: z.string().min(1, "El mensaje no puede estar vacío."),
+  patientId: z.string(), // Añadir patientId
+  patientName: z.string(), // Añadir patientName
 });
 
 interface SendReplyResult {
@@ -48,7 +50,7 @@ interface SendReplyResult {
 }
 
 export async function sendManualReplyAction(
-    input: { userPhone: string; message: string },
+    input: { userPhone: string; message: string; patientId: string; patientName: string; },
     callingUserId: string
 ): Promise<SendReplyResult> {
     if (!callingUserId) {
@@ -71,6 +73,9 @@ export async function sendManualReplyAction(
             userPhone: validation.data.userPhone,
             message: validation.data.message,
             sentBy: callingUserId,
+            // Pasamos los datos del paciente para que el bot-instance los use
+            patientId: validation.data.patientId,
+            patientName: validation.data.patientName,
         });
 
         return { success: true, replyId };
@@ -80,5 +85,3 @@ export async function sendManualReplyAction(
         return { success: false, error: errorMessage };
     }
 }
-
-    
