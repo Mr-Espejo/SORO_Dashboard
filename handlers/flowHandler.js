@@ -1,5 +1,6 @@
 
 
+const { db } = require('../config/firebase');
 const geminiService = require('../services/geminiService');
 const appointmentService = require('../services/appointmentService');
 const { getServicesByClinic } = require('../services/firestoreService');
