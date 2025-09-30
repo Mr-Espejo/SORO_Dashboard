@@ -1,3 +1,4 @@
+
 // bot-instance.js
 
 const { Client, LocalAuth } = require('whatsapp-web.js');
@@ -49,17 +50,20 @@ function listenForManualReplies() {
                 const replyId = change.doc.id;
                 console.log(`INSTANCIA DE BOT (${clinicId}): Nuevo reply manual detectado (ID: ${replyId}).`);
                 
-                // BUG FIX: Se estaba usando el ID de la conversación del bot en lugar del número de teléfono real del usuario.
-                // El número de teléfono se guarda sin el @c.us en la DB.
-                const userChatId = `${replyData.userPhone}@c.us`;
+                // BUG FIX: El campo 'userPhone' a veces puede venir con el formato 'clinicId_phone'.
+                // Nos aseguramos de extraer solo el número de teléfono.
+                const rawPhone = replyData.userPhone;
+                const userPhone = rawPhone.includes('_') ? rawPhone.split('_').pop() : rawPhone;
+                
+                const userChatId = `${userPhone}@c.us`;
                 
                 client.sendMessage(userChatId, replyData.message)
                     .then(() => {
-                        console.log(`INSTANCIA DE BOT (${clinicId}): Mensaje manual enviado a ${replyData.userPhone}.`);
+                        console.log(`INSTANCIA DE BOT (${clinicId}): Mensaje manual enviado a ${userPhone}.`);
                         db.collection('manualReplies').doc(replyId).update({ status: 'sent' });
                     })
                     .catch(err => {
-                        console.error(`INSTANCIA DE BOT (${clinicId}): Error al enviar mensaje manual a ${replyData.userPhone}.`, err);
+                        console.error(`INSTANCIA DE BOT (${clinicId}): Error al enviar mensaje manual a ${userPhone}.`, err);
                         db.collection('manualReplies').doc(replyId).update({ status: 'failed' });
                     });
             }

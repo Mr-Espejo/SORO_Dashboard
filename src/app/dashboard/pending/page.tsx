@@ -22,18 +22,26 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
 
     const handleSendReply = async () => {
         if (!user?.uid || !reply.trim()) return;
+
+        // BUG FIX: Extraer el número de teléfono real del ID de la conversación.
+        // El ID tiene el formato 'clinicId_userPhone'.
+        const userPhone = conversation.id.split('_').pop();
+
+        if (!userPhone) {
+            toast({ title: "Error Interno", description: "No se pudo extraer el número de teléfono del destinatario.", variant: "destructive" });
+            return;
+        }
         
         setIsSending(true);
         try {
             const result = await sendManualReplyAction({
-                userPhone: conversation.id,
+                userPhone: userPhone,
                 message: reply
             }, user.uid);
             
             if (result.success) {
                 toast({ title: "Respuesta enviada", description: "El mensaje ha sido enviado al paciente." });
                 setReply('');
-                // Optionally, we can remove this from the UI or just let it refresh
                 onReplySent(); 
             } else {
                 toast({ title: "Error al enviar", description: result.error, variant: "destructive" });
@@ -46,10 +54,13 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
     };
     
     const stateLabels: Record<string, string> = {
-        awaiting_email: "Esperando Correo",
-        awaiting_service: "Esperando Servicio",
-        awaiting_doctor_choice: "Esperando Elección de Doctor",
-        awaiting_datetime: "Esperando Fecha y Hora",
+        awaiting_agent: "Esperando Agente",
+        awaiting_service_choice: "Esperando Servicio",
+        awaiting_doctor_choice: "Esperando Doctor",
+        awaiting_day_choice: "Esperando Día",
+        awaiting_time_slot_choice: "Esperando Horario",
+        awaiting_final_confirmation: "Esperando Confirmación",
+        awaiting_service_follow_up: "Siguiendo Consulta",
         idle: "Inactivo"
     };
 
@@ -154,5 +165,3 @@ export default function PendingConversationsPage() {
         </div>
     );
 }
-
-    
