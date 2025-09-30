@@ -49,7 +49,8 @@ function listenForManualReplies() {
                 const replyId = change.doc.id;
                 console.log(`INSTANCIA DE BOT (${clinicId}): Nuevo reply manual detectado (ID: ${replyId}).`);
                 
-                // El número de teléfono se guarda sin el @c.us en la DB
+                // BUG FIX: Se estaba usando el ID de la conversación del bot en lugar del número de teléfono real del usuario.
+                // El número de teléfono se guarda sin el @c.us en la DB.
                 const userChatId = `${replyData.userPhone}@c.us`;
                 
                 client.sendMessage(userChatId, replyData.message)
