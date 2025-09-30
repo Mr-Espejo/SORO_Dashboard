@@ -215,9 +215,11 @@ function toBotConversationClient(conversation: BotConversation): BotConversation
         clinicId: conversation.clinicId,
         patientId: conversation.patientId,
         patientName: conversation.patientName,
+        userPhone: conversation.userPhone,
         state: conversation.state,
         lastMessage: conversation.lastMessage,
         lastMessageTimestamp: conversation.lastMessageTimestamp.toDate().toISOString(),
+        history: conversation.history?.map(h => ({ ...h, timestamp: h.timestamp.toDate().toISOString() })) || []
     };
 }
 

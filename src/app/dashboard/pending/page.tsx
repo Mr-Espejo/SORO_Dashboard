@@ -81,7 +81,7 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
                 </CardDescription>
             </CardHeader>
             <CardContent ref={chatContainerRef} className="flex-grow space-y-3 overflow-y-auto max-h-72 p-4 bg-muted/30">
-                {conversation.history.map((item, index) => (
+                {(conversation.history || []).map((item, index) => (
                     <div key={index} className={cn("flex flex-col", item.sender === 'user' ? 'items-end' : 'items-start')}>
                         <div className={cn("rounded-lg px-3 py-2 max-w-xs md:max-w-sm", 
                             item.sender === 'user' ? 'bg-primary text-primary-foreground' : 'bg-background border'
