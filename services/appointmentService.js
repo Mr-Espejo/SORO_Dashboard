@@ -102,17 +102,17 @@ async function createAppointment(clinicId, details) {
 
 
 /**
- * Retrieves upcoming appointments for a specific user based on their phone number.
+ * Retrieves upcoming appointments for a specific patient based on their Patient ID.
  * @param {string} clinicId - The ID of the clinic.
- * @param {string} userPhone - The user's phone number.
+ * @param {string} patientId - The patient's Firestore document ID.
  */
-async function getUpcomingAppointmentsByPhone(clinicId, userPhone) {
+async function getUpcomingAppointmentsByPatientId(clinicId, patientId) {
     const appointmentsRef = db.collection('appointments');
     const now = new Date();
     
     const snapshot = await appointmentsRef
         .where('clinicId', '==', clinicId)
-        .where('patientPhone', '==', userPhone)
+        .where('patientId', '==', patientId)
         .get();
         
     if (snapshot.empty) {
@@ -153,6 +153,6 @@ module.exports = {
     getAvailableDoctors,
     checkAvailability,
     createAppointment,
-    getUpcomingAppointmentsByPhone,
+    getUpcomingAppointmentsByPatientId,
     updateAppointmentStatus,
 };

@@ -2,7 +2,7 @@
 const { db } = require('../config/firebase');
 const geminiService = require('../services/geminiService');
 const { getServicesByClinic } = require('../services/firestoreService');
-const { getUpcomingAppointmentsByPhone } = require('../services/appointmentService');
+const { getUpcomingAppointmentsByPatientId } = require('../services/appointmentService');
 const { handlePatientRegistration } = require('../services/registrationService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const { updateConversationState } = require('../services/conversationService');
@@ -28,20 +28,22 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
     }
 
     const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
-    const patientId = registrationResult.patientId;
-
-    if (!patientId) {
+    
+    // Si no se puede registrar al paciente (error crítico), no continuamos.
+    if (!registrationResult.patientId) {
         console.error(`(intentHandler) CRITICAL: No se pudo obtener o crear un patientId para el teléfono ${userPhone}.`);
         await msg.reply(responses.general.error);
         return;
     }
+    
+    // Usamos el ID de paciente consistente de ahora en adelante.
+    const currentPatientId = registrationResult.patientId;
+    const currentPatientName = registrationResult.patientName || whatsAppName;
+
 
     let responseMessage = "";
     const statsToIncrement = {};
     
-    const currentPatientId = conversation?.patientId || patientId;
-    const currentPatientName = conversation?.patientName || whatsAppName;
-
     // Manejo de Comandos directos y de intención
     switch (resolvedIntent) {
         case 'menu':
@@ -85,12 +87,20 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
             break;
         
         case 'manage_appointment': {
-            const upcomingAppointments = await getUpcomingAppointmentsByPhone(clinicId, userPhone);
+            const upcomingAppointments = await getUpcomingAppointmentsByPatientId(clinicId, currentPatientId);
+            
             if (upcomingAppointments.length === 0) {
                 responseMessage = responses.managing.noUpcomingAppointments;
                 await updateConversationState(clinicId, userPhone, 'idle', msg.body, currentPatientId, currentPatientName);
             } else {
-                const appointmentData = { upcomingAppointments: upcomingAppointments.map(apt => ({ id: apt.id, startDateTime: apt.startDateTime.toDate().toISOString(), service: apt.service, staffName: apt.staffName })) };
+                const appointmentData = { 
+                    upcomingAppointments: upcomingAppointments.map(apt => ({ 
+                        id: apt.id, 
+                        startDateTime: apt.startDateTime.toDate().toISOString(), 
+                        service: apt.service, 
+                        staffName: apt.staffName 
+                    })) 
+                };
                 responseMessage = responses.managing.menu;
                 await updateConversationState(clinicId, userPhone, 'awaiting_management_choice', msg.body, currentPatientId, currentPatientName, appointmentData);
             }
