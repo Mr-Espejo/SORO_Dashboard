@@ -16,7 +16,7 @@ const responses = {
         unclearConfirmation: "No entendí tu respuesta. Por favor, responde 'sí' para confirmar o 'no' para ver otras opciones. Para reiniciar, escribe *'menu'*.",
     },
     commands: {
-        menu: (clinicName) => `Hola, soy SORO™, tu asistente virtual en ${clinicName || 'la clínica'}. ¿Cómo puedo ayudarte?\n\n*1.* Agendar cita\n*2.* Consultar tratamientos\n*3.* Ya tengo una cita\n\nPor favor, responde con el número de la opción que deseas.`,
+        menu: (clinicName) => `Hola, soy SORO™, tu asistente virtual en ${clinicName || 'la clínica'}. ¿Cómo puedo ayudarte?\n\n*1.* Agendar cita\n*2.* Consultar tratamientos\n*3.* Ya tengo una cita\n*4.* Preguntar otra cosa\n\nPor favor, responde con el número de la opción que deseas.`,
         askAnything: "Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.",
     },
     managing: {
