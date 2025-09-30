@@ -1,5 +1,5 @@
 
-const { getConversationState } = require('../services/conversationService');
+const { getConversationState, deleteConversationState } = require('../services/conversationService');
 const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
 const { handleIntent } = require('./intentHandler');
 const { handleConversationFlow } = require('./flowHandler');
@@ -25,18 +25,24 @@ async function handleMessage(clinicId, msg) {
     const templates = await getMessageTemplates(clinicId);
     const clinicProfile = await getClinicProfile(clinicId);
     
-    // 3. Manejo de flujo de conversación existente PRIMERO
+    // 3. **PRIORIDAD MÁXIMA**: Comando de reinicio universal 'menu'
+    if (normalizedMessage === 'menu') {
+        // Al recibir 'menu', siempre reiniciamos el flujo y mostramos el menú principal.
+        // El `intentHandler` se encarga de setear el estado a 'idle'.
+        return await handleIntent(clinicId, msg, 'menu', templates, clinicProfile, conversation);
+    }
+    
+    // 4. Si no es 'menu', manejar flujo de conversación existente
     if (currentState && currentState !== 'idle') {
         return await handleConversationFlow(clinicId, msg, normalizedMessage, conversation, templates, clinicProfile);
     }
 
-    // 4. Manejo de comandos explícitos o numéricos si NO hay flujo activo
-    if (['menu', '1', '2', '3', '4', 'agendar cita', 'preguntar otra cosa'].includes(normalizedMessage)) {
-        // Los comandos directos se tratan como una nueva intención
+    // 5. Manejo de otros comandos explícitos o numéricos si NO hay flujo activo
+    if (['1', '2', '3', '4', 'agendar cita', 'preguntar otra cosa'].includes(normalizedMessage)) {
         return await handleIntent(clinicId, msg, normalizedMessage, templates, clinicProfile, conversation);
     }
     
-    // 5. Detección de intención para nuevos mensajes (si no es comando ni hay flujo)
+    // 6. Detección de intención para nuevos mensajes (si no es comando ni hay flujo)
     const intentResult = await geminiService.routeUserIntent(normalizedMessage);
     const intent = intentResult.intent || 'other';
 
