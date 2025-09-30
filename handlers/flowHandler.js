@@ -172,7 +172,12 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             const { upcomingAppointments } = conversation.appointmentData;
 
             if (choice === '1') { // Consultar
-                responseMessage = responses.managing.showAppointments(upcomingAppointments);
+                // Ensure staffName has a fallback value before showing appointments
+                const safeAppointments = upcomingAppointments.map(apt => ({
+                    ...apt,
+                    staffName: apt.staffName || "No asignado"
+                }));
+                responseMessage = responses.managing.showAppointments(safeAppointments);
                 await deleteConversationState(clinicId, userPhone);
             } else if (choice === '2') { // Cancelar
                 responseMessage = responses.managing.selectAppointmentToCancel(upcomingAppointments);
