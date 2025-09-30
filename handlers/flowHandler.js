@@ -184,8 +184,8 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 responseMessage = responses.managing.selectAppointmentToCancel(upcomingAppointments);
                 await updateConversationState(clinicId, userPhone, 'awaiting_cancellation_choice', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else if (choice === '3') { // Reprogramar
-                responseMessage = responses.managing.rescheduleInfo;
-                await deleteConversationState(clinicId, userPhone);
+                responseMessage = responses.managing.selectAppointmentToReschedule(upcomingAppointments);
+                await updateConversationState(clinicId, userPhone, 'awaiting_reschedule_selection', userMessage, conversation.patientId, conversation.patientName, currentAppointmentData);
             } else {
                 responseMessage = responses.general.invalidOption;
             }
@@ -229,6 +229,32 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             } else {
                 responseMessage = responses.managing.endFlow;
                 await deleteConversationState(clinicId, userPhone);
+            }
+            break;
+        }
+
+        case 'awaiting_reschedule_selection': {
+            const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
+            const { upcomingAppointments } = conversation.appointmentData;
+
+            if (upcomingAppointments && upcomingAppointments[choiceIndex]) {
+                const appointmentToReschedule = upcomingAppointments[choiceIndex];
+                await appointmentService.updateAppointmentStatus(appointmentToReschedule.id, 'cancelled_patient');
+                
+                // Send confirmation and transition to booking flow
+                await msg.reply(responses.managing.rescheduleConfirmed(appointmentToReschedule));
+
+                const services = await getServicesByClinic(clinicId);
+                if (!services || services.length === 0) {
+                    responseMessage = responses.scheduling.noServices;
+                    await deleteConversationState(clinicId, userPhone);
+                } else {
+                    const appointmentDetails = { patientId: conversation.patientId, patientName: conversation.patientName, clinicId: clinicId };
+                    responseMessage = responses.scheduling.selectService(conversation.patientName, services);
+                    await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', userMessage, conversation.patientId, conversation.patientName, appointmentDetails);
+                }
+            } else {
+                responseMessage = responses.general.invalidOption;
             }
             break;
         }

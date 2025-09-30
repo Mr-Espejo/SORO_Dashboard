@@ -16,7 +16,7 @@ const responses = {
         unclearConfirmation: "No entendí tu respuesta. Por favor, responde 'sí' para confirmar o 'no' para ver otras opciones. Para reiniciar, escribe *'menu'*.",
     },
     commands: {
-        menu: (clinicName) => `Hola, soy SORO™, tu asistente virtual en ${clinicName || 'la clínica'}. ¿Cómo puedo ayudarte?\n\n*1.* Agendar cita\n*2.* Consultar tratamientos\n*3.* Ya tengo una cita\n*4.* Preguntar otra cosa\n\nPor favor, responde con el número de la opción que deseas.`,
+        menu: (clinicName) => `Hola, soy SORO™, tu asistente virtual en ${clinicName || 'la clínica'}. ¿Cómo puedo ayudarte?\n\n*1.* Agendar cita\n*2.* Consultar tratamientos\n*3.* Ya tengo una cita\n\nPor favor, responde con el número de la opción que deseas.`,
         askAnything: "Claro, ¿cuál es tu pregunta? Intentaré responder con la información que tengo.",
     },
     managing: {
@@ -39,9 +39,21 @@ const responses = {
             }).join('\n');
             return `Por favor, selecciona el número de la cita que deseas cancelar:\n\n${appointmentList}`;
         },
+        selectAppointmentToReschedule: (appointments) => {
+            const appointmentList = appointments.map((apt, index) => {
+                const date = new Date(apt.startDateTime).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
+                const time = new Date(apt.startDateTime).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+                return `*${index + 1}.* ${apt.service} - ${date} a las ${time}`;
+            }).join('\n');
+            return `Entendido. Por favor, selecciona el número de la cita que deseas reprogramar:\n\n${appointmentList}`;
+        },
         cancellationConfirmed: (appointment) => {
             const date = new Date(appointment.startDateTime).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
             return `Tu cita para *${appointment.service}* del día ${date} ha sido cancelada exitosamente.`;
+        },
+        rescheduleConfirmed: (appointment) => {
+            const date = new Date(appointment.startDateTime).toLocaleDateString('es-CO', { day: 'numeric', month: 'long' });
+            return `Ok, he cancelado tu cita para *${appointment.service}* del día ${date}. Ahora, vamos a agendar la nueva fecha.`;
         },
         askToReschedule: "¿Te gustaría agendar una nueva cita? Responde *'sí'* o *'no'*.",
         endFlow: "Entendido. Si necesitas algo más, no dudes en escribirme. ¡Que tengas un buen día!",
