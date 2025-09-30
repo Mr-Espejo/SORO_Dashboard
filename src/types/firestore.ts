@@ -1,4 +1,5 @@
 
+
 import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
@@ -304,20 +305,33 @@ export type ServiceUpdateInput = Partial<ServiceCreateInput>;
 // New types for conversation tracking
 export type ConversationState = 'awaiting_service_choice' | 'awaiting_doctor_choice' | 'awaiting_day_choice' | 'awaiting_time_slot_choice' | 'awaiting_final_confirmation' | 'idle' | 'agent_chat';
 
+export interface ConversationHistoryItem {
+    sender: 'user' | 'bot' | 'agent';
+    message: string;
+    timestamp: Timestamp;
+}
+
 export interface BotConversation {
     id?: string; // Corresponds to userPhone
     clinicId: string;
     patientId: string;
     patientName: string;
+    userPhone: string;
     state: ConversationState;
-    lastMessage: string;
+    lastMessage: string; // Keep for quick reference
+    history: ConversationHistoryItem[];
     lastMessageTimestamp: Timestamp;
     appointmentData?: any;
 }
 
-export interface BotConversationClient extends Omit<BotConversation, 'id' | 'lastMessageTimestamp'> {
+export interface BotConversationClient extends Omit<BotConversation, 'id' | 'lastMessageTimestamp' | 'history'> {
     id: string;
     lastMessageTimestamp: string; // ISO string
+    history: {
+        sender: 'user' | 'bot' | 'agent';
+        message: string;
+        timestamp: string; // ISO string
+    }[];
 }
 
 export interface ManualReply {

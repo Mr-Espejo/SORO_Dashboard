@@ -1,10 +1,10 @@
 
+
 // bot-instance.js
 
-const { Client, LocalAuth } = require('whatsapp-web.js');
 const { db, FieldValue } = require('./config/firebase');
 const { handleMessage } = require('./handlers/messageHandler');
-const { updateConversationState } = require('./services/conversationService'); // Importar
+const { updateConversationState } = require('./services/conversationService');
 const fs = require('fs');
 const path = require('path');
 
@@ -51,18 +51,16 @@ function listenForManualReplies() {
                 const replyId = change.doc.id;
                 console.log(`INSTANCIA DE BOT (${clinicId}): Nuevo reply manual detectado (ID: ${replyId}).`);
                 
-                const rawPhone = replyData.userPhone;
-                const userPhone = rawPhone.includes('_') ? rawPhone.split('_').pop() : rawPhone;
-                
+                const userPhone = replyData.userPhone;
                 const userChatId = `${userPhone}@c.us`;
                 
                 client.sendMessage(userChatId, replyData.message)
                     .then(async () => {
                         console.log(`INSTANCIA DE BOT (${clinicId}): Mensaje manual enviado a ${userPhone}.`);
-                        // Actualizar estado de la respuesta a 'sent'
                         await db.collection('manualReplies').doc(replyId).update({ status: 'sent' });
-                        // Poner al bot en pausa para este usuario
-                        await updateConversationState(clinicId, userPhone, 'agent_chat', 'Respuesta manual del agente.', replyData.patientId, replyData.patientName);
+
+                        const agentMessageEntry = { sender: 'agent', message: replyData.message };
+                        await updateConversationState(clinicId, userPhone, 'agent_chat', agentMessageEntry, replyData.patientId, replyData.patientName);
                         console.log(`INSTANCIA DE BOT (${clinicId}): Bot en pausa para ${userPhone} (estado: agent_chat).`);
                     })
                     .catch(err => {

@@ -42,27 +42,36 @@ async function getConversationState(clinicId, userPhone) {
  * @param {string} clinicId - The clinic ID.
  * @param {string} userPhone - The user's phone number.
  * @param {string} state - The new state of the conversation.
- * @param {string} lastMessage - The last message from the user.
+ * @param {Object} messageEntry - The new message object to add to history.
  * @param {string} patientId - The patient's Firestore ID.
  * @param {string} patientName - The patient's name.
  * @param {Object} [appointmentData={}] - Optional data related to the appointment flow.
  */
-async function updateConversationState(clinicId, userPhone, state, lastMessage, patientId, patientName, appointmentData = {}) {
+async function updateConversationState(clinicId, userPhone, state, messageEntry, patientId, patientName, appointmentData = {}) {
     const docId = `${clinicId}_${userPhone}`;
     const conversationRef = db.collection('botConversations').doc(docId);
     
-    const data = {
+    const now = Timestamp.now();
+    const historyEntry = { ...messageEntry, timestamp: now };
+    
+    const conversationData = {
         clinicId,
         patientId,
         patientName,
+        userPhone,
         state,
-        lastMessage,
-        lastMessageTimestamp: Timestamp.now(),
-        appointmentData,
+        lastMessage: messageEntry.message,
+        history: FieldValue.arrayUnion(historyEntry),
+        lastMessageTimestamp: now,
     };
     
+    // Only include appointmentData if it's not empty, to avoid overwriting with {}
+    if (Object.keys(appointmentData).length > 0) {
+        conversationData.appointmentData = appointmentData;
+    }
+
     try {
-        await conversationRef.set(data, { merge: true });
+        await conversationRef.set(conversationData, { merge: true });
     } catch (error) {
         console.error(`Error updating conversation state for ${userPhone}:`, error);
     }

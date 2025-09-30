@@ -1,5 +1,6 @@
 
-const { getConversationState, deleteConversationState } = require('../services/conversationService');
+
+const { getConversationState, deleteConversationState, updateConversationState } = require('../services/conversationService');
 const { getMessageTemplates, getClinicProfile } = require('../utils/templateHelper');
 const { handleIntent } = require('./intentHandler');
 const { handleConversationFlow } = require('./flowHandler');
@@ -32,10 +33,12 @@ async function handleMessage(clinicId, msg) {
         return await handleIntent(clinicId, msg, 'menu', templates, clinicProfile, conversation);
     }
     
-    // 4. **NUEVA PRIORIDAD**: Si el chat está en modo 'agente', no hacer nada.
+    // 4. **NUEVA PRIORIDAD**: Si el chat está en modo 'agente', solo registrar mensaje.
     if (currentState === 'agent_chat') {
-        console.log(`(messageHandler) Mensaje de ${userPhone} ignorado, chat en modo agente.`);
-        return; // El bot no responde mientras un agente está hablando.
+        console.log(`(messageHandler) Mensaje de ${userPhone} en modo agente, registrando en historial.`);
+        const userMessageEntry = { sender: 'user', message: userMessage };
+        await updateConversationState(clinicId, userPhone, 'agent_chat', userMessageEntry, conversation.patientId, conversation.patientName);
+        return; // El bot no responde.
     }
     
     // 5. Si no es 'menu', manejar flujo de conversación existente

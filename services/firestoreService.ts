@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -29,6 +30,7 @@ import type {
   Service,
   ServiceClient,
   ServiceCreateInput,
+  ServiceUpdateInput,
   ClinicHours,
   MessageTemplate,
   MessageTemplateClient,
@@ -190,6 +192,7 @@ function toServiceClient(service: Service): ServiceClient {
         clinicId: service.clinicId,
         name: service.name,
         description: service.description,
+        duration: service.duration,
         createdAt: service.createdAt.toDate().toISOString(),
         updatedAt: service.updatedAt.toDate().toISOString(),
     };
@@ -213,9 +216,11 @@ function toBotConversationClient(conversation: BotConversation): BotConversation
         clinicId: conversation.clinicId,
         patientId: conversation.patientId,
         patientName: conversation.patientName,
+        userPhone: conversation.userPhone,
         state: conversation.state,
         lastMessage: conversation.lastMessage,
         lastMessageTimestamp: conversation.lastMessageTimestamp.toDate().toISOString(),
+        history: conversation.history?.map(h => ({ ...h, timestamp: h.timestamp.toDate().toISOString() })) || []
     };
 }
 
@@ -692,6 +697,18 @@ export async function getServicesByClinic(clinicId: string): Promise<ServiceClie
     return snapshot.docs.map(doc => toServiceClient({ id: doc.id, ...doc.data() } as Service));
 }
 
+export async function updateService(serviceId: string, clinicId: string, data: ServiceUpdateInput): Promise<void> {
+    const serviceRef = doc(db, 'services', serviceId);
+    const docSnap = await getDoc(serviceRef);
+    if (!docSnap.exists() || docSnap.data().clinicId !== clinicId) {
+        throw new Error("Servicio no encontrado o permiso denegado.");
+    }
+    await updateDoc(serviceRef, {
+        ...data,
+        updatedAt: serverTimestamp(),
+    });
+}
+
 export async function deleteService(serviceId: string, clinicId: string): Promise<void> {
     const serviceRef = doc(db, 'services', serviceId);
     const serviceSnap = await getDoc(serviceRef);
@@ -709,7 +726,7 @@ export async function getPendingConversations(clinicId: string): Promise<BotConv
     const q = query(
         botConversationsCollection,
         where('clinicId', '==', clinicId),
-        where('state', '!=', 'idle'),
+        where('state', 'in', ['awaiting_agent', 'agent_chat']),
         orderBy('lastMessageTimestamp', 'asc')
     );
     const snapshot = await getDocs(q);
@@ -727,5 +744,3 @@ export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'cre
     });
     return docRef.id;
 }
-
-    

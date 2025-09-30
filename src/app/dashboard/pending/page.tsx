@@ -1,42 +1,41 @@
 
 "use client";
 
-import React, { useEffect, useState, useTransition } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Loader2, MessageSquare, Send, RefreshCw, User, Clock, AlertCircle } from "lucide-react";
+import { Loader2, MessageSquare, Send, RefreshCw, User, Clock, AlertCircle, Phone } from "lucide-react";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getPendingConversationsAction, sendManualReplyAction } from '@/app/actions/conversationActions';
 import type { BotConversationClient } from '@/types/firestore';
-import { formatDistanceToNow } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { cn } from '@/lib/utils';
 
 function ConversationCard({ conversation, onReplySent }: { conversation: BotConversationClient, onReplySent: () => void }) {
     const { user } = useAuth();
     const { toast } = useToast();
     const [reply, setReply] = useState('');
     const [isSending, setIsSending] = useState(false);
+    const chatContainerRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+        if (chatContainerRef.current) {
+            chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+        }
+    }, [conversation.history]);
 
     const handleSendReply = async () => {
         if (!user?.uid || !reply.trim()) return;
-
-        // Extraer el número de teléfono real del ID de la conversación.
-        const userPhone = conversation.id.split('_').pop();
-
-        if (!userPhone) {
-            toast({ title: "Error Interno", description: "No se pudo extraer el número de teléfono del destinatario.", variant: "destructive" });
-            return;
-        }
         
         setIsSending(true);
         try {
             const result = await sendManualReplyAction({
-                userPhone: userPhone,
+                userPhone: conversation.userPhone,
                 message: reply,
-                // Pasamos los datos del paciente para que el bot-instance los pueda usar
                 patientId: conversation.patientId, 
                 patientName: conversation.patientName,
             }, user.uid);
@@ -57,6 +56,7 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
     
     const stateLabels: Record<string, string> = {
         awaiting_agent: "Esperando Agente",
+        agent_chat: "Chat con Agente",
         awaiting_service_choice: "Esperando Servicio",
         awaiting_doctor_choice: "Esperando Doctor",
         awaiting_day_choice: "Esperando Día",
@@ -67,7 +67,7 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
     };
 
     return (
-        <Card className="shadow-md">
+        <Card className="shadow-md flex flex-col h-full">
             <CardHeader>
                 <div className="flex justify-between items-center">
                     <CardTitle className="text-lg flex items-center gap-2"><User /> {conversation.patientName}</CardTitle>
@@ -75,17 +75,32 @@ function ConversationCard({ conversation, onReplySent }: { conversation: BotConv
                         {stateLabels[conversation.state] || 'Pendiente'}
                     </span>
                 </div>
-                <CardDescription className="flex items-center gap-2 pt-1"><Clock className="h-4 w-4" /> Último mensaje hace {formatDistanceToNow(new Date(conversation.lastMessageTimestamp), { locale: es })}</CardDescription>
+                 <CardDescription className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pt-1">
+                    <span className="flex items-center gap-2"><Phone className="h-4 w-4" /> {conversation.userPhone}</span>
+                    <span className="flex items-center gap-2"><Clock className="h-4 w-4" /> Últ. msg: {formatDistanceToNow(new Date(conversation.lastMessageTimestamp), { locale: es, addSuffix: true })}</span>
+                </CardDescription>
             </CardHeader>
-            <CardContent>
-                <p className="italic text-muted-foreground p-3 border-l-2 border-primary bg-muted/50 rounded-r-md">"{conversation.lastMessage}"</p>
+            <CardContent ref={chatContainerRef} className="flex-grow space-y-3 overflow-y-auto max-h-72 p-4 bg-muted/30">
+                {conversation.history.map((item, index) => (
+                    <div key={index} className={cn("flex flex-col", item.sender === 'user' ? 'items-end' : 'items-start')}>
+                        <div className={cn("rounded-lg px-3 py-2 max-w-xs md:max-w-sm", 
+                            item.sender === 'user' ? 'bg-primary text-primary-foreground' : 'bg-background border'
+                        )}>
+                            <p className="text-sm whitespace-pre-wrap">{item.message}</p>
+                        </div>
+                        <p className="text-xs text-muted-foreground mt-1">
+                            {format(new Date(item.timestamp), 'p', { locale: es })}
+                        </p>
+                    </div>
+                ))}
             </CardContent>
-            <CardFooter className="flex flex-col sm:flex-row gap-2">
+            <CardFooter className="flex flex-col sm:flex-row gap-2 border-t pt-4">
                 <Input 
                     placeholder="Escribe una respuesta manual..." 
                     value={reply}
                     onChange={(e) => setReply(e.target.value)}
                     disabled={isSending}
+                    onKeyDown={(e) => { if (e.key === 'Enter') handleSendReply(); }}
                 />
                 <Button onClick={handleSendReply} disabled={isSending || !reply.trim()} className="w-full sm:w-auto">
                     {isSending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
