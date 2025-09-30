@@ -121,8 +121,13 @@ async function getUpcomingAppointmentsByPhone(clinicId, userPhone) {
     
     const allAppointments = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
 
-    // Filter for upcoming appointments in code to avoid composite index requirement
-    const upcoming = allAppointments.filter(apt => apt.startDateTime.toDate() >= now);
+    // Filter for appointments that are in the future and are not in a final state.
+    const inactiveStatuses = ['cancelled_patient', 'cancelled_clinic', 'completed', 'no_show'];
+    const upcoming = allAppointments.filter(apt => {
+        const isUpcoming = apt.startDateTime.toDate() >= now;
+        const isActive = !inactiveStatuses.includes(apt.status);
+        return isUpcoming && isActive;
+    });
     
     // Sort by date
     upcoming.sort((a, b) => a.startDateTime.toDate() - b.startDateTime.toDate());
@@ -151,5 +156,3 @@ module.exports = {
     getUpcomingAppointmentsByPhone,
     updateAppointmentStatus,
 };
-
-    
