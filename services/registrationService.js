@@ -1,3 +1,4 @@
+
 // services/registrationService.js
 
 const { db, Timestamp } = require('../config/firebase');
