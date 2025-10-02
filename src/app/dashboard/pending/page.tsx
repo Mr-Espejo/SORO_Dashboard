@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter }
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Loader2, MessageSquare, Send, RefreshCw, User, Clock, AlertCircle, Phone } from "lucide-react";
+import { Loader2, MessageSquare, Send, RefreshCw, User, Clock, AlertCircle, Phone, Info } from "lucide-react";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getPendingConversationsAction, sendManualReplyAction } from '@/app/actions/conversationActions';
@@ -146,9 +146,15 @@ export default function PendingConversationsPage() {
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
-                <h2 className="text-2xl font-semibold font-headline flex items-center">
-                    <MessageSquare className="mr-3 h-7 w-7 text-primary" /> Conversaciones Pendientes
-                </h2>
+                <div>
+                  <h2 className="text-2xl font-semibold font-headline flex items-center">
+                      <MessageSquare className="mr-3 h-7 w-7 text-primary" /> Conversaciones Pendientes
+                  </h2>
+                  <p className="text-sm text-muted-foreground mt-1 flex items-center">
+                      <Info className="h-4 w-4 mr-2" />
+                      El bot se reactivará para un usuario si no hay interacción del agente durante 1 hora.
+                  </p>
+                </div>
                 <Button variant="outline" onClick={fetchConversations} disabled={isLoading}>
                     <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
                     Actualizar
