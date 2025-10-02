@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Loader2, Bot, Settings, BarChart3, QrCode, CheckCircle, XCircle, LinkIcon, Info, Zap } from "lucide-react";
 import QRCodeStyling from "qrcode.react";
-import Image from "next/image";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import {
@@ -362,15 +361,7 @@ export default function ChatbotPage() {
                   </Card>
               </div>
               <div>
-                  <Image 
-                  src="https://placehold.co/600x450.png" 
-                  alt="Vista Previa del Chatbot de WhatsApp" 
-                  width={600} 
-                  height={450} 
-                  className="rounded-lg shadow-md border border-border"
-                  data-ai-hint="chatbot telefono"
-                  />
-                  <p className="text-xs text-muted-foreground text-center mt-2">Representación visual de la interacción del chatbot.</p>
+                
               </div>
               </CardContent>
           </Card>
