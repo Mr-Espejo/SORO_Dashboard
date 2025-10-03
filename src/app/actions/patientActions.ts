@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { z } from 'zod';
@@ -36,8 +37,10 @@ const PatientCreateInputSchemaClient = z.object({
 const PatientsBulkCreateSchema = z.array(PatientCreateInputSchemaClient);
 
 const PatientUpdateInputSchema = PatientCreateInputSchemaClient.partial().extend({
-    orthodonticsInfo: z.object({
+    activeTreatment: z.object({
         isActive: z.boolean(),
+        serviceId: z.string().optional().nullable(),
+        serviceName: z.string().optional().nullable(),
         attendingDoctorId: z.string().optional().nullable(),
         attendingDoctorName: z.string().optional().nullable(),
     }).optional()
@@ -87,7 +90,7 @@ export async function createPatientAction(
       createdBy: callingUserId,
       contact: validation.data.contact || {}, 
       address: validation.data.address || {},
-      orthodonticsInfo: { isActive: false }, // Initialize orthodontics info
+      activeTreatment: { isActive: false, serviceId: null, serviceName: null, attendingDoctorId: null, attendingDoctorName: null }, // Initialize active treatment
     };
 
     const createdPatient = await createPatientService(patientToCreate);
@@ -186,7 +189,7 @@ export async function createPatientsInBulkAction(
                 createdBy: callingUserId,
                 contact: patientInput.contact || {},
                 address: patientInput.address || {},
-                orthodonticsInfo: { isActive: false }, // Initialize orthodontics info
+                activeTreatment: { isActive: false, serviceId: null, serviceName: null, attendingDoctorId: null, attendingDoctorName: null }, // Initialize active treatment
              };
             await createPatientService(patientToCreate);
             createdCount++;

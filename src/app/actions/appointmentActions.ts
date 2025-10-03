@@ -84,16 +84,17 @@ export async function createAppointmentAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
     
-    // Default to passed staffId, but override for recurring ortho appointments
     let staffId = validation.data.staffId;
     let staffName = validation.data.staffName;
 
     if (validation.data.repeatMonthly) {
         const patientProfile = await getPatientService(validation.data.patientId, userProfile.clinicId);
-        staffId = patientProfile?.orthodonticsInfo?.attendingDoctorId || undefined;
-        staffName = patientProfile?.orthodonticsInfo?.attendingDoctorName || undefined;
+        if (patientProfile?.activeTreatment?.isActive) {
+            staffId = patientProfile.activeTreatment.attendingDoctorId || undefined;
+            staffName = patientProfile.activeTreatment.attendingDoctorName || undefined;
+        }
         if (!staffId) {
-            return { success: false, error: "El paciente de ortodoncia no tiene un doctor asignado para citas recurrentes." };
+            return { success: false, error: "El paciente con tratamiento activo no tiene un doctor asignado para citas recurrentes." };
         }
     }
 
@@ -123,7 +124,7 @@ export async function createAppointmentAction(
 
             const appointmentToCreate = {
                 ...restOfInput,
-                staffId: staffId, // Asignar el doctor de ortodoncia
+                staffId: staffId,
                 staffName: staffName,
                 startDateTime: Timestamp.fromDate(monthStartDate),
                 endDateTime: Timestamp.fromDate(monthEndDate),

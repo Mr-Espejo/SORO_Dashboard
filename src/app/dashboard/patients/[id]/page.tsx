@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban } from "lucide-react";
+import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban, HeartPulse } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -15,8 +16,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { getPatientAction, updatePatientAction } from '@/app/actions/patientActions';
 import { getDoctorsAction } from '@/app/actions/doctorActions';
+import { getServicesAction } from '@/app/actions/serviceActions';
 import { getAppointmentsByPatientAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
-import type { PatientClient, DoctorClient, PatientUpdateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
+import type { PatientClient, DoctorClient, ServiceClient, PatientUpdateInput, AppointmentClient, AppointmentStatus, ActiveTreatment } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { format } from 'date-fns';
@@ -181,13 +183,19 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
   const { toast } = useToast();
   const [patient, setPatient] = useState<PatientClient | null>(null);
   const [doctors, setDoctors] = useState<DoctorClient[]>([]);
+  const [services, setServices] = useState<ServiceClient[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // State for orthodontics form
-  const [isOrthoActive, setIsOrthoActive] = useState(false);
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string | undefined>(undefined);
+  // State for treatment form
+  const [activeTreatment, setActiveTreatment] = useState<ActiveTreatment>({
+    isActive: false,
+    serviceId: null,
+    serviceName: null,
+    attendingDoctorId: null,
+    attendingDoctorName: null,
+  });
   const [appointmentsKey, setAppointmentsKey] = useState(Date.now());
 
 
@@ -201,15 +209,17 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
       setIsLoading(true);
       setError(null);
       try {
-        const [patientResult, doctorsResult] = await Promise.all([
+        const [patientResult, doctorsResult, servicesResult] = await Promise.all([
           getPatientAction(id, user.uid),
-          getDoctorsAction(user.uid)
+          getDoctorsAction(user.uid),
+          getServicesAction(user.uid),
         ]);
 
         if (patientResult.success && patientResult.patient) {
           setPatient(patientResult.patient);
-          setIsOrthoActive(patientResult.patient.orthodonticsInfo?.isActive || false);
-          setSelectedDoctorId(patientResult.patient.orthodonticsInfo?.attendingDoctorId || undefined);
+          if (patientResult.patient.activeTreatment) {
+            setActiveTreatment(patientResult.patient.activeTreatment);
+          }
         } else {
           setError(patientResult.error || "Paciente no encontrado.");
         }
@@ -218,6 +228,12 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
           setDoctors(doctorsResult.doctors);
         } else {
           toast({ title: "Error", description: doctorsResult.error || "No se pudo cargar la lista de doctores.", variant: "destructive" });
+        }
+
+        if (servicesResult.success && servicesResult.services) {
+            setServices(servicesResult.services);
+        } else {
+          toast({ title: "Error", description: servicesResult.error || "No se pudo cargar la lista de servicios.", variant: "destructive" });
         }
       } catch (e) {
         setError("Ocurrió un error inesperado al cargar los datos.");
@@ -231,13 +247,21 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
   const handleSaveChanges = async () => {
     if (!user?.uid || !patient) return;
 
-    const selectedDoctor = doctors.find(d => d.id === selectedDoctorId);
+    if (activeTreatment.isActive && (!activeTreatment.serviceId || !activeTreatment.attendingDoctorId)) {
+        toast({ title: "Error de validación", description: "Si el tratamiento está activo, debe seleccionar un servicio y un doctor.", variant: "destructive" });
+        return;
+    }
+
+    const selectedDoctor = doctors.find(d => d.id === activeTreatment.attendingDoctorId);
+    const selectedService = services.find(s => s.id === activeTreatment.serviceId);
 
     const updateData: PatientUpdateInput = {
-      orthodonticsInfo: {
-        isActive: isOrthoActive,
-        attendingDoctorId: selectedDoctorId || null,
-        attendingDoctorName: selectedDoctor ? selectedDoctor.name : null,
+      activeTreatment: {
+        isActive: activeTreatment.isActive,
+        serviceId: activeTreatment.isActive ? activeTreatment.serviceId : null,
+        serviceName: activeTreatment.isActive ? selectedService?.name || null : null,
+        attendingDoctorId: activeTreatment.isActive ? activeTreatment.attendingDoctorId : null,
+        attendingDoctorName: activeTreatment.isActive ? selectedDoctor?.name || null : null,
       }
     };
     
@@ -245,8 +269,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     try {
       const result = await updatePatientAction(patient.id, updateData, user.uid);
       if (result.success) {
-        toast({ title: "Éxito", description: "Los datos de ortodoncia han sido actualizados." });
-        setPatient(prev => prev ? { ...prev, orthodonticsInfo: updateData.orthodonticsInfo } : null);
+        toast({ title: "Éxito", description: "El tratamiento activo ha sido actualizado." });
+        setPatient(prev => prev ? { ...prev, activeTreatment: updateData.activeTreatment } : null);
       } else {
         toast({ title: "Error", description: result.error || "No se pudieron guardar los cambios.", variant: "destructive" });
       }
@@ -317,7 +341,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
           <Tabs defaultValue="clinical-history">
             <TabsList className="grid w-full grid-cols-4 mb-4">
               <TabsTrigger value="clinical-history"><Stethoscope className="mr-2 h-4 w-4 inline-block" />Historial Clínico</TabsTrigger>
-              <TabsTrigger value="orthodontics"><User className="mr-2 h-4 w-4 inline-block" />Ortodoncia</TabsTrigger>
+              <TabsTrigger value="active-treatment"><HeartPulse className="mr-2 h-4 w-4 inline-block" />Tratamiento Activo</TabsTrigger>
               <TabsTrigger value="appointments"><CalendarClock className="mr-2 h-4 w-4 inline-block" />Citas</TabsTrigger>
               <TabsTrigger value="notes"><FileText className="mr-2 h-4 w-4 inline-block" />Notas</TabsTrigger>
             </TabsList>
@@ -326,28 +350,46 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                 <p className="text-muted-foreground p-4 text-center">Funcionalidad de historial clínico próximamente.</p>
             </TabsContent>
             
-            <TabsContent value="orthodontics">
+            <TabsContent value="active-treatment">
                 <Card>
                     <CardHeader>
-                        <CardTitle>Gestión de Tratamiento de Ortodoncia</CardTitle>
-                        <CardDescription>Activa o desactiva el tratamiento de ortodoncia y asigna un doctor.</CardDescription>
+                        <CardTitle>Gestión de Tratamiento Activo</CardTitle>
+                        <CardDescription>Activa un tratamiento a largo plazo, asigna un servicio y un doctor a cargo.</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-6">
                         <div className="flex items-center justify-between p-4 border rounded-md">
-                            <Label htmlFor="ortho-active" className="font-medium">¿Tratamiento de Ortodoncia Activo?</Label>
+                            <Label htmlFor="treatment-active" className="font-medium">¿Tratamiento a Largo Plazo Activo?</Label>
                             <Switch
-                                id="ortho-active"
-                                checked={isOrthoActive}
-                                onCheckedChange={setIsOrthoActive}
+                                id="treatment-active"
+                                checked={activeTreatment.isActive}
+                                onCheckedChange={(checked) => setActiveTreatment(prev => ({ ...prev, isActive: checked }))}
                                 disabled={isSaving}
                             />
                         </div>
-                        {isOrthoActive && (
-                            <div className="space-y-2">
+                        {activeTreatment.isActive && (
+                            <div className="grid md:grid-cols-2 gap-4">
+                               <div className="space-y-2">
+                                <Label htmlFor="service-select">Servicio del Tratamiento</Label>
+                                <Select
+                                    value={activeTreatment.serviceId || ''}
+                                    onValueChange={(value) => setActiveTreatment(prev => ({ ...prev, serviceId: value }))}
+                                    disabled={isSaving}
+                                >
+                                    <SelectTrigger id="service-select">
+                                        <SelectValue placeholder="Seleccione un servicio..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {services.length > 0 ? services.map(srv => (
+                                            <SelectItem key={srv.id} value={srv.id}>{srv.name}</SelectItem>
+                                        )) : <SelectItem value="none" disabled>No hay servicios disponibles</SelectItem>}
+                                    </SelectContent>
+                                </Select>
+                               </div>
+                               <div className="space-y-2">
                                 <Label htmlFor="doctor-select">Doctor/a a Cargo</Label>
                                 <Select
-                                    value={selectedDoctorId}
-                                    onValueChange={setSelectedDoctorId}
+                                    value={activeTreatment.attendingDoctorId || ''}
+                                    onValueChange={(value) => setActiveTreatment(prev => ({ ...prev, attendingDoctorId: value }))}
                                     disabled={isSaving}
                                 >
                                     <SelectTrigger id="doctor-select">
@@ -359,13 +401,14 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                                         )) : <SelectItem value="none" disabled>No hay doctores disponibles</SelectItem>}
                                     </SelectContent>
                                 </Select>
+                               </div>
                             </div>
                         )}
                     </CardContent>
                     <CardFooter>
                         <Button onClick={handleSaveChanges} disabled={isSaving}>
                             {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                            Guardar Cambios de Ortodoncia
+                            Guardar Cambios del Tratamiento
                         </Button>
                     </CardFooter>
                 </Card>
@@ -388,7 +431,9 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                   <p className="text-muted-foreground whitespace-pre-wrap">{patient.medicalHistorySummary || "No hay notas disponibles."}</p>
                 </CardContent>
                  <CardFooter>
-                    <Button variant="outline" size="sm" disabled>Editar Notas</Button>
+                    <Button variant="outline" size="sm" asChild>
+                        <Link href={`/dashboard/patients/${patient.id}/edit`}>Editar</Link>
+                    </Button>
                  </CardFooter>
               </Card>
             </TabsContent>

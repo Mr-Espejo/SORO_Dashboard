@@ -89,6 +89,13 @@ export interface DoctorClient extends Omit<Doctor, 'id' | 'createdAt' | 'updated
 
 export type DoctorCreateInput = Omit<Doctor, 'id' | 'clinicId' | 'createdAt' | 'updatedAt'>;
 
+export interface ActiveTreatment {
+    isActive: boolean;
+    serviceId: string | null;
+    serviceName: string | null;
+    attendingDoctorId: string | null;
+    attendingDoctorName: string | null;
+}
 
 export interface Patient {
   id?: string; // Firestore document ID
@@ -107,11 +114,7 @@ export interface Patient {
     zipCode?: string;
   };
   medicalHistorySummary?: string | null;
-  orthodonticsInfo?: {
-    attendingDoctorId?: string | null;
-    attendingDoctorName?: string | null;
-    isActive: boolean;
-  };
+  activeTreatment?: ActiveTreatment;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   createdBy: string; // UID del usuario que creó/registró al paciente
@@ -124,7 +127,7 @@ export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'cre
   updatedAt: string; // ISO string
 }
 
-export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'orthodonticsInfo'> & {
+export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'activeTreatment'> & {
   dateOfBirth: string; 
 };
 

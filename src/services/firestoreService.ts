@@ -1,4 +1,5 @@
 
+
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -37,6 +38,7 @@ import type {
   BotConversation,
   BotConversationClient,
   ManualReply,
+  ActiveTreatment,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -97,7 +99,7 @@ function toPatientClient(patient: Patient): PatientClient {
     contact: patient.contact,
     address: patient.address,
     medicalHistorySummary: patient.medicalHistorySummary,
-    orthodonticsInfo: patient.orthodonticsInfo,
+    activeTreatment: patient.activeTreatment,
     createdBy: patient.createdBy,
     createdAt: patient.createdAt.toDate().toISOString(),
     updatedAt: patient.updatedAt.toDate().toISOString(),

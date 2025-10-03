@@ -140,7 +140,7 @@ export default function NewAppointmentPage() {
     () => patientsList.find(p => p.id === selectedPatientId),
     [selectedPatientId, patientsList]
   );
-  const isOrthoPatient = selectedPatient?.orthodonticsInfo?.isActive === true;
+  const isTreatmentPatient = selectedPatient?.activeTreatment?.isActive === true;
 
 
   React.useEffect(() => {
@@ -247,7 +247,7 @@ export default function NewAppointmentPage() {
       startDateTime: startDate.toISOString(),
       endDateTime: endDate.toISOString(),
       notes: data.notes,
-      repeatMonthly: isOrthoPatient ? data.repeatMonthly : false,
+      repeatMonthly: isTreatmentPatient ? data.repeatMonthly : false,
     };
 
     try {
@@ -325,7 +325,7 @@ export default function NewAppointmentPage() {
                           ) : (
                             patientsList.map(patient => (
                               <SelectItem key={patient.id} value={patient.id}>
-                                {patient.firstName} {patient.lastName} {patient.orthodonticsInfo?.isActive ? "(Orto)" : ""}
+                                {patient.firstName} {patient.lastName} {patient.activeTreatment?.isActive ? `(${patient.activeTreatment.serviceName})` : ""}
                               </SelectItem>
                             ))
                           )}
@@ -347,7 +347,7 @@ export default function NewAppointmentPage() {
                          <Select
                           onValueChange={field.onChange}
                           defaultValue={field.value}
-                          disabled={isSubmitting || isLoadingData || (isOrthoPatient && !!selectedPatient?.orthodonticsInfo?.attendingDoctorId)}
+                          disabled={isSubmitting || isLoadingData || (isTreatmentPatient && !!selectedPatient?.activeTreatment?.attendingDoctorId)}
                         >
                           <FormControl>
                             <SelectTrigger>
@@ -366,7 +366,7 @@ export default function NewAppointmentPage() {
                             )}
                           </SelectContent>
                         </Select>
-                        {isOrthoPatient && <p className="text-xs text-muted-foreground pt-1">Doctor asignado por tratamiento de ortodoncia.</p>}
+                        {isTreatmentPatient && <p className="text-xs text-muted-foreground pt-1">Doctor asignado por tratamiento activo.</p>}
                         <FormMessage />
                       </FormItem>
                     )}
@@ -496,7 +496,7 @@ export default function NewAppointmentPage() {
                 />
               </div>
               
-              {isOrthoPatient && (
+              {isTreatmentPatient && (
                 <FormField
                   control={form.control}
                   name="repeatMonthly"
