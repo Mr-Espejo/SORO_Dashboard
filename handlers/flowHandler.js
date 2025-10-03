@@ -39,6 +39,13 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 }
             }
 
+            // --- DEBUG LOGS ---
+            console.log(`\n--- DEBUG: awaiting_service_choice ---`);
+            console.log(`(flowHandler) Paciente: ${patientName} (${userPhone})`);
+            console.log(`(flowHandler) Servicio elegido por el usuario:`, chosenService ? `"${chosenService.name}"` : "Ninguno/Inválido");
+            console.log(`(flowHandler) Datos completos del paciente:`, JSON.stringify(patientData, null, 2));
+            // --- END DEBUG LOGS ---
+
             if (!patientId || !patientName) {
                 console.error(`(flowHandler) Critical error: Missing patientId or patientName for user ${userPhone}.`);
                 responseMessage = responses.general.error;
@@ -50,9 +57,20 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 currentAppointmentData.service = chosenService.name;
                 currentAppointmentData.duration = chosenService.duration || 30;
 
+                const hasActiveTreatment = patientData.activeTreatment?.isActive;
+                const treatmentServiceName = patientData.activeTreatment?.serviceName;
+                
+                // --- DEBUG LOGS ---
+                console.log(`(flowHandler) ¿Tratamiento activo?: ${hasActiveTreatment}`);
+                console.log(`(flowHandler) Servicio del tratamiento: "${treatmentServiceName}"`);
+                console.log(`(flowHandler) Comparando con: "${chosenService.name}"`);
+                const isMatchingTreatment = hasActiveTreatment && treatmentServiceName === chosenService.name;
+                console.log(`(flowHandler) ¿Coincide el servicio con el tratamiento?: ${isMatchingTreatment}`);
+                // --- END DEBUG LOGS ---
+
                 // --- NEW LOGIC: Check for active treatment MATCHING the chosen service ---
-                if (patientData.activeTreatment?.isActive && patientData.activeTreatment.serviceName === chosenService.name) {
-                    // Patient has an active treatment for the service they just chose.
+                if (isMatchingTreatment) {
+                    console.log(`(flowHandler) FLUJO: Tratamiento Activo DETECTADO. Asignando doctor automáticamente.`);
                     const treatmentDoctorId = patientData.activeTreatment.attendingDoctorId;
                     const allDoctors = await appointmentService.getAvailableDoctors(clinicId);
                     const treatmentDoctor = allDoctors.find(d => d.id === treatmentDoctorId);
@@ -84,13 +102,14 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                         await deleteConversationState(clinicId, userPhone);
                     }
                 } else {
+                    console.log(`(flowHandler) FLUJO: Normal. No hay tratamiento activo o no coincide el servicio.`);
                     // --- NORMAL FLOW: No active treatment, or a different service was chosen ---
                     const allDoctors = await appointmentService.getAvailableDoctors(clinicId);
                     const doctors = allDoctors.filter(doctor => 
                         doctor.specialties && doctor.specialties.includes(chosenService.name)
                     );
 
-                    const appointmentDetails = { ...currentAppointmentData, patientData };
+                    const appointmentDetails = { ...currentAppointmentData, patientData, patientId, patientName };
 
                     if (doctors.length === 0) {
                         responseMessage = responses.scheduling.noSpecialistDoctors(chosenService.name);
@@ -133,7 +152,7 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 } else {
                     currentAppointmentData.availableDays = nextDays.map(d => ({ label: d.label, date: d.date.toISOString() }));
                     responseMessage = responses.scheduling.selectDayWithDoctor(currentAppointmentData.doctor.name, nextDays);
-                    const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData };
+                    const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData, patientId, patientName, patientData };
                     botMessageEntry = { sender: 'bot', message: responseMessage };
                     await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', messageEntry, patientId, patientName, appointmentDetails);
                     await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', botMessageEntry, patientId, patientName, appointmentDetails);
@@ -148,7 +167,7 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             if (conversation.appointmentData.availableDays && conversation.appointmentData.availableDays[dayChoiceIndex]) {
                 currentAppointmentData.chosenDate = conversation.appointmentData.availableDays[dayChoiceIndex].date;
                 responseMessage = responses.scheduling.selectTimeSlot;
-                const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData };
+                const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData, patientId, patientName, patientData };
                 botMessageEntry = { sender: 'bot', message: responseMessage };
                 await updateConversationState(clinicId, userPhone, 'awaiting_time_slot_choice', messageEntry, patientId, patientName, appointmentDetails);
                 await updateConversationState(clinicId, userPhone, 'awaiting_time_slot_choice', botMessageEntry, patientId, patientName, appointmentDetails);
@@ -176,7 +195,7 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
         
             const firstAvailableSlot = await findNextAvailableSlots(clinicId, doctorId, chosenDate, duration, timeBlock, 1);
         
-            const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData };
+            const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData, patientId, patientName, patientData };
 
             if (firstAvailableSlot.length > 0) {
                 const finalAppointmentTime = firstAvailableSlot[0];
@@ -214,7 +233,7 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 if (nextSlots.length > 0) {
                     currentAppointmentData.alternativeSlots = nextSlots.map(d => d.toISOString());
                     responseMessage = responses.scheduling.suggestAlternativeTimes(nextSlots);
-                    const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData };
+                    const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData, patientId, patientName, patientData };
                     botMessageEntry = { sender: 'bot', message: responseMessage };
                     await updateConversationState(clinicId, userPhone, 'awaiting_alternative_time_choice', messageEntry, patientId, patientName, appointmentDetails);
                     await updateConversationState(clinicId, userPhone, 'awaiting_alternative_time_choice', botMessageEntry, patientId, patientName, appointmentDetails);
@@ -249,7 +268,7 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
         case 'awaiting_management_choice': {
             const choice = userMessage.trim();
             const { upcomingAppointments } = conversation.appointmentData;
-            const appointmentDetails = { ...conversation.appointmentData };
+            const appointmentDetails = { ...conversation.appointmentData, patientId, patientName, patientData };
 
             if (choice === '1') { // Consultar
                 const safeAppointments = upcomingAppointments.map(apt => ({
@@ -400,3 +419,5 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
 }
 
 module.exports = { handleConversationFlow };
+
+    
