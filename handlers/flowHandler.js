@@ -40,9 +40,13 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 currentAppointmentData.service = chosenService.name;
                 currentAppointmentData.duration = chosenService.duration || 30;
                 
-                const doctors = await appointmentService.getAvailableDoctors(clinicId);
+                const allDoctors = await appointmentService.getAvailableDoctors(clinicId);
+                const doctors = allDoctors.filter(doctor => 
+                    doctor.specialties && doctor.specialties.includes(chosenService.name)
+                );
+
                 if (doctors.length === 0) {
-                     responseMessage = responses.scheduling.noDoctors;
+                     responseMessage = responses.scheduling.noSpecialistDoctors(chosenService.name);
                      await deleteConversationState(clinicId, userPhone);
                 } else if (doctors.length === 1) {
                     currentAppointmentData.doctor = doctors[0];
@@ -347,3 +351,5 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
 }
 
 module.exports = { handleConversationFlow };
+
+    

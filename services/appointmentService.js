@@ -18,11 +18,11 @@ async function getAvailableDoctors(clinicId) {
     const doctors = [];
     snapshot.forEach(doc => {
         const data = doc.data();
-        // Incluir el objeto completo de workingHours
+        // Incluir el objeto completo de workingHours y specialties
         doctors.push({
             id: doc.id,
             name: data.name || 'Doctor sin nombre',
-            specialty: data.specialty || 'General',
+            specialties: data.specialties || [],
             workingHours: data.workingHours,
         });
     });
@@ -156,3 +156,5 @@ module.exports = {
     getUpcomingAppointmentsByPatientId,
     updateAppointmentStatus,
 };
+
+    

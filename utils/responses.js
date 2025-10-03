@@ -73,13 +73,14 @@ const responses = {
             return `¡Hola, ${patientName}! Qué bueno verte. ¿Cuál de los siguientes servicios te gustaría agendar?\n\n${serviceListText}\n\nPor favor, responde con el *número* o el *nombre* del servicio.`;
         },
         noDoctors: "Lo siento, no hay doctores disponibles para agendar en este momento. Por favor, contacta a la clínica directamente.",
+        noSpecialistDoctors: (serviceName) => `Lo siento, parece que no hay doctores especialistas en *${serviceName}* disponibles en este momento. Por favor, contacta a la clínica para más información.`,
         noAvailabilityForDoctor: (doctorName) => `El Dr. *${doctorName}* no tiene días disponibles próximamente. Por favor, contacta a la clínica.`,
         selectDay: (service, doctorName, days) => {
             const daysListText = days.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
             return `Perfecto. Tu cita para *"${service}"* será con *${doctorName}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
         },
         selectDoctor: (doctors) => {
-            const doctorListText = doctors.map((d, i) => `*${i + 1}.* ${d.name} (${d.specialty})`).join('\n');
+            const doctorListText = doctors.map((d, i) => `*${i + 1}.* ${d.name}`).join('\n');
             return `Claro. ¿Con qué doctor te gustaría agendar tu cita?\n\n${doctorListText}\n\nPor favor, responde con el *número* del doctor.`;
         },
         selectDayWithDoctor: (doctorName, days) => {
