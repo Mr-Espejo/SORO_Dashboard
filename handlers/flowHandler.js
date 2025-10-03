@@ -16,16 +16,14 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
     const userPhone = msg.from.split('@')[0];
 
     const messageEntry = { sender: 'user', message: userMessage };
-    let botMessageEntry = null; // To store the bot's response for history
+    let botMessageEntry = null;
 
-    // --- Ensure patient data is consistently available ---
     const patientData = conversation.patientData || {};
     const patientId = conversation.patientId || patientData?.patientId;
     const patientName = conversation.patientName || patientData?.patientName;
 
 
     switch (state) {
-        // --- APPOINTMENT SCHEDULING FLOW ---
         case 'awaiting_service_choice': {
             const services = await getServicesByClinic(clinicId);
             const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
@@ -40,8 +38,7 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                     chosenService = foundService;
                 }
             }
-            
-            // Check for valid patientId and patientName
+
             if (!patientId || !patientName) {
                 console.error(`(flowHandler) Critical error: Missing patientId or patientName for user ${userPhone}.`);
                 responseMessage = responses.general.error;
@@ -53,16 +50,17 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 currentAppointmentData.service = chosenService.name;
                 currentAppointmentData.duration = chosenService.duration || 30;
 
-                // Check if the chosen service matches an active treatment
+                // --- NEW LOGIC: Check for active treatment MATCHING the chosen service ---
                 if (patientData.activeTreatment?.isActive && patientData.activeTreatment.serviceName === chosenService.name) {
+                    // Patient has an active treatment for the service they just chose.
                     const treatmentDoctorId = patientData.activeTreatment.attendingDoctorId;
                     const allDoctors = await appointmentService.getAvailableDoctors(clinicId);
                     const treatmentDoctor = allDoctors.find(d => d.id === treatmentDoctorId);
 
                     if (treatmentDoctor) {
-                        // Auto-select the doctor and go to day selection
                         currentAppointmentData.doctor = treatmentDoctor;
                         const nextDays = getNextAvailableDays(treatmentDoctor);
+
                         if (nextDays.length === 0) {
                             responseMessage = responses.scheduling.noAvailabilityForDoctor(treatmentDoctor.name);
                             await deleteConversationState(clinicId, userPhone);
@@ -70,11 +68,8 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                             currentAppointmentData.availableDays = nextDays.map(d => ({ label: d.label, date: d.date.toISOString() }));
                             responseMessage = responses.scheduling.selectDayForTreatment(currentAppointmentData.service, treatmentDoctor.name, nextDays);
                             
-                            // Combine all data for the next state, ensuring patient context is preserved
                             const appointmentDetails = { 
-                                ...conversation.appointmentData, 
                                 ...currentAppointmentData,
-                                // Explicitly carry over patient data
                                 patientId: patientId,
                                 patientName: patientName,
                                 patientData: patientData
@@ -85,18 +80,17 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                             await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', botMessageEntry, patientId, patientName, appointmentDetails);
                         }
                     } else {
-                        // The doctor assigned to the treatment was not found, proceed normally
-                        responseMessage = responses.general.error; // Or a more specific error
+                        responseMessage = `Tu especialista asignado para el tratamiento de *${chosenService.name}* no se encuentra disponible. Por favor, contacta a la clínica.`;
                         await deleteConversationState(clinicId, userPhone);
                     }
                 } else {
-                    // Normal flow: filter doctors by specialty
+                    // --- NORMAL FLOW: No active treatment, or a different service was chosen ---
                     const allDoctors = await appointmentService.getAvailableDoctors(clinicId);
                     const doctors = allDoctors.filter(doctor => 
                         doctor.specialties && doctor.specialties.includes(chosenService.name)
                     );
 
-                    const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData, patientData };
+                    const appointmentDetails = { ...currentAppointmentData, patientData };
 
                     if (doctors.length === 0) {
                         responseMessage = responses.scheduling.noSpecialistDoctors(chosenService.name);
@@ -258,7 +252,6 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             const appointmentDetails = { ...conversation.appointmentData };
 
             if (choice === '1') { // Consultar
-                // Ensure staffName has a fallback value before showing appointments
                 const safeAppointments = upcomingAppointments.map(apt => ({
                     ...apt,
                     staffName: apt.staffName || "No asignado"
@@ -284,13 +277,12 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
         case 'awaiting_cancellation_choice': {
             const choiceIndex = parseInt(userMessage.trim(), 10) - 1;
             const { upcomingAppointments } = conversation.appointmentData;
-            const appointmentDetails = { ...conversation.appointmentData };
+            const appointmentDetails = { ...conversation.appointmentData, patientData, patientId, patientName };
 
             if (upcomingAppointments && upcomingAppointments[choiceIndex]) {
                 const appointmentToCancel = upcomingAppointments[choiceIndex];
                 await appointmentService.updateAppointmentStatus(appointmentToCancel.id, 'cancelled_patient');
                 
-                // Send confirmation and then ask to reschedule
                 const confirmationMsg = responses.managing.cancellationConfirmed(appointmentToCancel);
                 await msg.reply(confirmationMsg);
                 
@@ -308,7 +300,6 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
         case 'awaiting_reschedule_choice': {
             const wantsToReschedule = normalizedMessage === 'si' || normalizedMessage === 'sí';
             if (wantsToReschedule) {
-                // Transition to the start of the scheduling flow
                 const services = await getServicesByClinic(clinicId);
                 if (!services || services.length === 0) {
                     responseMessage = responses.scheduling.noServices;
@@ -335,7 +326,6 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                 const appointmentToReschedule = upcomingAppointments[choiceIndex];
                 await appointmentService.updateAppointmentStatus(appointmentToReschedule.id, 'cancelled_patient');
                 
-                // Send confirmation and transition to booking flow
                 await msg.reply(responses.managing.rescheduleConfirmed(appointmentToReschedule));
 
                 const services = await getServicesByClinic(clinicId);
@@ -355,13 +345,11 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             break;
         }
 
-        // --- NEW FAQ/TREATMENT FLOW ---
         case 'awaiting_service_follow_up': {
             const wantsToSchedule = normalizedMessage === 'si' || normalizedMessage === 'sí';
-            const appointmentDetails = { ...conversation.appointmentData };
+            const appointmentDetails = { ...conversation.appointmentData, patientId, patientName, patientData };
 
             if (wantsToSchedule) {
-                // User wants to schedule, start the booking flow
                 const services = await getServicesByClinic(clinicId);
                  if (!services || services.length === 0) {
                     responseMessage = responses.scheduling.noServices;
@@ -373,19 +361,16 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                     await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', botMessageEntry, patientId, patientName, appointmentDetails);
                 }
             } else {
-                // User asked something else, try to answer with knowledge base
                 const kbRef = db.collection('knowledgeBases').doc(clinicId);
                 const kbDoc = await kbRef.get();
                 const knowledgeBaseContent = kbDoc.exists ? kbDoc.data().content : "";
 
                 if (knowledgeBaseContent) {
                     const faqAnswer = await geminiService.answerFAQ(knowledgeBaseContent, userMessage);
-                    // A simple heuristic to check if Gemini found a relevant answer
                     if (!faqAnswer.toLowerCase().includes("no tengo información")) {
                         responseMessage = faqAnswer;
-                        await deleteConversationState(clinicId, userPhone); // End flow
+                        await deleteConversationState(clinicId, userPhone);
                     } else {
-                         // Gemini couldn't answer, escalate to agent
                         responseMessage = responses.general.escalateToAgent;
                         botMessageEntry = { sender: 'bot', message: responseMessage };
                         await updateConversationState(clinicId, userPhone, 'awaiting_agent', messageEntry, patientId, patientName, appointmentDetails);
@@ -393,7 +378,6 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                         await updateChatbotStats(clinicId, { escalations: true });
                     }
                 } else {
-                    // No knowledge base, escalate immediately
                     responseMessage = responses.general.escalateToAgent;
                     botMessageEntry = { sender: 'bot', message: responseMessage };
                     await updateConversationState(clinicId, userPhone, 'awaiting_agent', messageEntry, patientId, patientName, appointmentDetails);
@@ -416,9 +400,3 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
 }
 
 module.exports = { handleConversationFlow };
-    
-    
-
-    
-
-    
