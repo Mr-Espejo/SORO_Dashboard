@@ -10,7 +10,7 @@ const { db, Timestamp } = require('../config/firebase');
  * @param {string} clinicId - The ID of the clinic.
  * @param {string} phone - The patient's phone number.
  * @param {string} whatsAppName - The patient's WhatsApp name.
- * @returns {Promise<{patientId: string | null, patientName: string | null, isNew: boolean}>} An object containing the patient ID, name, and a flag indicating if they are a new patient.
+ * @returns {Promise<{patientId: string | null, patientName: string | null, patientData: object | null, isNew: boolean}>} An object containing the patient ID, name, full data, and a flag indicating if they are a new patient.
  */
 async function handlePatientRegistration(clinicId, phone, whatsAppName) {
     const patientsRef = db.collection('patients');
@@ -24,9 +24,9 @@ async function handlePatientRegistration(clinicId, phone, whatsAppName) {
     
     if (!q.empty) {
         const existingPatientDoc = q.docs[0];
-        const existingPatient = existingPatientDoc.data();
-        const patientName = existingPatient.firstName || whatsAppName;
-        return { patientId: existingPatientDoc.id, patientName, isNew: false };
+        const existingPatientData = existingPatientDoc.data();
+        const patientName = existingPatientData.firstName || whatsAppName;
+        return { patientId: existingPatientDoc.id, patientName, patientData: existingPatientData, isNew: false };
     }
 
     // 2. If patient does not exist, create them
@@ -39,7 +39,15 @@ async function handlePatientRegistration(clinicId, phone, whatsAppName) {
         lastName: "",
         dateOfBirth: Timestamp.fromDate(new Date('1900-01-01')), // Placeholder
         contact: { phone: phone, email: '' },
-        orthodonticsInfo: { isActive: false },
+        address: {},
+        medicalHistorySummary: "",
+        activeTreatment: {
+            isActive: false,
+            serviceId: null,
+            serviceName: null,
+            attendingDoctorId: null,
+            attendingDoctorName: null,
+        },
         createdAt: now,
         updatedAt: now,
         createdBy: 'chatbot-registration',
@@ -48,11 +56,13 @@ async function handlePatientRegistration(clinicId, phone, whatsAppName) {
     try {
         const docRef = await patientsRef.add(newPatientData);
         console.log(`Nuevo paciente creado con ID: ${docRef.id} para la clínica ${clinicId}`);
-        return { patientId: docRef.id, patientName: newPatientData.firstName, isNew: true };
+        return { patientId: docRef.id, patientName: newPatientData.firstName, patientData: newPatientData, isNew: true };
     } catch (error) {
         console.error("Error al crear el nuevo paciente en Firestore:", error);
-        return { patientId: null, patientName: null, isNew: false };
+        return { patientId: null, patientName: null, patientData: null, isNew: false };
     }
 }
 
 module.exports = { handlePatientRegistration };
+
+    

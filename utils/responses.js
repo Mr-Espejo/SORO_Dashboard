@@ -1,5 +1,4 @@
 
-
 const responses = {
     general: {
         error: "Lo siento, tuve un problema al procesar tu solicitud. Por favor, intenta de nuevo o contacta directamente a la clínica.",
@@ -78,6 +77,10 @@ const responses = {
         selectDay: (service, doctorName, days) => {
             const daysListText = days.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
             return `Perfecto. Tu cita para *"${service}"* será con *${doctorName}*.\n\n¿Cuál de los siguientes días prefieres?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
+        },
+        selectDayForTreatment: (service, doctorName, days) => {
+            const daysListText = days.map((d, i) => `*${i + 1}.* ${d.label}`).join('\n');
+            return `¡Perfecto! Como tienes un tratamiento activo para *"${service}"*, tu cita será con tu especialista, *${doctorName}*.\n\n¿Cuál de los siguientes días prefieres para tu control?\n\n${daysListText}\n\nPor favor, responde con el *número* de la opción.`;
         },
         selectDoctor: (doctors) => {
             const doctorListText = doctors.map((d, i) => `*${i + 1}.* ${d.name}`).join('\n');
