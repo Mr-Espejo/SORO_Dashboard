@@ -70,8 +70,15 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
                             currentAppointmentData.availableDays = nextDays.map(d => ({ label: d.label, date: d.date.toISOString() }));
                             responseMessage = responses.scheduling.selectDayForTreatment(currentAppointmentData.service, treatmentDoctor.name, nextDays);
                             
-                            // Combine all data for the next state
-                            const appointmentDetails = { ...conversation.appointmentData, ...currentAppointmentData, patientData };
+                            // Combine all data for the next state, ensuring patient context is preserved
+                            const appointmentDetails = { 
+                                ...conversation.appointmentData, 
+                                ...currentAppointmentData,
+                                // Explicitly carry over patient data
+                                patientId: patientId,
+                                patientName: patientName,
+                                patientData: patientData
+                            };
                             
                             botMessageEntry = { sender: 'bot', message: responseMessage };
                             await updateConversationState(clinicId, userPhone, 'awaiting_day_choice', messageEntry, patientId, patientName, appointmentDetails);
