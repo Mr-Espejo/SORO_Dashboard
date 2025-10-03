@@ -73,7 +73,7 @@ export interface Doctor {
   id?: string;
   clinicId: string;
   name: string;
-  specialty: string;
+  specialties: string[];
   email?: string;
   phone?: string;
   workingHours?: ClinicHours;
@@ -348,3 +348,5 @@ export interface ManualReply {
     patientId: string;
     patientName: string;
 }
+
+    

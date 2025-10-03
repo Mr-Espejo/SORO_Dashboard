@@ -80,7 +80,7 @@ function toDoctorClient(doctor: Doctor): DoctorClient {
         id: doctor.id!,
         clinicId: doctor.clinicId,
         name: doctor.name,
-        specialty: doctor.specialty,
+        specialties: doctor.specialties,
         email: doctor.email,
         phone: doctor.phone,
         workingHours: doctor.workingHours,
@@ -745,3 +745,5 @@ export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'cre
     });
     return docRef.id;
 }
+
+    

@@ -12,7 +12,7 @@ import type { DoctorCreateInput, DoctorClient, ClinicHours } from '@/types/fires
 
 const DoctorCreateSchema = z.object({
   name: z.string().min(3, "El nombre es requerido."),
-  specialty: z.string().min(3, "La especialidad es requerida."),
+  specialties: z.array(z.string()).min(1, "Debe seleccionar al menos una especialidad."),
   email: z.string().email("El correo no es válido.").optional().or(z.literal('')),
   phone: z.string().optional(),
 });
@@ -134,3 +134,5 @@ export async function updateDoctorHoursAction(doctorId: string, hours: ClinicHou
     return { success: false, error: errorMessage };
   }
 }
+
+    

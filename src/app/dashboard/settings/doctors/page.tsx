@@ -1,7 +1,7 @@
 
 "use client";
 
-import React, { useEffect, useState, useTransition } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -11,20 +11,21 @@ import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Loader2, UserPlus, Trash2, User, Users, Clock, Mail, Phone } from 'lucide-react';
-import { ArrowLeft } from 'lucide-react';
+import { Loader2, UserPlus, Trash2, Users, Clock, Mail, Phone, ArrowLeft, Stethoscope } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { createDoctorAction, getDoctorsAction } from '@/app/actions/doctorActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
-import type { DoctorClient, DoctorCreateInput, ServiceClient } from '@/types/firestore';
+import type { DoctorClient, ServiceClient } from '@/types/firestore';
+import { Badge } from '@/components/ui/badge';
+
 
 const DoctorCreateSchema = z.object({
     name: z.string().min(3, "El nombre es requerido."),
-    specialty: z.string().min(3, "La especialidad es requerida."),
+    specialties: z.array(z.string()).min(1, "Debe seleccionar al menos una especialidad."),
     email: z.string().email("El correo no es válido.").optional().or(z.literal('')),
     phone: z.string().optional(),
 });
@@ -41,7 +42,7 @@ export default function ManageDoctorsPage() {
 
     const form = useForm<DoctorFormValues>({
         resolver: zodResolver(DoctorCreateSchema),
-        defaultValues: { name: '', specialty: '', email: '', phone: '' },
+        defaultValues: { name: '', specialties: [], email: '', phone: '' },
     });
 
     const fetchData = React.useCallback(async () => {
@@ -106,13 +107,13 @@ export default function ManageDoctorsPage() {
                 <CardHeader>
                     <CardTitle>Añadir Nuevo Doctor</CardTitle>
                     <CardDescription>
-                        Añade aquí los detalles de los doctores que estarán disponibles para el agendamiento de citas. Heredarán el horario general de la clínica, que puedes editar individualmente.
+                        Añade los detalles de los doctores. Heredarán el horario general de la clínica, que puedes editar individualmente.
                     </CardDescription>
                 </CardHeader>
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)}>
-                        <CardContent className="space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <CardContent className="space-y-6">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                                 <FormField control={form.control} name="name" render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Nombre Completo</FormLabel>
@@ -120,33 +121,7 @@ export default function ManageDoctorsPage() {
                                         <FormMessage />
                                     </FormItem>
                                 )} />
-                                <FormField control={form.control} name="specialty" render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Especialidad Principal</FormLabel>
-                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                            <FormControl>
-                                                <SelectTrigger>
-                                                    <SelectValue placeholder={services.length === 0 ? "Primero añade servicios" : "Seleccione una especialidad..."} />
-                                                </SelectTrigger>
-                                            </FormControl>
-                                            <SelectContent>
-                                                {services.length > 0 ? (
-                                                    services.map(service => (
-                                                        <SelectItem key={service.id} value={service.name}>
-                                                            {service.name}
-                                                        </SelectItem>
-                                                    ))
-                                                ) : (
-                                                    <SelectItem value="no-services" disabled>
-                                                        No hay servicios configurados.
-                                                    </SelectItem>
-                                                )}
-                                            </SelectContent>
-                                        </Select>
-                                        <FormMessage />
-                                    </FormItem>
-                                )} />
-                                <FormField control={form.control} name="email" render={({ field }) => (
+                                 <FormField control={form.control} name="email" render={({ field }) => (
                                     <FormItem>
                                         <FormLabel>Email (Opcional)</FormLabel>
                                         <FormControl><Input type="email" placeholder="ejemplo@correo.com" {...field} /></FormControl>
@@ -161,6 +136,56 @@ export default function ManageDoctorsPage() {
                                     </FormItem>
                                 )} />
                             </div>
+                            <FormField
+                                control={form.control}
+                                name="specialties"
+                                render={() => (
+                                <FormItem>
+                                    <div className="mb-4">
+                                        <FormLabel className="text-base flex items-center"><Stethoscope className="mr-2 h-4 w-4" /> Especialidades / Servicios</FormLabel>
+                                        <p className="text-sm text-muted-foreground">
+                                           Selecciona todos los servicios que realiza este doctor.
+                                        </p>
+                                    </div>
+                                    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 rounded-lg border p-4">
+                                    {services.length > 0 ? services.map((item) => (
+                                        <FormField
+                                        key={item.id}
+                                        control={form.control}
+                                        name="specialties"
+                                        render={({ field }) => {
+                                            return (
+                                            <FormItem
+                                                key={item.id}
+                                                className="flex flex-row items-center space-x-3 space-y-0"
+                                            >
+                                                <FormControl>
+                                                <Checkbox
+                                                    checked={field.value?.includes(item.name)}
+                                                    onCheckedChange={(checked) => {
+                                                    return checked
+                                                        ? field.onChange([...(field.value || []), item.name])
+                                                        : field.onChange(
+                                                            field.value?.filter(
+                                                            (value) => value !== item.name
+                                                            )
+                                                        )
+                                                    }}
+                                                />
+                                                </FormControl>
+                                                <FormLabel className="font-normal">
+                                                {item.name}
+                                                </FormLabel>
+                                            </FormItem>
+                                            )
+                                        }}
+                                        />
+                                    )) : <p className="text-muted-foreground col-span-full text-center">No hay servicios configurados. Por favor, añádelos en "Gestionar Servicios".</p>}
+                                    </div>
+                                    <FormMessage />
+                                </FormItem>
+                                )}
+                            />
                         </CardContent>
                         <CardFooter>
                              <Button type="submit" disabled={isSubmitting}>
@@ -196,7 +221,9 @@ export default function ManageDoctorsPage() {
                                     <Card key={doctor.id} className="w-full">
                                         <CardHeader>
                                             <CardTitle>{doctor.name}</CardTitle>
-                                            <CardDescription>{doctor.specialty}</CardDescription>
+                                            <div className="flex flex-wrap gap-1 pt-1">
+                                                {doctor.specialties?.map(spec => <Badge key={spec} variant="secondary">{spec}</Badge>)}
+                                            </div>
                                         </CardHeader>
                                         <CardContent className="space-y-2 text-sm">
                                             {doctor.email && (
@@ -232,7 +259,7 @@ export default function ManageDoctorsPage() {
                                     <TableHeader>
                                         <TableRow>
                                             <TableHead>Nombre</TableHead>
-                                            <TableHead>Especialidad</TableHead>
+                                            <TableHead>Especialidades</TableHead>
                                             <TableHead>Contacto</TableHead>
                                             <TableHead className="text-right">Acciones</TableHead>
                                         </TableRow>
@@ -241,7 +268,11 @@ export default function ManageDoctorsPage() {
                                         {doctors.map(doctor => (
                                             <TableRow key={doctor.id}>
                                                 <TableCell className="font-medium">{doctor.name}</TableCell>
-                                                <TableCell>{doctor.specialty}</TableCell>
+                                                <TableCell className="max-w-xs">
+                                                    <div className="flex flex-wrap gap-1">
+                                                        {doctor.specialties?.map(spec => <Badge key={spec} variant="secondary">{spec}</Badge>)}
+                                                    </div>
+                                                </TableCell>
                                                 <TableCell>
                                                     <div className="text-sm break-words">{doctor.email || ''}</div>
                                                     <div className="text-xs text-muted-foreground">{doctor.phone || ''}</div>
@@ -270,3 +301,5 @@ export default function ManageDoctorsPage() {
         </div>
     );
 }
+
+    
