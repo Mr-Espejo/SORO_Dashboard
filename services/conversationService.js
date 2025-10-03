@@ -46,8 +46,9 @@ async function getConversationState(clinicId, userPhone) {
  * @param {string} patientId - The patient's Firestore ID.
  * @param {string} patientName - The patient's name.
  * @param {Object} [appointmentData={}] - Optional data related to the appointment flow.
+ * @param {Object} [patientData={}] - Full patient data object.
  */
-async function updateConversationState(clinicId, userPhone, state, messageEntry, patientId, patientName, appointmentData = {}) {
+async function updateConversationState(clinicId, userPhone, state, messageEntry, patientId, patientName, appointmentData = {}, patientData = {}) {
     const docId = `${clinicId}_${userPhone}`;
     const conversationRef = db.collection('botConversations').doc(docId);
     
@@ -69,6 +70,12 @@ async function updateConversationState(clinicId, userPhone, state, messageEntry,
     if (Object.keys(appointmentData).length > 0) {
         conversationData.appointmentData = appointmentData;
     }
+    
+    // Always merge patientData to keep it updated
+    if (Object.keys(patientData).length > 0) {
+        conversationData.patientData = patientData;
+    }
+
 
     try {
         await conversationRef.set(conversationData, { merge: true });
