@@ -40,12 +40,14 @@ const commonServices = [
     "Odontología Digital (CAD/CAM, planificación 3D)",
 ];
 
-const ServiceSchema = z.object({
+const BaseServiceSchema = z.object({
     name: z.string().min(3, "El nombre es requerido (mín. 3 caracteres).").max(100),
     customName: z.string().optional(),
     description: z.string().max(300, "La descripción no puede exceder 300 caracteres.").optional(),
     duration: z.coerce.number().positive().optional(),
-}).refine(data => data.name !== 'Otro' || (data.customName && data.customName.length >= 3), {
+});
+
+const ServiceSchema = BaseServiceSchema.refine(data => data.name !== 'Otro' || (data.customName && data.customName.length >= 3), {
     message: "El nombre del servicio personalizado es requerido (mín. 3 caracteres).",
     path: ["customName"],
 });
@@ -61,7 +63,7 @@ function EditServiceDialog({ service, onUpdate }: { service: ServiceClient, onUp
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const form = useForm<Omit<ServiceFormValues, 'customName'>>({
-        resolver: zodResolver(ServiceSchema.omit({ customName: true })),
+        resolver: zodResolver(BaseServiceSchema.omit({ customName: true })),
         defaultValues: {
             name: service.name,
             description: service.description || '',
@@ -413,3 +415,5 @@ export default function ManageServicesPage() {
         </div>
     );
 }
+
+    
