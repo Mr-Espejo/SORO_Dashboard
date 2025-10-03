@@ -142,6 +142,13 @@ export default function NewAppointmentPage() {
   );
   const isTreatmentPatient = selectedPatient?.activeTreatment?.isActive === true;
 
+  // Effect to auto-select doctor when a patient with active treatment is chosen
+  useEffect(() => {
+      if (isTreatmentPatient && selectedPatient?.activeTreatment?.attendingDoctorId) {
+          form.setValue("staffId", selectedPatient.activeTreatment.attendingDoctorId);
+      }
+  }, [selectedPatient, isTreatmentPatient, form]);
+
 
   React.useEffect(() => {
     async function loadInitialData() {
@@ -346,8 +353,8 @@ export default function NewAppointmentPage() {
                         </FormLabel>
                          <Select
                           onValueChange={field.onChange}
-                          defaultValue={field.value}
-                          disabled={isSubmitting || isLoadingData || (isTreatmentPatient && !!selectedPatient?.activeTreatment?.attendingDoctorId)}
+                          value={field.value}
+                          disabled={isSubmitting || isLoadingData}
                         >
                           <FormControl>
                             <SelectTrigger>
@@ -366,7 +373,11 @@ export default function NewAppointmentPage() {
                             )}
                           </SelectContent>
                         </Select>
-                        {isTreatmentPatient && <p className="text-xs text-muted-foreground pt-1">Doctor asignado por tratamiento activo.</p>}
+                        {isTreatmentPatient && (
+                            <p className="text-xs text-muted-foreground pt-1">
+                                Doctor recomendado por tratamiento: <strong>{selectedPatient?.activeTreatment?.attendingDoctorName || 'No asignado'}</strong>
+                            </p>
+                        )}
                         <FormMessage />
                       </FormItem>
                     )}
