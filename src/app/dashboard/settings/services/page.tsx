@@ -22,11 +22,34 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
 import { Loader2, ArrowLeft, Stethoscope, PlusCircle, Trash2, Clock, Edit } from 'lucide-react';
 
+const commonServices = [
+    "Cirugía Cardiovascular",
+    "Cirugía General y del Aparato Digestivo",
+    "Cirugía Maxilofacial y Oral",
+    "Cirugía Oral",
+    "Cirugía Pediátrica",
+    "Cirugía Plástica y Reparadora",
+    "Cirugía Torácica",
+    "Clínica del Dolor",
+    "Dermatología Médica – Quirúrgica y Venereol.",
+    "Endocrinología y Nutrición",
+    "Endodoncia",
+    "Estética Dental",
+    "Odontología General",
+    "Ortodoncia y Ortopedia Maxilar",
+    "Odontología Digital (CAD/CAM, planificación 3D)",
+];
+
 const ServiceSchema = z.object({
     name: z.string().min(3, "El nombre es requerido (mín. 3 caracteres).").max(100),
+    customName: z.string().optional(),
     description: z.string().max(300, "La descripción no puede exceder 300 caracteres.").optional(),
     duration: z.coerce.number().positive().optional(),
+}).refine(data => data.name !== 'Otro' || (data.customName && data.customName.length >= 3), {
+    message: "El nombre del servicio personalizado es requerido (mín. 3 caracteres).",
+    path: ["customName"],
 });
+
 
 type ServiceFormValues = z.infer<typeof ServiceSchema>;
 
@@ -37,8 +60,8 @@ function EditServiceDialog({ service, onUpdate }: { service: ServiceClient, onUp
     const [isOpen, setIsOpen] = useState(false);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
-    const form = useForm<ServiceFormValues>({
-        resolver: zodResolver(ServiceSchema),
+    const form = useForm<Omit<ServiceFormValues, 'customName'>>({
+        resolver: zodResolver(ServiceSchema.omit({ customName: true })),
         defaultValues: {
             name: service.name,
             description: service.description || '',
@@ -46,7 +69,7 @@ function EditServiceDialog({ service, onUpdate }: { service: ServiceClient, onUp
         },
     });
 
-    const onSubmit = async (data: ServiceFormValues) => {
+    const onSubmit = async (data: Omit<ServiceFormValues, 'customName'>) => {
         if (!user?.uid) return;
         setIsSubmitting(true);
         const result = await updateServiceAction(service.id, data, user.uid);
@@ -127,8 +150,10 @@ export default function ManageServicesPage() {
 
     const form = useForm<ServiceFormValues>({
         resolver: zodResolver(ServiceSchema),
-        defaultValues: { name: '', description: '', duration: 30 },
+        defaultValues: { name: '', customName: '', description: '', duration: 30 },
     });
+    
+    const selectedServiceName = form.watch("name");
 
     const fetchServices = React.useCallback(async () => {
         if (!user?.uid) return;
@@ -149,10 +174,17 @@ export default function ManageServicesPage() {
     const onCreateSubmit = async (data: ServiceFormValues) => {
         if (!user?.uid) return;
         setIsCreateSubmitting(true);
-        const result = await createServiceAction(data, user.uid);
+        
+        const serviceData = {
+            name: data.name === 'Otro' ? data.customName! : data.name,
+            description: data.description,
+            duration: data.duration,
+        };
+
+        const result = await createServiceAction(serviceData, user.uid);
         if (result.success) {
             toast({ title: "Éxito", description: "Servicio añadido correctamente." });
-            form.reset();
+            form.reset({ name: '', customName: '', description: '', duration: 30 });
             await fetchServices();
         } else {
             toast({ title: "Error", description: result.error, variant: "destructive" });
@@ -188,19 +220,52 @@ export default function ManageServicesPage() {
                 <CardHeader>
                     <CardTitle>Añadir Nuevo Servicio</CardTitle>
                     <CardDescription>
-                        Define los servicios que ofreces. Estos aparecerán en el formulario de agendamiento y el bot los usará.
+                        Selecciona un servicio de la lista o añade uno personalizado. Estos aparecerán en el bot y en el agendamiento.
                     </CardDescription>
                 </CardHeader>
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onCreateSubmit)}>
                         <CardContent className="space-y-4">
-                            <FormField control={form.control} name="name" render={({ field }) => (
-                                <FormItem>
-                                    <FormLabel>Nombre del Servicio</FormLabel>
-                                    <FormControl><Input placeholder="Ej: Limpieza Dental Profunda" {...field} /></FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )} />
+                            <FormField
+                                control={form.control}
+                                name="name"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Nombre del Servicio</FormLabel>
+                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Selecciona un servicio o elige 'Otro'" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                {commonServices.map(service => (
+                                                    <SelectItem key={service} value={service}>{service}</SelectItem>
+                                                ))}
+                                                <SelectItem value="Otro">Otro servicio...</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+
+                            {selectedServiceName === 'Otro' && (
+                                <FormField
+                                    control={form.control}
+                                    name="customName"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormLabel>Nombre del Servicio Personalizado</FormLabel>
+                                            <FormControl>
+                                                <Input placeholder="Ej: Diseño de Sonrisa Digital" {...field} />
+                                            </FormControl>
+                                            <FormMessage />
+                                        </FormItem>
+                                    )}
+                                />
+                            )}
+
                              <FormField
                                 control={form.control}
                                 name="duration"
@@ -348,5 +413,3 @@ export default function ManageServicesPage() {
         </div>
     );
 }
-
-    
