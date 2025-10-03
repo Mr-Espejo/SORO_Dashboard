@@ -5,6 +5,7 @@ import React, { useEffect, useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
+import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
@@ -13,12 +14,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, UserPlus, Trash2, User, Users, Clock, Mail, Phone } from 'lucide-react';
-import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { createDoctorAction, getDoctorsAction } from '@/app/actions/doctorActions';
-import type { DoctorClient, DoctorCreateInput } from '@/types/firestore';
+import { getServicesAction } from '@/app/actions/serviceActions';
+import type { DoctorClient, DoctorCreateInput, ServiceClient } from '@/types/firestore';
 
 const DoctorCreateSchema = z.object({
     name: z.string().min(3, "El nombre es requerido."),
@@ -33,6 +35,7 @@ export default function ManageDoctorsPage() {
     const { user } = useAuth();
     const { toast } = useToast();
     const [doctors, setDoctors] = useState<DoctorClient[]>([]);
+    const [services, setServices] = useState<ServiceClient[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -41,21 +44,36 @@ export default function ManageDoctorsPage() {
         defaultValues: { name: '', specialty: '', email: '', phone: '' },
     });
 
-    const fetchDoctors = React.useCallback(async () => {
+    const fetchData = React.useCallback(async () => {
         if (!user?.uid) return;
         setIsLoading(true);
-        const result = await getDoctorsAction(user.uid);
-        if (result.success && result.doctors) {
-            setDoctors(result.doctors);
-        } else {
-            toast({ title: "Error", description: result.error || "No se pudieron cargar los doctores.", variant: "destructive" });
+        try {
+            const [doctorsResult, servicesResult] = await Promise.all([
+                getDoctorsAction(user.uid),
+                getServicesAction(user.uid)
+            ]);
+
+            if (doctorsResult.success && doctorsResult.doctors) {
+                setDoctors(doctorsResult.doctors);
+            } else {
+                toast({ title: "Error", description: doctorsResult.error || "No se pudieron cargar los doctores.", variant: "destructive" });
+            }
+
+            if (servicesResult.success && servicesResult.services) {
+                setServices(servicesResult.services);
+            } else {
+                 toast({ title: "Error", description: servicesResult.error || "No se pudieron cargar los servicios.", variant: "destructive" });
+            }
+        } catch (e) {
+            toast({ title: "Error de red", description: "No se pudieron cargar los datos iniciales.", variant: "destructive" });
+        } finally {
+            setIsLoading(false);
         }
-        setIsLoading(false);
     }, [user?.uid, toast]);
 
     useEffect(() => {
-        fetchDoctors();
-    }, [fetchDoctors]);
+        fetchData();
+    }, [fetchData]);
 
     const onSubmit = async (data: DoctorFormValues) => {
         if (!user?.uid) return;
@@ -64,7 +82,7 @@ export default function ManageDoctorsPage() {
         if (result.success) {
             toast({ title: "Éxito", description: "Doctor añadido correctamente." });
             form.reset();
-            await fetchDoctors(); // Refresh the list
+            await fetchData(); // Refresh the list
         } else {
             toast({ title: "Error", description: result.error, variant: "destructive" });
         }
@@ -104,8 +122,27 @@ export default function ManageDoctorsPage() {
                                 )} />
                                 <FormField control={form.control} name="specialty" render={({ field }) => (
                                     <FormItem>
-                                        <FormLabel>Especialidad</FormLabel>
-                                        <FormControl><Input placeholder="Ej: Odontología General" {...field} /></FormControl>
+                                        <FormLabel>Especialidad Principal</FormLabel>
+                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder={services.length === 0 ? "Primero añade servicios" : "Seleccione una especialidad..."} />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                {services.length > 0 ? (
+                                                    services.map(service => (
+                                                        <SelectItem key={service.id} value={service.name}>
+                                                            {service.name}
+                                                        </SelectItem>
+                                                    ))
+                                                ) : (
+                                                    <SelectItem value="no-services" disabled>
+                                                        No hay servicios configurados.
+                                                    </SelectItem>
+                                                )}
+                                            </SelectContent>
+                                        </Select>
                                         <FormMessage />
                                     </FormItem>
                                 )} />
