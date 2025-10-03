@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -17,10 +18,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Loader2, UserPlus, Trash2, Users, Clock, Mail, Phone, ArrowLeft, Stethoscope } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
-import { createDoctorAction, getDoctorsAction } from '@/app/actions/doctorActions';
+import { createDoctorAction, getDoctorsAction, deleteDoctorAction } from '@/app/actions/doctorActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import type { DoctorClient, ServiceClient } from '@/types/firestore';
 import { Badge } from '@/components/ui/badge';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
 
 const DoctorCreateSchema = z.object({
@@ -39,6 +41,7 @@ export default function ManageDoctorsPage() {
     const [services, setServices] = useState<ServiceClient[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [isDeleting, setIsDeleting] = useState<string | null>(null);
 
     const form = useForm<DoctorFormValues>({
         resolver: zodResolver(DoctorCreateSchema),
@@ -89,6 +92,19 @@ export default function ManageDoctorsPage() {
         }
         setIsSubmitting(false);
     };
+
+    const handleDelete = async (doctorId: string) => {
+        if (!user?.uid) return;
+        setIsDeleting(doctorId);
+        const result = await deleteDoctorAction(doctorId, user.uid);
+        if (result.success) {
+            toast({ title: "Éxito", description: result.message });
+            await fetchData();
+        } else {
+            toast({ title: "Error", description: result.error, variant: "destructive" });
+        }
+        setIsDeleting(null);
+    }
 
     return (
         <div className="space-y-6">
@@ -245,9 +261,23 @@ export default function ManageDoctorsPage() {
                                                     <Clock className="mr-1 h-4 w-4" /> Horario
                                                 </Link>
                                             </Button>
-                                            <Button variant="ghost" size="icon" disabled>
-                                                <Trash2 className="h-4 w-4 text-destructive" />
-                                            </Button>
+                                            <AlertDialog>
+                                                <AlertDialogTrigger asChild>
+                                                    <Button variant="ghost" size="icon" disabled={isDeleting === doctor.id}>
+                                                        {isDeleting === doctor.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4 text-destructive" />}
+                                                    </Button>
+                                                </AlertDialogTrigger>
+                                                <AlertDialogContent>
+                                                    <AlertDialogHeader>
+                                                        <AlertDialogTitle>¿Eliminar a {doctor.name}?</AlertDialogTitle>
+                                                        <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+                                                    </AlertDialogHeader>
+                                                    <AlertDialogFooter>
+                                                        <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                                        <AlertDialogAction onClick={() => handleDelete(doctor.id)} className="bg-destructive hover:bg-destructive/90">Eliminar</AlertDialogAction>
+                                                    </AlertDialogFooter>
+                                                </AlertDialogContent>
+                                            </AlertDialog>
                                         </CardFooter>
                                     </Card>
                                 ))}
@@ -284,9 +314,23 @@ export default function ManageDoctorsPage() {
                                                                 <Clock className="mr-1 h-4 w-4" /> Editar Horario
                                                             </Link>
                                                         </Button>
-                                                        <Button variant="ghost" size="icon" disabled>
-                                                            <Trash2 className="h-4 w-4" />
-                                                        </Button>
+                                                        <AlertDialog>
+                                                            <AlertDialogTrigger asChild>
+                                                                <Button variant="ghost" size="icon" disabled={isDeleting === doctor.id}>
+                                                                    {isDeleting === doctor.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4 text-destructive" />}
+                                                                </Button>
+                                                            </AlertDialogTrigger>
+                                                            <AlertDialogContent>
+                                                                <AlertDialogHeader>
+                                                                    <AlertDialogTitle>¿Eliminar a {doctor.name}?</AlertDialogTitle>
+                                                                    <AlertDialogDescription>Esta acción no se puede deshacer.</AlertDialogDescription>
+                                                                </AlertDialogHeader>
+                                                                <AlertDialogFooter>
+                                                                    <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                                                    <AlertDialogAction onClick={() => handleDelete(doctor.id)} className="bg-destructive hover:bg-destructive/90">Eliminar</AlertDialogAction>
+                                                                </AlertDialogFooter>
+                                                            </AlertDialogContent>
+                                                        </AlertDialog>
                                                     </div>
                                                 </TableCell>
                                             </TableRow>

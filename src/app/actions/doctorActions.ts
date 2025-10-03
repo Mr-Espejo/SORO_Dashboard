@@ -7,6 +7,7 @@ import {
   createDoctor as createDoctorService,
   getDoctorsByClinic as getDoctorsByClinicService,
   updateDoctor as updateDoctorService,
+  deleteDoctor as deleteDoctorService,
 } from '@/services/firestoreService';
 import type { DoctorCreateInput, DoctorClient, ClinicHours } from '@/types/firestore';
 
@@ -135,4 +136,32 @@ export async function updateDoctorHoursAction(doctorId: string, hours: ClinicHou
   }
 }
 
+interface DeleteDoctorResult {
+    success: boolean;
+    message?: string;
+    error?: string;
+}
+
+export async function deleteDoctorAction(doctorId: string, callingUserId: string): Promise<DeleteDoctorResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+    if (!doctorId) {
+        return { success: false, error: "ID de doctor no proporcionado." };
+    }
+
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+
+        await deleteDoctorService(doctorId, userProfile.clinicId);
+        
+        return { success: true, message: "Doctor eliminado exitosamente." };
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al eliminar el doctor.";
+        return { success: false, error: errorMessage };
+    }
+}
     

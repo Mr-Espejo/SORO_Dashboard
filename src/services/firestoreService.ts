@@ -315,6 +315,16 @@ export async function updateDoctor(doctorId: string, clinicId: string, data: Par
     });
 }
 
+export async function deleteDoctor(doctorId: string, clinicId: string): Promise<void> {
+    const docRef = doc(db, 'doctors', doctorId);
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists() && docSnap.data().clinicId === clinicId) {
+        await deleteDoc(docRef);
+    } else {
+        throw new Error("Doctor no encontrado o no tienes permiso para eliminarlo.");
+    }
+}
+
 
 
 // --- Patient Service ---
