@@ -15,16 +15,22 @@ async function runScheduledTasks(clinicId) {
     const lastRun = tasksLastRun.get(clinicId);
 
     // Cooldown: Si la tarea ya se ejecutó hoy, no hacer nada.
+    // --- TEMPORALMENTE DESHABILITADO PARA PRUEBAS ---
+    /*
     if (lastRun && (now - lastRun) < TASK_COOLDOWN_HOURS * 60 * 60 * 1000) {
         console.log(`(cronTasks) Las tareas para la clínica ${clinicId} ya se ejecutaron hoy. Omitiendo.`);
         return;
     }
+    */
     
     // Solo ejecutar las tareas entre las 9 AM y 10 AM, por ejemplo.
+    // --- TEMPORALMENTE DESHABILITADO PARA PRUEBAS ---
+    /*
     if (now.getHours() !== 9) {
         console.log(`(cronTasks) No es la hora de ejecución para la clínica ${clinicId} (solo a las 9 AM).`);
         return;
     }
+    */
 
     console.log(`(cronTasks) Es hora de ejecutar las tareas para ${clinicId}.`);
     
