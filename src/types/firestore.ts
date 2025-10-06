@@ -142,6 +142,7 @@ export type PatientUpdateInput = Partial<Omit<Patient, 'id' | 'clinicId' | 'crea
 
 
 export type AppointmentStatus = 'scheduled' | 'confirmed' | 'cancelled_patient' | 'cancelled_clinic' | 'completed' | 'no_show';
+export type ReminderStatus = 'pending' | 'sent' | 'failed' | 'none'; // 'none' if no reminder was generated
 
 export interface Appointment {
   id?: string; 
@@ -175,6 +176,7 @@ export interface AppointmentClient extends Omit<Appointment, 'id' | 'startDateTi
   endDateTime: string;   // ISO string
   createdAt: string;     // ISO string
   updatedAt: string;     // ISO string
+  reminderStatus?: ReminderStatus;
 }
 
 

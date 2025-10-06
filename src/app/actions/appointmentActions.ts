@@ -15,6 +15,7 @@ import {
   isSlotAvailable as isSlotAvailableService,
   getPatient as getPatientService,
   updatePastAppointmentsToCompleted,
+  getOutgoingMessagesForAppointments, // Import new service function
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -277,16 +278,27 @@ export async function getAppointmentsByDayAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    // Primero, ejecutar la actualización de citas pasadas
     await updatePastAppointmentsToCompleted(userProfile.clinicId);
 
     const targetDate = new Date(dateString + 'T00:00:00');
     const startDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);
     const endDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59, 999);
 
-    const clientAppointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
+    const appointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
     
-    return { success: true, appointments: clientAppointments };
+    if (appointments.length === 0) {
+        return { success: true, appointments: [] };
+    }
+
+    const appointmentIds = appointments.map(a => a.id);
+    const reminderStatuses = await getOutgoingMessagesForAppointments(userProfile.clinicId, appointmentIds);
+
+    const appointmentsWithStatus: AppointmentClient[] = appointments.map(apt => ({
+        ...apt,
+        reminderStatus: reminderStatuses[apt.id] || 'none'
+    }));
+
+    return { success: true, appointments: appointmentsWithStatus };
   } catch (error) {
     console.error("Error en getAppointmentsByDayAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener las citas.";
@@ -351,5 +363,3 @@ export async function getAppointmentsByPatientAction(
     return { success: false, error: errorMessage };
   }
 }
-
-    

@@ -5,23 +5,24 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2, CheckCircle, XCircle, Clock, Ban, MoreHorizontal } from "lucide-react";
+import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2, CheckCircle, XCircle, Clock, Ban, MoreHorizontal, HelpCircle } from "lucide-react";
 import Link from 'next/link';
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { format, isValid } from 'date-fns';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { format, isValid, isBefore, startOfTomorrow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAppointmentsByDayAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
-import type { AppointmentClient, AppointmentStatus } from '@/types/firestore';
+import type { AppointmentClient, AppointmentStatus, ReminderStatus } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
 
-const statusConfig: Record<AppointmentStatus, { label: string; icon: React.ReactNode; color: string; }> = {
+const appointmentStatusConfig: Record<AppointmentStatus, { label: string; icon: React.ReactNode; color: string; }> = {
     scheduled: { label: 'Programada', icon: <Clock className="h-3 w-3" />, color: 'bg-blue-100 text-blue-700' },
     confirmed: { label: 'Confirmada', icon: <CheckCircle className="h-3 w-3" />, color: 'bg-green-100 text-green-700' },
     completed: { label: 'Completada', icon: <CheckCircle className="h-3 w-3" />, color: 'bg-gray-100 text-gray-700' },
@@ -29,6 +30,14 @@ const statusConfig: Record<AppointmentStatus, { label: string; icon: React.React
     cancelled_clinic: { label: 'Cancelada (Clí.)', icon: <XCircle className="h-3 w-3" />, color: 'bg-red-100 text-red-700' },
     no_show: { label: 'No se presentó', icon: <Ban className="h-3 w-3" />, color: 'bg-yellow-100 text-yellow-700' },
 };
+
+const reminderStatusConfig: Record<ReminderStatus, { label: string; icon: React.ReactNode; color: string; }> = {
+    sent: { label: 'Recordatorio enviado', icon: <CheckCircle className="h-4 w-4" />, color: 'text-green-500' },
+    pending: { label: 'Recordatorio pendiente', icon: <Clock className="h-4 w-4" />, color: 'text-yellow-500' },
+    failed: { label: 'Error al enviar recordatorio', icon: <AlertCircle className="h-4 w-4" />, color: 'text-red-500' },
+    none: { label: 'No se requiere recordatorio para esta fecha', icon: <HelpCircle className="h-4 w-4" />, color: 'text-gray-400' },
+};
+
 
 const statusOptions: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'cancelled_patient', 'cancelled_clinic', 'no_show'];
 
@@ -125,6 +134,32 @@ export default function AppointmentsPage() {
       return "Hora inválida";
     }
   };
+  
+  const ReminderStatusIndicator = ({ appointment }: { appointment: AppointmentClient }) => {
+    const tomorrow = startOfTomorrow();
+    const appointmentDate = new Date(appointment.startDateTime);
+
+    // Only show indicator for future appointments, specifically tomorrow or later, as reminders are sent day before
+    if (!isBefore(appointmentDate, tomorrow)) {
+        const status = appointment.reminderStatus || 'none';
+        const config = reminderStatusConfig[status];
+
+        return (
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger>
+                        <span className={cn(config.color, "ml-2")}>{config.icon}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>{config.label}</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
+        );
+    }
+    return null;
+  };
+
 
   return (
     <div className="space-y-6">
@@ -190,23 +225,23 @@ export default function AppointmentsPage() {
                   {appointments.map(apt => (
                     <li key={apt.id} className="p-4 border rounded-md hover:bg-muted/50 transition-colors">
                       <div className="flex justify-between items-start">
-                        <div>
+                        <div className="flex items-center">
                           <p className="font-semibold text-primary">{apt.patientName}</p>
-                          <p className="text-sm">{apt.service}</p>
+                          <ReminderStatusIndicator appointment={apt} />
                         </div>
                         <div className="text-right flex items-center gap-2">
                            <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="sm" className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full h-auto", statusConfig[apt.status].color)} disabled={isUpdatingStatus === apt.id}>
-                                    {isUpdatingStatus === apt.id ? <Loader2 className="h-3 w-3 animate-spin"/> : statusConfig[apt.status].icon}
-                                    {statusConfig[apt.status].label}
+                                <Button variant="ghost" size="sm" className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full h-auto", appointmentStatusConfig[apt.status].color)} disabled={isUpdatingStatus === apt.id}>
+                                    {isUpdatingStatus === apt.id ? <Loader2 className="h-3 w-3 animate-spin"/> : appointmentStatusConfig[apt.status].icon}
+                                    {appointmentStatusConfig[apt.status].label}
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 {statusOptions.map(statusOpt => (
                                     <DropdownMenuItem key={statusOpt} onSelect={() => handleStatusChange(apt.id, statusOpt)} disabled={apt.status === statusOpt}>
-                                        {statusConfig[statusOpt].icon}
-                                        <span className="ml-2">{statusConfig[statusOpt].label}</span>
+                                        {appointmentStatusConfig[statusOpt].icon}
+                                        <span className="ml-2">{appointmentStatusConfig[statusOpt].label}</span>
                                     </DropdownMenuItem>
                                 ))}
                             </DropdownMenuContent>
@@ -235,6 +270,7 @@ export default function AppointmentsPage() {
                             </AlertDialog>
                         </div>
                       </div>
+                      <p className="text-sm">{apt.service}</p>
                        <div className="flex justify-between items-end mt-2">
                         <p className="text-xs text-muted-foreground pt-1 border-t border-dashed">
                           {apt.notes ? `Nota: ${apt.notes}` : ''}
@@ -254,5 +290,3 @@ export default function AppointmentsPage() {
     </div>
   );
 }
-
-    

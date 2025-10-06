@@ -38,8 +38,9 @@ import type {
   BotConversation,
   BotConversationClient,
   ManualReply,
-  OutgoingMessage, // Added
+  OutgoingMessage,
   ActiveTreatment,
+  ReminderStatus,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -758,7 +759,7 @@ export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'cre
 }
 
 
-// --- Outgoing Message Service (for Cron) ---
+// --- Outgoing Message Service (for Cron & Reminders) ---
 const outgoingMessagesCollection = collection(db, 'outgoingMessages');
 
 export async function createOutgoingMessage(messageData: Omit<OutgoingMessage, 'id' | 'createdAt' | 'status'>): Promise<string> {
@@ -769,5 +770,25 @@ export async function createOutgoingMessage(messageData: Omit<OutgoingMessage, '
     });
     return docRef.id;
 }
-    
 
+export async function getOutgoingMessagesForAppointments(clinicId: string, appointmentIds: string[]): Promise<{[key: string]: ReminderStatus}> {
+    if (appointmentIds.length === 0) {
+        return {};
+    }
+    const q = query(
+        outgoingMessagesCollection,
+        where('clinicId', '==', clinicId),
+        where('appointmentId', 'in', appointmentIds),
+        where('type', '==', 'reminder')
+    );
+
+    const snapshot = await getDocs(q);
+    const statuses: {[key: string]: ReminderStatus} = {};
+
+    snapshot.forEach(doc => {
+        const data = doc.data() as OutgoingMessage;
+        statuses[data.appointmentId] = data.status;
+    });
+    
+    return statuses;
+}
