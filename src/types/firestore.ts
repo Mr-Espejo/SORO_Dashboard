@@ -1,4 +1,5 @@
 
+
 import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
@@ -23,11 +24,18 @@ export type ClinicHours = {
   sunday: DayHours;
 };
 
+export interface AutomationsConfig {
+  remindersEnabled: boolean;
+  reviewsEnabled: boolean;
+  googleReviewLink?: string;
+}
+
 export interface ClinicProfile {
   name: string;
   email: string;
   address?: string;
   timezone?: string;
+  automations?: AutomationsConfig;
 }
 
 

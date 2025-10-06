@@ -25,11 +25,19 @@ const StaffUpdateInputSchema = z.object({
   specialty: z.string().optional(),
 });
 
+const AutomationsConfigSchema = z.object({
+  remindersEnabled: z.boolean(),
+  reviewsEnabled: z.boolean(),
+  googleReviewLink: z.string().url("Debe ser un enlace URL válido.").optional().or(z.literal('')),
+});
+
+
 const ClinicProfileUpdateSchema = z.object({
     name: z.string().min(3, "El nombre de la clínica debe tener al menos 3 caracteres."),
     email: z.string().email("El correo electrónico de contacto no es válido."),
     address: z.string().optional(),
     timezone: z.string().optional(),
+    automations: AutomationsConfigSchema.optional(),
 });
 
 
@@ -166,7 +174,7 @@ export async function updateStaffInfoAction(
         // For now, we assume createDoctorService handles this or we create a new entry.
         await createDoctorService(callingUserProfile.clinicId, {
             name: targetUserProfile.displayName,
-            specialty: staffInfo.specialty || 'Especialidad no definida',
+            specialties: [staffInfo.specialty || 'Especialidad no definida'],
             email: targetUserProfile.email,
         });
     }
@@ -209,11 +217,11 @@ interface UpdateProfileResult {
   errorDetails?: z.ZodIssue[];
 }
 
-export async function updateClinicProfileInfoAction(profile: ClinicProfile, callingUserId: string): Promise<UpdateProfileResult> {
+export async function updateClinicProfileInfoAction(profile: Partial<ClinicProfile>, callingUserId: string): Promise<UpdateProfileResult> {
     if (!callingUserId) {
         return { success: false, error: "Usuario no autenticado." };
     }
-    const validation = ClinicProfileUpdateSchema.safeParse(profile);
+    const validation = ClinicProfileUpdateSchema.partial().safeParse(profile);
     if (!validation.success) {
         return { success: false, error: "Datos del perfil inválidos.", errorDetails: validation.error.issues };
     }
