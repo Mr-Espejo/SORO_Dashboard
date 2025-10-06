@@ -76,6 +76,40 @@ function listenForManualReplies() {
     });
 }
 
+/**
+ * Escucha en tiempo real los mensajes salientes programados (recordatorios, reseñas).
+ */
+function listenForScheduledMessages() {
+    const q = db.collection('outgoingMessages')
+        .where('clinicId', '==', clinicId)
+        .where('status', '==', 'pending');
+
+    return q.onSnapshot(snapshot => {
+        snapshot.docChanges().forEach(change => {
+            if (change.type === 'added') {
+                const msgData = change.doc.data();
+                const msgId = change.doc.id;
+                console.log(`INSTANCIA DE BOT (${clinicId}): Nuevo mensaje programado detectado (ID: ${msgId}, Tipo: ${msgData.type}).`);
+
+                const userPhone = msgData.patientPhone;
+                const userChatId = `${userPhone}@c.us`;
+
+                client.sendMessage(userChatId, msgData.message)
+                    .then(() => {
+                        console.log(`INSTANCIA DE BOT (${clinicId}): Mensaje programado (${msgData.type}) enviado a ${userPhone}.`);
+                        db.collection('outgoingMessages').doc(msgId).update({ status: 'sent' });
+                    })
+                    .catch(err => {
+                        console.error(`INSTANCIA DE BOT (${clinicId}): Error al enviar mensaje programado a ${userPhone}.`, err);
+                        db.collection('outgoingMessages').doc(msgId).update({ status: 'failed' });
+                    });
+            }
+        });
+    }, err => {
+        console.error(`INSTANCIA DE BOT (${clinicId}): Error crítico escuchando mensajes programados.`, err);
+    });
+}
+
 
 // 🔹 Función para limpiar la caché local
 function clearLocalCache() {
@@ -111,6 +145,9 @@ client.on('ready', async () => {
     
     // Iniciar el listener para respuestas manuales.
     listenForManualReplies();
+
+    // Iniciar el listener para mensajes programados.
+    listenForScheduledMessages();
     
     // Iniciar el programador de tareas para recordatorios y reseñas.
     console.log(`INSTANCIA DE BOT (${clinicId}): Iniciando programador de tareas (cada 30 min).`);
