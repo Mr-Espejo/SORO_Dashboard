@@ -148,6 +148,7 @@ export interface Appointment {
   clinicId: string;
   patientId: string; 
   patientName: string;
+  patientPhone: string;
   staffId?: string;
   staffName?: string;
   startDateTime: Timestamp;
@@ -160,7 +161,7 @@ export interface Appointment {
   createdBy: string; 
 }
 
-export type AppointmentCreateInput = Omit<Appointment, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'startDateTime' | 'endDateTime' | 'status'> & {
+export type AppointmentCreateInput = Omit<Appointment, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'startDateTime' | 'endDateTime' | 'status' | 'patientPhone'> & {
   startDateTime: string; 
   endDateTime: string;   
 };
@@ -371,4 +372,15 @@ export interface ManualReply {
     patientName: string;
 }
 
+export interface OutgoingMessage {
+    id?: string;
+    clinicId: string;
+    patientPhone: string;
+    message: string;
+    type: 'reminder' | 'review_request';
+    status: 'pending' | 'sent' | 'failed';
+    createdAt: Timestamp;
+    appointmentId: string;
+}
     
+

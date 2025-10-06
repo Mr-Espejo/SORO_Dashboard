@@ -6,6 +6,7 @@ const { Client, LocalAuth } = require('whatsapp-web.js');
 const { db, FieldValue } = require('./config/firebase');
 const { handleMessage } = require('./handlers/messageHandler');
 const { updateConversationState } = require('./services/conversationService');
+const { runScheduledTasks } = require('./services/cronTasks'); // Importar el nuevo servicio
 const fs = require('fs');
 const path = require('path');
 
@@ -108,8 +109,17 @@ client.on('ready', async () => {
         lastUpdatedAt: FieldValue.serverTimestamp()
     }, { merge: true });
     
-    // Iniciar el listener para respuestas manuales una vez que el bot está listo.
+    // Iniciar el listener para respuestas manuales.
     listenForManualReplies();
+    
+    // Iniciar el programador de tareas para recordatorios y reseñas.
+    console.log(`INSTANCIA DE BOT (${clinicId}): Iniciando programador de tareas (cada 30 min).`);
+    setInterval(() => {
+        runScheduledTasks(clinicId);
+    }, 30 * 60 * 1000); // Ejecutar cada 30 minutos
+    
+    // Ejecutar una vez al inicio por si el bot se reinicia durante el día.
+    runScheduledTasks(clinicId);
 });
 
 client.on('message', (msg) => handleMessage(clinicId, msg));

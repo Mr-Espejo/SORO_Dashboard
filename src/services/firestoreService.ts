@@ -38,6 +38,7 @@ import type {
   BotConversation,
   BotConversationClient,
   ManualReply,
+  OutgoingMessage, // Added
   ActiveTreatment,
 } from '@/types/firestore';
 import { 
@@ -756,4 +757,17 @@ export async function createManualReply(replyData: Omit<ManualReply, 'id' | 'cre
     return docRef.id;
 }
 
+
+// --- Outgoing Message Service (for Cron) ---
+const outgoingMessagesCollection = collection(db, 'outgoingMessages');
+
+export async function createOutgoingMessage(messageData: Omit<OutgoingMessage, 'id' | 'createdAt' | 'status'>): Promise<string> {
+    const docRef = await addDoc(outgoingMessagesCollection, {
+        ...messageData,
+        status: 'pending',
+        createdAt: serverTimestamp(),
+    });
+    return docRef.id;
+}
     
+
