@@ -43,7 +43,7 @@ async function getMessageTemplates(clinicId) {
  * The clinicId is assumed to be the admin's UID.
  * Caches the result in memory.
  * @param {string} clinicId - The ID of the clinic (which is the admin's UID).
- * @returns {Promise<{name: string, email: string, address: string | undefined}>}
+ * @returns {Promise<object>} The full clinic profile object including automations.
  */
 async function getClinicProfile(clinicId) {
     if (clinicProfileCache.has(clinicId)) {
@@ -54,16 +54,21 @@ async function getClinicProfile(clinicId) {
         const userRef = db.collection('users').doc(clinicId);
         const doc = await userRef.get();
         if (doc.exists) {
-            const profile = doc.data()?.clinicProfile || { name: 'Tu Clínica', email: '' };
-            clinicProfileCache.set(clinicId, profile);
+            const profileData = doc.data();
+            const fullProfile = {
+              name: profileData.clinicProfile?.name || 'Tu Clínica',
+              email: profileData.clinicProfile?.email || '',
+              automations: profileData.clinicProfile?.automations || { remindersEnabled: false, reviewsEnabled: false, googleReviewLink: '' }
+            };
+            clinicProfileCache.set(clinicId, fullProfile);
              // Set a timeout to clear the cache, e.g., every 5 minutes
             setTimeout(() => clinicProfileCache.delete(clinicId), 5 * 60 * 1000);
-            return profile;
+            return fullProfile;
         }
-        return { name: 'Tu Clínica', email: '' };
+        return { name: 'Tu Clínica', email: '', automations: {} };
     } catch (error) {
         console.error("Error fetching clinic profile:", error);
-        return { name: 'Tu Clínica', email: '' };
+        return { name: 'Tu Clínica', email: '', automations: {} };
     }
 }
 

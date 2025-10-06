@@ -129,7 +129,7 @@ export default function AutomationsPage() {
           <Sparkles className="h-4 w-4" />
           <AlertTitle>Configura tus Mensajes Automáticos</AlertTitle>
           <AlertDescription>
-              Activa y personaliza los mensajes de recordatorio de citas y solicitud de reseñas. El sistema de envío se implementará en los siguientes pasos.
+              Activa y personaliza los mensajes de recordatorio de citas y solicitud de reseñas. El sistema buscará citas para procesar cada día a las 9 AM.
           </AlertDescription>
       </Alert>
 

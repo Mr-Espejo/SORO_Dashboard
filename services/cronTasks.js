@@ -101,7 +101,7 @@ async function processAppointmentReminders(clinicId, clinicProfile, templates) {
             .replace('{fecha}', appointmentDate.toLocaleDateString('es-CO', { dateStyle: 'full' }))
             .replace('{hora}', appointmentDate.toLocaleTimeString('es-CO', { timeStyle: 'short' }));
         
-        const newMessageRef = outgoingMessagesRef.doc(`${clinicId}_reminder_${doc.id}`);
+        const newMessageRef = outgoingMessagesRef.doc();
         batch.set(newMessageRef, {
             clinicId,
             patientPhone: appointment.patientPhone,
@@ -161,7 +161,7 @@ async function processReviewRequests(clinicId, clinicProfile, templates) {
             .replace('{clinica}', clinicProfile.name)
             .replace('{enlace_reseña}', clinicProfile.automations.googleReviewLink);
 
-        const newMessageRef = outgoingMessagesRef.doc(`${clinicId}_review_${doc.id}`);
+        const newMessageRef = outgoingMessagesRef.doc();
         batch.set(newMessageRef, {
             clinicId,
             patientPhone: appointment.patientPhone,

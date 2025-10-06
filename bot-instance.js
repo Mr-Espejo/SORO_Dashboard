@@ -62,7 +62,7 @@ function listenForManualReplies() {
                         await db.collection('manualReplies').doc(replyId).update({ status: 'sent' });
 
                         const agentMessageEntry = { sender: 'agent', message: replyData.message };
-                        await updateConversationState(clinicId, userPhone, 'agent_chat', agentMessageEntry, replyData.patientId, replyData.patientName);
+                        await updateConversationState(clinicId, userPhone, 'agent_chat', agentMessageEntry, replyData.patientId, replyData.patientName, {}, conversation.patientData);
                         console.log(`INSTANCIA DE BOT (${clinicId}): Bot en pausa para ${userPhone} (estado: agent_chat).`);
                     })
                     .catch(err => {
