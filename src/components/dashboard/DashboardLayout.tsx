@@ -1,3 +1,4 @@
+
 "use client";
 
 import type { ReactNode } from 'react';
@@ -27,7 +28,8 @@ import {
   LogOut,
   Bot,
   Loader2,
-  FileText
+  FileText,
+  Sparkles,
 } from 'lucide-react';
 import { DashboardNavLink } from './DashboardNavLink';
 import { usePathname, useRouter } from 'next/navigation';
@@ -47,6 +49,7 @@ const navItems = [
 ];
 
 const settingsNavItems = [
+   { href: "/dashboard/settings/automations", label: "Automatizaciones", icon: <Sparkles />, tooltip: "Automatizaciones" },
    { href: "/dashboard/settings", label: "Configuración", icon: <Settings />, tooltip: "Configuración" },
 ];
 
@@ -163,5 +166,3 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     </SidebarProvider>
   );
 }
-
-    

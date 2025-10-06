@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope, Clock, Save, Loader2, Globe } from "lucide-react";
+import { UserCircle, Bell, CreditCard, ShieldCheck, Users, Stethoscope, Clock, Save, Loader2, Globe, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
@@ -175,6 +175,20 @@ export default function SettingsPage() {
         </CardContent>
       </Card>
 
+       <Card className="shadow-lg">
+        <CardHeader>
+          <CardTitle className="flex items-center"><Sparkles className="mr-2 h-6 w-6 text-primary" /> Automatizaciones del Bot</CardTitle>
+          <CardDescription>Configura recordatorios de citas y solicitudes de reseñas automáticas.</CardDescription>
+        </CardHeader>
+        <CardContent>
+            <Button variant="outline" asChild>
+                <Link href="/dashboard/settings/automations">
+                    Gestionar Automatizaciones
+                </Link>
+            </Button>
+        </CardContent>
+      </Card>
+
       <Card className="shadow-lg">
         <CardHeader>
           <CardTitle className="flex items-center"><ShieldCheck className="mr-2 h-6 w-6 text-primary" /> Gestión y Acceso</CardTitle>
@@ -240,5 +254,3 @@ export default function SettingsPage() {
     </div>
   );
 }
-
-    
