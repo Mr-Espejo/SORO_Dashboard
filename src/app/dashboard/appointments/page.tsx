@@ -11,7 +11,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { format, isValid, isBefore, startOfTomorrow } from 'date-fns';
+import { format, isValid, isBefore, startOfTomorrow, isSameDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAppointmentsByDayAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
@@ -31,11 +31,10 @@ const appointmentStatusConfig: Record<AppointmentStatus, { label: string; icon: 
     no_show: { label: 'No se presentó', icon: <Ban className="h-3 w-3" />, color: 'bg-yellow-100 text-yellow-700' },
 };
 
-const reminderStatusConfig: Record<ReminderStatus, { label: string; icon: React.ReactNode; color: string; }> = {
+const reminderStatusConfig: Record<Exclude<ReminderStatus, 'none'>, { label: string; icon: React.ReactNode; color: string; }> = {
     sent: { label: 'Recordatorio enviado', icon: <CheckCircle className="h-4 w-4" />, color: 'text-green-500' },
-    pending: { label: 'Recordatorio pendiente', icon: <Clock className="h-4 w-4" />, color: 'text-yellow-500' },
+    pending: { label: 'Recordatorio pendiente de envío', icon: <Clock className="h-4 w-4" />, color: 'text-yellow-500' },
     failed: { label: 'Error al enviar recordatorio', icon: <AlertCircle className="h-4 w-4" />, color: 'text-red-500' },
-    none: { label: 'No se requiere recordatorio para esta fecha', icon: <HelpCircle className="h-4 w-4" />, color: 'text-gray-400' },
 };
 
 
@@ -136,28 +135,35 @@ export default function AppointmentsPage() {
   };
   
   const ReminderStatusIndicator = ({ appointment }: { appointment: AppointmentClient }) => {
-    const tomorrow = startOfTomorrow();
     const appointmentDate = new Date(appointment.startDateTime);
+    const tomorrow = startOfTomorrow();
 
-    // Only show indicator for future appointments, specifically tomorrow or later, as reminders are sent day before
-    if (!isBefore(appointmentDate, tomorrow)) {
-        const status = appointment.reminderStatus || 'none';
-        const config = reminderStatusConfig[status];
-
-        return (
-            <TooltipProvider>
-                <Tooltip>
-                    <TooltipTrigger>
-                        <span className={cn(config.color, "ml-2")}>{config.icon}</span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                        <p>{config.label}</p>
-                    </TooltipContent>
-                </Tooltip>
-            </TooltipProvider>
-        );
+    // The reminder job runs at 9 AM for appointments of the NEXT day.
+    // So we only care about statuses for appointments on or after tomorrow.
+    if (isBefore(appointmentDate, tomorrow)) {
+        return null; // Don't show for past or today's appointments.
     }
-    return null;
+    
+    // If status is 'none' or undefined, it means no reminder has been processed yet, so we show nothing.
+    if (!appointment.reminderStatus || appointment.reminderStatus === 'none') {
+        return null;
+    }
+
+    const status = appointment.reminderStatus;
+    const config = reminderStatusConfig[status];
+    
+    return (
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger>
+                    <span className={cn(config.color, "ml-2")}>{config.icon}</span>
+                </TooltipTrigger>
+                <TooltipContent>
+                    <p>{config.label}</p>
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    );
   };
 
 
