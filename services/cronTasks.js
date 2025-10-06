@@ -15,18 +15,13 @@ async function runScheduledTasks(clinicId) {
     const now = new Date();
     const lastRun = tasksLastRun.get(clinicId);
 
-    // Cooldown: Si la tarea ya se ejecutó hoy, no hacer nada.
     // --- TEMPORALMENTE DESHABILITADO PARA PRUEBAS ---
     /*
     if (lastRun && (now - lastRun) < TASK_COOLDOWN_HOURS * 60 * 60 * 1000) {
         console.log(`(cronTasks) Las tareas para la clínica ${clinicId} ya se ejecutaron hoy. Omitiendo.`);
         return;
     }
-    */
     
-    // Solo ejecutar las tareas entre las 9 AM y 10 AM, por ejemplo.
-    // --- TEMPORALMENTE DESHABILITADO PARA PRUEBAS ---
-    /*
     if (now.getHours() !== 9) {
         console.log(`(cronTasks) No es la hora de ejecución para la clínica ${clinicId} (solo a las 9 AM).`);
         return;
@@ -39,17 +34,14 @@ async function runScheduledTasks(clinicId) {
         const clinicProfile = await getClinicProfile(clinicId);
         const templates = await getMessageTemplates(clinicId);
 
-        // Si no hay perfil o plantillas, no podemos continuar.
         if (!clinicProfile || !templates) {
             console.error(`(cronTasks) No se pudo obtener el perfil o las plantillas para la clínica ${clinicId}.`);
             return;
         }
 
-        // Ejecutar tareas de recordatorio y reseña
         await processAppointmentReminders(clinicId, clinicProfile, templates);
         await processReviewRequests(clinicId, clinicProfile, templates);
 
-        // Actualizar la hora de la última ejecución
         tasksLastRun.set(clinicId, now);
         console.log(`(cronTasks) Tareas para ${clinicId} completadas.`);
 
@@ -95,19 +87,27 @@ async function processAppointmentReminders(clinicId, clinicProfile, templates) {
 
     const batch = db.batch();
     const outgoingMessagesRef = db.collection('outgoingMessages');
-
-    snapshot.forEach(doc => {
+    
+    // Usamos un for...of para poder usar await dentro del bucle
+    for (const doc of snapshot.docs) {
         const appointment = doc.data();
-        console.log(`(cronTasks) [DEBUG] Procesando cita ID: ${doc.id}, Datos:`, JSON.stringify(appointment));
+        let patientPhone = appointment.patientPhone;
 
-        // --- VALIDACIÓN Y LOG ---
-        if (!appointment.patientPhone) {
+        // Si no hay teléfono en la cita, búscalo en el perfil del paciente.
+        if (!patientPhone && appointment.patientId) {
+            const patientRef = db.collection('patients').doc(appointment.patientId);
+            const patientDoc = await patientRef.get();
+            if (patientDoc.exists && patientDoc.data().clinicId === clinicId) {
+                patientPhone = patientDoc.data().contact?.phone;
+            }
+        }
+        
+        if (!patientPhone) {
             console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} para paciente ${appointment.patientName} no tiene número de teléfono. Omitiendo recordatorio.`);
-            return; // Saltar esta cita
+            continue; // Saltar esta cita y continuar con la siguiente
         }
 
         const appointmentDate = appointment.startDateTime.toDate();
-
         const messageContent = templates.reminder
             .replace('{paciente}', appointment.patientName)
             .replace('{servicio}', appointment.service)
@@ -119,14 +119,14 @@ async function processAppointmentReminders(clinicId, clinicProfile, templates) {
         const newMessageRef = outgoingMessagesRef.doc();
         batch.set(newMessageRef, {
             clinicId,
-            patientPhone: appointment.patientPhone,
+            patientPhone: patientPhone,
             message: messageContent,
             type: 'reminder',
             status: 'pending',
             createdAt: Timestamp.now(),
             appointmentId: doc.id,
         });
-    });
+    }
 
     await batch.commit();
 }
@@ -169,14 +169,22 @@ async function processReviewRequests(clinicId, clinicProfile, templates) {
     const batch = db.batch();
     const outgoingMessagesRef = db.collection('outgoingMessages');
 
-    snapshot.forEach(doc => {
+    for (const doc of snapshot.docs) {
         const appointment = doc.data();
-        console.log(`(cronTasks) [DEBUG] Procesando cita para reseña ID: ${doc.id}, Datos:`, JSON.stringify(appointment));
+        let patientPhone = appointment.patientPhone;
 
-        // --- VALIDACIÓN Y LOG ---
-        if (!appointment.patientPhone) {
+        // Si no hay teléfono en la cita, búscalo en el perfil del paciente.
+        if (!patientPhone && appointment.patientId) {
+            const patientRef = db.collection('patients').doc(appointment.patientId);
+            const patientDoc = await patientRef.get();
+            if (patientDoc.exists && patientDoc.data().clinicId === clinicId) {
+                patientPhone = patientDoc.data().contact?.phone;
+            }
+        }
+
+        if (!patientPhone) {
             console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} para paciente ${appointment.patientName} no tiene número de teléfono. Omitiendo solicitud de reseña.`);
-            return; // Saltar esta cita
+            continue; // Saltar esta cita
         }
 
         const messageContent = templates.review
@@ -187,14 +195,14 @@ async function processReviewRequests(clinicId, clinicProfile, templates) {
         const newMessageRef = outgoingMessagesRef.doc();
         batch.set(newMessageRef, {
             clinicId,
-            patientPhone: appointment.patientPhone,
+            patientPhone: patientPhone,
             message: messageContent,
             type: 'review_request',
             status: 'pending',
             createdAt: Timestamp.now(),
             appointmentId: doc.id,
         });
-    });
+    }
 
     await batch.commit();
 }
