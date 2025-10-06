@@ -79,6 +79,18 @@ export default function AutomationsPage() {
     }
   }, [user, userProfile, clinicName]); // Rerun when userProfile is available
 
+  const handleReviewSwitchChange = (checked: boolean) => {
+    if (checked && (!automationsConfig.googleReviewLink || automationsConfig.googleReviewLink.trim() === '')) {
+      toast({
+        title: "Enlace de Reseña Requerido",
+        description: "Por favor, añade un enlace de Google Reviews antes de activar esta automatización.",
+        variant: "destructive",
+      });
+      return; // Prevent switch from turning on
+    }
+    setAutomationsConfig(p => ({...p, reviewsEnabled: checked}));
+  };
+
   const handleSave = () => {
     if (!user?.uid) {
       toast({ title: "Error", description: "Usuario no autenticado.", variant: "destructive" });
@@ -168,7 +180,7 @@ export default function AutomationsPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center space-x-2">
-            <Switch id="review-switch" checked={automationsConfig.reviewsEnabled} onCheckedChange={(c) => setAutomationsConfig(p => ({...p, reviewsEnabled: c}))} disabled={isSaving} />
+            <Switch id="review-switch" checked={automationsConfig.reviewsEnabled} onCheckedChange={handleReviewSwitchChange} disabled={isSaving} />
             <Label htmlFor="review-switch">
               {automationsConfig.reviewsEnabled ? "Solicitudes Activadas" : "Solicitudes Desactivadas"}
             </Label>
@@ -180,7 +192,7 @@ export default function AutomationsPage() {
               placeholder="Pega aquí tu enlace de Google Reviews"
               value={automationsConfig.googleReviewLink || ''}
               onChange={(e) => setAutomationsConfig(p => ({...p, googleReviewLink: e.target.value}))}
-              disabled={isSaving || !automationsConfig.reviewsEnabled}
+              disabled={isSaving}
             />
           </div>
           <div className="space-y-2">
