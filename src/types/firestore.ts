@@ -326,6 +326,7 @@ export type ConversationState =
   | 'awaiting_reschedule_selection'
   | 'awaiting_reschedule_choice'
   | 'awaiting_service_follow_up'
+  | 'awaiting_reminder_confirmation'
   | 'awaiting_agent'
   | 'agent_chat'
   | 'idle';
@@ -375,6 +376,8 @@ export interface ManualReply {
 export interface OutgoingMessage {
     id?: string;
     clinicId: string;
+    patientId: string;
+    patientName: string;
     patientPhone: string;
     message: string;
     type: 'reminder' | 'review_request';
@@ -382,5 +385,3 @@ export interface OutgoingMessage {
     createdAt: Timestamp;
     appointmentId: string;
 }
-    
-

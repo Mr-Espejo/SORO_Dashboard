@@ -16,7 +16,7 @@ async function runScheduledTasks(clinicId) {
     const lastRun = tasksLastRun.get(clinicId);
 
     // --- TEMPORALMENTE DESHABILITADO PARA PRUEBAS ---
-    /*
+    
     if (lastRun && (now - lastRun) < TASK_COOLDOWN_HOURS * 60 * 60 * 1000) {
         console.log(`(cronTasks) Las tareas para la clínica ${clinicId} ya se ejecutaron hoy. Omitiendo.`);
         return;
@@ -26,7 +26,7 @@ async function runScheduledTasks(clinicId) {
         console.log(`(cronTasks) No es la hora de ejecución para la clínica ${clinicId} (solo a las 9 AM).`);
         return;
     }
-    */
+    
 
     console.log(`(cronTasks) Es hora de ejecutar las tareas para ${clinicId}.`);
     
@@ -103,7 +103,7 @@ async function processAppointmentReminders(clinicId, clinicProfile, templates) {
         }
         
         if (!patientPhone) {
-            console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} para paciente ${appointment.patientName} no tiene número de teléfono. Omitiendo recordatorio.`);
+            console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} no tiene número de teléfono. Omitiendo recordatorio.`);
             continue; // Saltar esta cita y continuar con la siguiente
         }
 
@@ -119,6 +119,8 @@ async function processAppointmentReminders(clinicId, clinicProfile, templates) {
         const newMessageRef = outgoingMessagesRef.doc();
         batch.set(newMessageRef, {
             clinicId,
+            patientId: appointment.patientId,
+            patientName: appointment.patientName,
             patientPhone: patientPhone,
             message: messageContent,
             type: 'reminder',
@@ -183,7 +185,7 @@ async function processReviewRequests(clinicId, clinicProfile, templates) {
         }
 
         if (!patientPhone) {
-            console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} para paciente ${appointment.patientName} no tiene número de teléfono. Omitiendo solicitud de reseña.`);
+            console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} no tiene número de teléfono. Omitiendo solicitud de reseña.`);
             continue; // Saltar esta cita
         }
 

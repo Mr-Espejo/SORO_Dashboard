@@ -9,6 +9,7 @@ const { updateConversationState } = require('./services/conversationService');
 const { runScheduledTasks } = require('./services/cronTasks'); // Importar el nuevo servicio
 const fs = require('fs');
 const path = require('path');
+const responses = require('./utils/responses');
 
 const clinicId = process.argv[2];
 if (!clinicId) {
@@ -94,10 +95,25 @@ function listenForScheduledMessages() {
                 const userPhone = msgData.patientPhone;
                 const userChatId = `${userPhone}@c.us`;
 
-                client.sendMessage(userChatId, msgData.message)
-                    .then(() => {
+                let finalMessage = msgData.message;
+                 // Si es un recordatorio, añade el menú de confirmación.
+                 if (msgData.type === 'reminder') {
+                    finalMessage += responses.managing.reminderConfirmationPrompt();
+                }
+
+
+                client.sendMessage(userChatId, finalMessage)
+                    .then(async () => {
                         console.log(`INSTANCIA DE BOT (${clinicId}): Mensaje programado (${msgData.type}) enviado a ${userPhone}.`);
-                        db.collection('outgoingMessages').doc(msgId).update({ status: 'sent' });
+                        await db.collection('outgoingMessages').doc(msgId).update({ status: 'sent' });
+                        
+                        // Si era un recordatorio, ahora esperamos la confirmación del usuario.
+                        if (msgData.type === 'reminder') {
+                            const messageEntry = { sender: 'bot', message: finalMessage };
+                            const appointmentData = { appointmentId: msgData.appointmentId };
+                            await updateConversationState(clinicId, userPhone, 'awaiting_reminder_confirmation', messageEntry, msgData.patientId, msgData.patientName, appointmentData);
+                            console.log(`INSTANCIA DE BOT (${clinicId}): Bot en espera de confirmación de cita para ${userPhone}.`);
+                        }
                     })
                     .catch(err => {
                         console.error(`INSTANCIA DE BOT (${clinicId}): Error al enviar mensaje programado a ${userPhone}.`, err);
@@ -151,12 +167,11 @@ client.on('ready', async () => {
     
     // Iniciar el programador de tareas para recordatorios y reseñas.
     console.log(`INSTANCIA DE BOT (${clinicId}): Iniciando programador de tareas (cada 30 min).`);
+    runScheduledTasks(clinicId); // Run on start
     setInterval(() => {
         runScheduledTasks(clinicId);
     }, 30 * 60 * 1000); // Ejecutar cada 30 minutos
     
-    // Ejecutar una vez al inicio por si el bot se reinicia durante el día.
-    runScheduledTasks(clinicId);
 });
 
 client.on('message', (msg) => handleMessage(clinicId, msg));

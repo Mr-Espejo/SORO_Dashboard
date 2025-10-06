@@ -64,6 +64,9 @@ const responses = {
         askToReschedule: "¿Te gustaría agendar una nueva cita? Responde *'sí'* o *'no'*.",
         endFlow: "Entendido. Si necesitas algo más, no dudes en escribirme. ¡Que tengas un buen día!",
         rescheduleInfo: "Por ahora, para reprogramar tu cita, por favor contacta directamente a la clínica por teléfono. ¡Pronto podrás hacerlo desde aquí!",
+        reminderConfirmationPrompt: () => `\n\n¿Podrás asistir? responde:\n\n*1.* Para Confirmar la Asistencia\n*2.* Para Reagendar la Cita\n*3.* Si tienes otra consulta\n\n*⚠ Si no respondes antes de las 11:59 p.m., asumiremos que no podrás asistir.*`,
+        reminderConfirmed: "¡Excelente! Hemos confirmado tu asistencia. ¡Te esperamos!",
+        reminderStartReschedule: "Entendido, vamos a reagendar tu cita. He cancelado la cita actual para que puedas elegir una nueva fecha.",
     },
     scheduling: {
         noServices: "Lo siento, no hay servicios disponibles para agendar en este momento. Por favor, contacta directamente a la clínica.",
@@ -123,5 +126,3 @@ const responses = {
 };
 
 module.exports = responses;
-
-    

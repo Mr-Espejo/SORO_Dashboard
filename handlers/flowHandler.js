@@ -386,6 +386,41 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
             break;
         }
 
+        case 'awaiting_reminder_confirmation': {
+            const choice = userMessage.trim();
+            const { appointmentId } = conversation.appointmentData;
+            
+            if (choice === '1') {
+                await appointmentService.updateAppointmentStatus(appointmentId, 'confirmed');
+                responseMessage = responses.managing.reminderConfirmed;
+                await deleteConversationState(clinicId, userPhone);
+            } else if (choice === '2') {
+                await appointmentService.updateAppointmentStatus(appointmentId, 'cancelled_patient');
+                await msg.reply(responses.managing.reminderStartReschedule);
+                
+                // Iniciar flujo de agendamiento
+                const services = await getServicesByClinic(clinicId);
+                if (!services || services.length === 0) {
+                    responseMessage = responses.scheduling.noServices;
+                    await deleteConversationState(clinicId, userPhone);
+                } else {
+                    const appointmentDetails = {};
+                    responseMessage = responses.scheduling.selectService(patientName, services);
+                    botMessageEntry = { sender: 'bot', message: responseMessage };
+                    await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', messageEntry, patientId, patientName, appointmentDetails, patientData);
+                    await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', botMessageEntry, patientId, patientName, appointmentDetails, patientData);
+                }
+            } else if (choice === '3') {
+                 responseMessage = responses.commands.menu(clinicProfile.name);
+                 await updateConversationState(clinicId, userPhone, 'idle', messageEntry, patientId, patientName, {}, patientData);
+                 botMessageEntry = { sender: 'bot', message: responseMessage };
+                 await updateConversationState(clinicId, userPhone, 'idle', botMessageEntry, patientId, patientName, {}, patientData);
+            } else {
+                responseMessage = responses.general.invalidOption;
+            }
+            break;
+        }
+
         default:
              responseMessage = responses.general.error;
              await deleteConversationState(clinicId, userPhone);
@@ -398,5 +433,3 @@ async function handleConversationFlow(clinicId, msg, normalizedMessage, conversa
 }
 
 module.exports = { handleConversationFlow };
-
-    
