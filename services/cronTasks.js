@@ -1,3 +1,4 @@
+
 const { db, Timestamp } = require('../config/firebase');
 const { getClinicProfile, getMessageTemplates } = require('../utils/templateHelper');
 
@@ -97,6 +98,14 @@ async function processAppointmentReminders(clinicId, clinicProfile, templates) {
 
     snapshot.forEach(doc => {
         const appointment = doc.data();
+        console.log(`(cronTasks) [DEBUG] Procesando cita ID: ${doc.id}, Datos:`, JSON.stringify(appointment));
+
+        // --- VALIDACIÓN Y LOG ---
+        if (!appointment.patientPhone) {
+            console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} para paciente ${appointment.patientName} no tiene número de teléfono. Omitiendo recordatorio.`);
+            return; // Saltar esta cita
+        }
+
         const appointmentDate = appointment.startDateTime.toDate();
 
         const messageContent = templates.reminder
@@ -162,6 +171,14 @@ async function processReviewRequests(clinicId, clinicProfile, templates) {
 
     snapshot.forEach(doc => {
         const appointment = doc.data();
+        console.log(`(cronTasks) [DEBUG] Procesando cita para reseña ID: ${doc.id}, Datos:`, JSON.stringify(appointment));
+
+        // --- VALIDACIÓN Y LOG ---
+        if (!appointment.patientPhone) {
+            console.warn(`(cronTasks) [WARN] Cita ID ${doc.id} para paciente ${appointment.patientName} no tiene número de teléfono. Omitiendo solicitud de reseña.`);
+            return; // Saltar esta cita
+        }
+
         const messageContent = templates.review
             .replace('{paciente}', appointment.patientName)
             .replace('{clinica}', clinicProfile.name)
