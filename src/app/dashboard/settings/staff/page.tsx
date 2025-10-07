@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -245,7 +246,7 @@ export default function StaffManagementPage() {
         </Button>
       </div>
       
-      <InviteUserForm onInvitationSent={() => fetchStaffAndServices(user!.uid)} />
+      <InviteUserForm onInvitationSent={() => user?.uid && fetchStaffAndServices(user.uid)} />
 
       <Card className="shadow-lg">
         <CardHeader>

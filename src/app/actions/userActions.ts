@@ -5,12 +5,13 @@
 import { z } from 'zod';
 import { 
   getUserProfile, 
-  createUserProfile, 
+  createUserProfile as createUserProfileService,
   getAllUsersByClinic, 
   updateUserProfile as updateUserProfileService,
   createDoctor as createDoctorService,
-  createInvitation,
-  getInvitationByEmail
+  createInvitation as createInvitationService,
+  getInvitationByEmail as getInvitationByEmailService,
+  updateInvitationStatus,
 } from '@/services/firestoreService';
 import type { AuthUserSyncData, UserProfileClient, UserProfile, ClinicHours, ClinicProfile, UserRole } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -70,30 +71,30 @@ export async function syncUserProfile(
   }
 
   try {
-    let userProfile = await getUserProfile(uid);
+    const existingProfile = await getUserProfile(uid);
 
-    if (userProfile) {
-      return { success: true, profile: userProfile, isNewUser: false };
+    if (existingProfile) {
+      return { success: true, profile: existingProfile, isNewUser: false };
     }
 
     // New user logic
-    const invitation = await getInvitationByEmail(email);
+    let newUserProfile: UserProfileClient | null = null;
+    const invitation = await getInvitationByEmailService(email);
 
     if (invitation) {
       // User was invited, join existing clinic
-      const newUserProfileData = {
+      const newUserProfileData: Omit<UserProfile, 'id' | 'createdAt' | 'updatedAt'> = {
         email,
         displayName,
         photoURL,
         clinicId: invitation.clinicId,
         role: invitation.role,
-        // Inherit clinic settings from inviter
       };
-      userProfile = await createUserProfile(uid, newUserProfileData);
-      // Optionally, mark invitation as 'accepted'
+      newUserProfile = await createUserProfileService(uid, newUserProfileData);
+      await updateInvitationStatus(invitation.id, 'accepted');
     } else {
       // Not invited, create a new clinic for this user (they become admin)
-      const newUserProfileData = {
+      const newUserProfileData: Omit<UserProfile, 'id' | 'createdAt' | 'updatedAt'> = {
         email,
         displayName,
         photoURL,
@@ -106,11 +107,11 @@ export async function syncUserProfile(
           timezone: 'America/Bogota',
         }
       };
-      userProfile = await createUserProfile(uid, newUserProfileData);
+      newUserProfile = await createUserProfileService(uid, newUserProfileData);
     }
     
-    if (userProfile) {
-      return { success: true, profile: userProfile, isNewUser: true };
+    if (newUserProfile) {
+      return { success: true, profile: newUserProfile, isNewUser: true };
     }
 
     return { success: false, error: "No se pudo obtener o crear el perfil de usuario." };
@@ -275,7 +276,7 @@ export async function inviteUserAction(
       return { success: false, error: "No tienes permisos para invitar usuarios." };
     }
 
-    await createInvitation({
+    await createInvitationService({
       email: validation.data.email,
       role: validation.data.role,
       clinicId: userProfile.clinicId,

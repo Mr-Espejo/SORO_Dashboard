@@ -50,7 +50,7 @@ export interface UserProfile {
   updatedAt: Timestamp;
   staffInfo?: {
     isDoctor: boolean;
-    specialties?: string[];
+    specialties: string[];
   };
   clinicHours?: ClinicHours;
   clinicProfile?: ClinicProfile;
@@ -62,7 +62,7 @@ export interface UserProfileClient extends Omit<UserProfile, 'createdAt' | 'upda
 }
 
 export interface UserInvitation {
-    id?: string;
+    id: string;
     email: string;
     clinicId: string;
     role: UserRole;
@@ -71,8 +71,7 @@ export interface UserInvitation {
     invitedBy: string; // UID of admin who sent invite
 }
 
-export interface UserInvitationClient extends Omit<UserInvitation, 'id' | 'createdAt'> {
-    id: string;
+export interface UserInvitationClient extends Omit<UserInvitation, 'createdAt'> {
     createdAt: string; // ISO string
 }
 
@@ -149,7 +148,7 @@ export interface Appointment {
   clinicId: string;
   patientId: string; 
   patientName: string;
-  patientPhone: string;
+  patientPhone?: string;
   staffId?: string;
   staffName?: string;
   startDateTime: Timestamp;

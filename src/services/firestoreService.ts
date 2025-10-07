@@ -250,13 +250,7 @@ export async function createUserProfile(userId: string, data: Omit<UserProfile, 
   const now = Timestamp.now();
   const profileData: UserProfile = {
     id: userId,
-    email: data.email,
-    displayName: data.displayName || null,
-    photoURL: data.photoURL || null,
-    role: data.role,
-    clinicId: data.clinicId,
-    staffInfo: data.staffInfo || { isDoctor: false, specialties: [] },
-    clinicProfile: data.clinicProfile || { name: `${data.displayName || 'Mi'}'s Clínica`, email: data.email, address: '' },
+    ...data,
     createdAt: now,
     updatedAt: now,
   };
@@ -301,8 +295,8 @@ export async function createDoctor(clinicId: string, doctorData: DoctorCreateInp
         createdAt: now,
         updatedAt: now,
     });
-    const newDoctor: Doctor = { id: docRef.id, clinicId, ...doctorData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
-    return toDoctorClient(newDoctor);
+    const newDoctorSnap = await getDoc(docRef);
+    return toDoctorClient({ id: newDoctorSnap.id, ...newDoctorSnap.data() } as Doctor);
 }
 
 export async function getDoctor(doctorId: string, clinicId: string): Promise<DoctorClient | null> {
@@ -350,8 +344,8 @@ const patientsCollection = collection(db, 'patients');
 export async function createPatient(patientData: Omit<Patient, 'id' | 'createdAt' | 'updatedAt'>): Promise<PatientClient> {
   const now = serverTimestamp();
   const docRef = await addDoc(patientsCollection, { ...patientData, createdAt: now, updatedAt: now });
-  const newPatient: Patient = { id: docRef.id, ...patientData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
-  return toPatientClient(newPatient);
+  const newPatientSnap = await getDoc(docRef);
+  return toPatientClient({ id: newPatientSnap.id, ...newPatientSnap.data() } as Patient);
 }
 
 export async function getPatient(patientId: string, clinicId: string): Promise<PatientClient | null> {
@@ -433,14 +427,8 @@ export async function createAppointment(appointmentData: Omit<Appointment, 'id' 
     createdAt: now,
     updatedAt: now,
   });
-  const newAppointment: Appointment = { 
-    id: docRef.id, 
-    ...appointmentData, 
-    status: 'scheduled', 
-    createdAt: Timestamp.now(), 
-    updatedAt: Timestamp.now() 
-  };
-  return toAppointmentClient(newAppointment);
+  const newAppointmentSnap = await getDoc(docRef);
+  return toAppointmentClient({ id: newAppointmentSnap.id, ...newAppointmentSnap.data() } as Appointment);
 }
 
 export async function updateAppointment(appointmentId: string, clinicId: string, data: AppointmentUpdateInput): Promise<void> {
@@ -559,8 +547,8 @@ const faqsCollection = collection(db, 'faqs');
 export async function createFaq(faqData: Omit<FAQ, 'id' | 'createdAt' | 'updatedAt'>): Promise<FAQClient> {
   const now = serverTimestamp();
   const docRef = await addDoc(faqsCollection, { ...faqData, createdAt: now, updatedAt: now });
-  const newFaq: FAQ = { id: docRef.id, ...faqData, createdAt: Timestamp.now(), updatedAt: Timestamp.now() };
-  return toFaqClient(newFaq);
+  const newFaqSnap = await getDoc(docRef);
+  return toFaqClient({ id: newFaqSnap.id, ...newFaqSnap.data() } as FAQ);
 }
 
 // --- Knowledge Base Service ---
@@ -709,14 +697,8 @@ export async function createService(clinicId: string, serviceData: ServiceCreate
         createdAt: now,
         updatedAt: now,
     });
-    const newService: Service = { 
-        id: docRef.id, 
-        clinicId, 
-        ...serviceData, 
-        createdAt: Timestamp.now(), 
-        updatedAt: Timestamp.now() 
-    };
-    return toServiceClient(newService);
+    const newServiceSnap = await getDoc(docRef);
+    return toServiceClient({ id: newServiceSnap.id, ...newServiceSnap.data() } as Service);
 }
 
 export async function getServicesByClinic(clinicId: string): Promise<ServiceClient[]> {
@@ -832,6 +814,11 @@ export async function getInvitationByEmail(email: string): Promise<UserInvitatio
   if (snapshot.empty) {
     return null;
   }
-  const doc = snapshot.docs[0];
-  return toUserInvitationClient({ id: doc.id, ...doc.data() } as UserInvitation);
+  const docSnap = snapshot.docs[0];
+  return toUserInvitationClient({ id: docSnap.id, ...docSnap.data() } as UserInvitation);
+}
+
+export async function updateInvitationStatus(invitationId: string, status: 'accepted'): Promise<void> {
+    const invitationRef = doc(userInvitationsCollection, invitationId);
+    await updateDoc(invitationRef, { status });
 }
