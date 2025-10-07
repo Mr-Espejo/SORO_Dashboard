@@ -50,7 +50,7 @@ export interface UserProfile {
   updatedAt: Timestamp;
   staffInfo?: {
     isDoctor: boolean;
-    specialty?: string;
+    specialties?: string[];
   };
   clinicHours?: ClinicHours;
   clinicProfile?: ClinicProfile;

@@ -22,7 +22,7 @@ const AuthUserSyncDataSchema = z.object({
 
 const StaffUpdateInputSchema = z.object({
   isDoctor: z.boolean(),
-  specialty: z.string().optional(),
+  specialties: z.array(z.string()).optional(),
 });
 
 const AutomationsConfigSchema = z.object({
@@ -132,7 +132,7 @@ interface UpdateStaffInfoResult {
 
 export async function updateStaffInfoAction(
   targetUserId: string,
-  data: { isDoctor: boolean; specialty?: string },
+  data: { isDoctor: boolean; specialties?: string[] },
   callingUserId: string
 ): Promise<UpdateStaffInfoResult> {
   if (!callingUserId) {
@@ -160,7 +160,7 @@ export async function updateStaffInfoAction(
 
     const staffInfo: UserProfile['staffInfo'] = {
       isDoctor: validation.data.isDoctor,
-      specialty: validation.data.specialty || '',
+      specialties: validation.data.specialties || [],
     };
     
     await updateUserProfileService(targetUserId, { staffInfo });
@@ -174,7 +174,7 @@ export async function updateStaffInfoAction(
         // For now, we assume createDoctorService handles this or we create a new entry.
         await createDoctorService(callingUserProfile.clinicId, {
             name: targetUserProfile.displayName,
-            specialties: [staffInfo.specialty || 'Especialidad no definida'],
+            specialties: staffInfo.specialties || ['Especialidad no definida'],
             email: targetUserProfile.email,
         });
     }
