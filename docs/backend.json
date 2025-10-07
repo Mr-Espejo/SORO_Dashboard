@@ -6,37 +6,14 @@
       "type": "object",
       "description": "Represents a dental clinic using the SORO™ platform.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the clinic."
-        },
-        "name": {
-          "type": "string",
-          "description": "Name of the clinic."
-        },
-        "address": {
-          "type": "string",
-          "description": "Address of the clinic."
-        },
-        "contactEmail": {
-          "type": "string",
-          "description": "Contact email address for the clinic.",
-          "format": "email"
-        },
-        "contactPhone": {
-          "type": "string",
-          "description": "Contact phone number for the clinic."
-        },
-        "leadCapturePageUrl": {
-          "type": "string",
-          "description": "URL of the lead capture page for the clinic.",
-          "format": "uri"
-        }
+        "id": { "type": "string", "description": "Unique identifier for the clinic." },
+        "name": { "type": "string", "description": "Name of the clinic." },
+        "address": { "type": "string", "description": "Address of the clinic." },
+        "contactEmail": { "type": "string", "description": "Contact email address for the clinic.", "format": "email" },
+        "contactPhone": { "type": "string", "description": "Contact phone number for the clinic." },
+        "leadCapturePageUrl": { "type": "string", "description": "URL of the lead capture page for the clinic.", "format": "uri" }
       },
-      "required": [
-        "id",
-        "name"
-      ]
+      "required": ["id", "name"]
     },
     "User": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -44,41 +21,30 @@
       "type": "object",
       "description": "Represents a user of the SORO™ platform, typically a staff member of a clinic.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the user."
-        },
-        "clinicId": {
-          "type": "string",
-          "description": "Reference to Clinic. (Relationship: Clinic 1:N User). The clinic this user belongs to."
-        },
-        "firstName": {
-          "type": "string",
-          "description": "First name of the user."
-        },
-        "lastName": {
-          "type": "string",
-          "description": "Last name of the user."
-        },
-        "email": {
-          "type": "string",
-          "description": "Email address of the user.",
-          "format": "email"
-        },
-        "role": {
-          "type": "string",
-          "description": "Role of the user within the clinic (e.g., dentist, hygienist, admin).",
-          "format": "string"
-        }
+        "id": { "type": "string", "description": "Unique identifier for the user." },
+        "clinicId": { "type": "string", "description": "Reference to Clinic. (Relationship: Clinic 1:N User). The clinic this user belongs to." },
+        "firstName": { "type": "string", "description": "First name of the user." },
+        "lastName": { "type": "string", "description": "Last name of the user." },
+        "email": { "type": "string", "description": "Email address of the user.", "format": "email" },
+        "role": { "type": "string", "description": "Role of the user within the clinic (e.g., dentist, hygienist, admin).", "format": "string" }
       },
-      "required": [
-        "id",
-        "clinicId",
-        "firstName",
-        "lastName",
-        "email",
-        "role"
-      ]
+      "required": ["id", "clinicId", "firstName", "lastName", "email", "role"]
+    },
+    "UserInvitation": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "title": "UserInvitation",
+        "type": "object",
+        "description": "Represents an invitation for a new user to join a clinic.",
+        "properties": {
+            "id": { "type": "string", "description": "Unique identifier for the invitation." },
+            "email": { "type": "string", "description": "Email of the invited user.", "format": "email" },
+            "clinicId": { "type": "string", "description": "The clinic the user is invited to." },
+            "role": { "type": "string", "description": "The role assigned to the invited user." },
+            "status": { "type": "string", "description": "Status of the invitation (e.g., pending, accepted).", "enum": ["pending", "accepted"] },
+            "createdAt": { "type": "string", "description": "Timestamp of when the invitation was created.", "format": "date-time" },
+            "invitedBy": { "type": "string", "description": "UID of the admin who sent the invitation." }
+        },
+        "required": ["email", "clinicId", "role", "status", "createdAt", "invitedBy"]
     },
     "Patient": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -86,43 +52,15 @@
       "type": "object",
       "description": "Represents a patient of a clinic using the SORO™ platform.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the patient."
-        },
-        "clinicId": {
-          "type": "string",
-          "description": "Reference to Clinic. (Relationship: Clinic 1:N Patient). The clinic this patient belongs to."
-        },
-        "firstName": {
-          "type": "string",
-          "description": "First name of the patient."
-        },
-        "lastName": {
-          "type": "string",
-          "description": "Last name of the patient."
-        },
-        "dateOfBirth": {
-          "type": "string",
-          "description": "Date of birth of the patient.",
-          "format": "date-time"
-        },
-        "email": {
-          "type": "string",
-          "description": "Email address of the patient.",
-          "format": "email"
-        },
-        "phone": {
-          "type": "string",
-          "description": "Phone number of the patient."
-        }
+        "id": { "type": "string", "description": "Unique identifier for the patient." },
+        "clinicId": { "type": "string", "description": "Reference to Clinic. (Relationship: Clinic 1:N Patient). The clinic this patient belongs to." },
+        "firstName": { "type": "string", "description": "First name of the patient." },
+        "lastName": { "type": "string", "description": "Last name of the patient." },
+        "dateOfBirth": { "type": "string", "description": "Date of birth of the patient.", "format": "date-time" },
+        "email": { "type": "string", "description": "Email address of the patient.", "format": "email" },
+        "phone": { "type": "string", "description": "Phone number of the patient." }
       },
-      "required": [
-        "id",
-        "clinicId",
-        "firstName",
-        "lastName"
-      ]
+      "required": ["id", "clinicId", "firstName", "lastName"]
     },
     "Appointment": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -130,34 +68,13 @@
       "type": "object",
       "description": "Represents an appointment scheduled for a patient at a clinic.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the appointment."
-        },
-        "clinicId": {
-          "type": "string",
-          "description": "Reference to Clinic. (Relationship: Clinic 1:N Appointment). The clinic where the appointment is scheduled."
-        },
-        "patientId": {
-          "type": "string",
-          "description": "Reference to Patient. (Relationship: Patient 1:N Appointment). The patient for whom the appointment is scheduled."
-        },
-        "dateTime": {
-          "type": "string",
-          "description": "Date and time of the appointment.",
-          "format": "date-time"
-        },
-        "notes": {
-          "type": "string",
-          "description": "Notes about the appointment."
-        }
+        "id": { "type": "string", "description": "Unique identifier for the appointment." },
+        "clinicId": { "type": "string", "description": "Reference to Clinic. (Relationship: Clinic 1:N Appointment). The clinic where the appointment is scheduled." },
+        "patientId": { "type": "string", "description": "Reference to Patient. (Relationship: Patient 1:N Appointment). The patient for whom the appointment is scheduled." },
+        "dateTime": { "type": "string", "description": "Date and time of the appointment.", "format": "date-time" },
+        "notes": { "type": "string", "description": "Notes about the appointment." }
       },
-      "required": [
-        "id",
-        "clinicId",
-        "patientId",
-        "dateTime"
-      ]
+      "required": ["id", "clinicId", "patientId", "dateTime"]
     },
     "ClinicalHistory": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -165,29 +82,12 @@
       "type": "object",
       "description": "Represents the clinical history of a patient.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the clinical history entry."
-        },
-        "patientId": {
-          "type": "string",
-          "description": "Reference to Patient. (Relationship: Patient 1:N ClinicalHistory). The patient to whom this clinical history belongs."
-        },
-        "date": {
-          "type": "string",
-          "description": "Date of the clinical history entry.",
-          "format": "date-time"
-        },
-        "notes": {
-          "type": "string",
-          "description": "Notes about the patient's condition, diagnoses, and treatments."
-        }
+        "id": { "type": "string", "description": "Unique identifier for the clinical history entry." },
+        "patientId": { "type": "string", "description": "Reference to Patient. (Relationship: Patient 1:N ClinicalHistory). The patient to whom this clinical history belongs." },
+        "date": { "type": "string", "description": "Date of the clinical history entry.", "format": "date-time" },
+        "notes": { "type": "string", "description": "Notes about the patient's condition, diagnoses, and treatments." }
       },
-      "required": [
-        "id",
-        "patientId",
-        "date"
-      ]
+      "required": ["id", "patientId", "date"]
     },
     "FAQ": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -195,29 +95,12 @@
       "type": "object",
       "description": "Represents a frequently asked question and its answer.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the FAQ."
-        },
-        "clinicId": {
-          "type": "string",
-          "description": "Reference to Clinic. (Relationship: Clinic 1:N FAQ). The clinic for which this FAQ is relevant."
-        },
-        "question": {
-          "type": "string",
-          "description": "The frequently asked question."
-        },
-        "answer": {
-          "type": "string",
-          "description": "The answer to the frequently asked question."
-        }
+        "id": { "type": "string", "description": "Unique identifier for the FAQ." },
+        "clinicId": { "type": "string", "description": "Reference to Clinic. (Relationship: Clinic 1:N FAQ). The clinic for which this FAQ is relevant." },
+        "question": { "type": "string", "description": "The frequently asked question." },
+        "answer": { "type": "string", "description": "The answer to the frequently asked question." }
       },
-      "required": [
-        "id",
-        "clinicId",
-        "question",
-        "answer"
-      ]
+      "required": ["id", "clinicId", "question", "answer"]
     },
     "PostTreatmentMessage": {
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -225,190 +108,26 @@
       "type": "object",
       "description": "Represents a personalized post-treatment care message.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the message."
-        },
-        "clinicId": {
-          "type": "string",
-          "description": "Reference to Clinic. (Relationship: Clinic 1:N PostTreatmentMessage)"
-        },
-        "patientId": {
-          "type": "string",
-          "description": "Reference to Patient. (Relationship: Patient 1:N PostTreatmentMessage)"
-        },
-        "message": {
-          "type": "string",
-          "description": "The content of the post-treatment care message."
-        },
-        "scheduledTime": {
-          "type": "string",
-          "description": "The scheduled time to send the message.",
-          "format": "date-time"
-        }
+        "id": { "type": "string", "description": "Unique identifier for the message." },
+        "clinicId": { "type": "string", "description": "Reference to Clinic. (Relationship: Clinic 1:N PostTreatmentMessage)" },
+        "patientId": { "type": "string", "description": "Reference to Patient. (Relationship: Patient 1:N PostTreatmentMessage)" },
+        "message": { "type": "string", "description": "The content of the post-treatment care message." },
+        "scheduledTime": { "type": "string", "description": "The scheduled time to send the message.", "format": "date-time" }
       },
-      "required": [
-        "id",
-        "clinicId",
-        "patientId",
-        "message",
-        "scheduledTime"
-      ]
+      "required": ["id", "clinicId", "patientId", "message", "scheduledTime"]
     }
   },
-  "auth": {
-    "providers": [
-      "password",
-      "anonymous"
-    ]
-  },
+  "auth": { "providers": ["password", "anonymous"] },
   "firestore": {
-    "structure": [
-      {
-        "path": "/clinics/{clinicId}",
-        "definition": {
-          "entityName": "Clinic",
-          "schema": {
-            "$ref": "#/backend/entities/Clinic"
-          },
-          "description": "Stores clinic information. Top-level collection accessible with appropriate authentication and authorization.",
-          "params": [
-            {
-              "name": "clinicId",
-              "description": "Unique identifier for the clinic."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/clinics/{clinicId}/users/{userId}",
-        "definition": {
-          "entityName": "User",
-          "schema": {
-            "$ref": "#/backend/entities/User"
-          },
-          "description": "Stores user information related to a specific clinic.  Includes denormalized 'clinicId' for authorization independence.",
-          "params": [
-            {
-              "name": "clinicId",
-              "description": "Unique identifier for the clinic."
-            },
-            {
-              "name": "userId",
-              "description": "Unique identifier for the user."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/clinics/{clinicId}/patients/{patientId}",
-        "definition": {
-          "entityName": "Patient",
-          "schema": {
-            "$ref": "#/backend/entities/Patient"
-          },
-          "description": "Stores patient information related to a specific clinic. Includes denormalized 'clinicId' for authorization independence.",
-          "params": [
-            {
-              "name": "clinicId",
-              "description": "Unique identifier for the clinic."
-            },
-            {
-              "name": "patientId",
-              "description": "Unique identifier for the patient."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/clinics/{clinicId}/appointments/{appointmentId}",
-        "definition": {
-          "entityName": "Appointment",
-          "schema": {
-            "$ref": "#/backend/entities/Appointment"
-          },
-          "description": "Stores appointment information related to a specific clinic. Includes denormalized 'clinicId' for authorization independence.",
-          "params": [
-            {
-              "name": "clinicId",
-              "description": "Unique identifier for the clinic."
-            },
-            {
-              "name": "appointmentId",
-              "description": "Unique identifier for the appointment."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/clinics/{clinicId}/patients/{patientId}/clinicalHistories/{clinicalHistoryId}",
-        "definition": {
-          "entityName": "ClinicalHistory",
-          "schema": {
-            "$ref": "#/backend/entities/ClinicalHistory"
-          },
-          "description": "Stores clinical history information for a specific patient within a specific clinic. Includes denormalized 'clinicId' and 'patientId' for authorization independence.",
-          "params": [
-            {
-              "name": "clinicId",
-              "description": "Unique identifier for the clinic."
-            },
-            {
-              "name": "patientId",
-              "description": "Unique identifier for the patient."
-            },
-            {
-              "name": "clinicalHistoryId",
-              "description": "Unique identifier for the clinical history entry."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/clinics/{clinicId}/faqs/{faqId}",
-        "definition": {
-          "entityName": "FAQ",
-          "schema": {
-            "$ref": "#/backend/entities/FAQ"
-          },
-          "description": "Stores frequently asked questions for a specific clinic. Includes denormalized 'clinicId' for authorization independence.",
-          "params": [
-            {
-              "name": "clinicId",
-              "description": "Unique identifier for the clinic."
-            },
-            {
-              "name": "faqId",
-              "description": "Unique identifier for the FAQ."
-            }
-          ]
-        }
-      },
-      {
-        "path": "/clinics/{clinicId}/patients/{patientId}/postTreatmentMessages/{postTreatmentMessageId}",
-        "definition": {
-          "entityName": "PostTreatmentMessage",
-          "schema": {
-            "$ref": "#/backend/entities/PostTreatmentMessage"
-          },
-          "description": "Stores personalized post-treatment care messages for a specific patient within a specific clinic. Includes denormalized 'clinicId' and 'patientId' for authorization independence.",
-          "params": [
-            {
-              "name": "clinicId",
-              "description": "Unique identifier for the clinic."
-            },
-            {
-              "name": "patientId",
-              "description": "Unique identifier for the patient."
-            },
-            {
-              "name": "postTreatmentMessageId",
-              "description": "Unique identifier for the post-treatment message."
-            }
-          ]
-        }
-      }
-    ],
-    "reasoning": "The Firestore data structure is designed to support the SORO™ MVP application's core features, including clinic management, user management, patient interactions, appointment scheduling, FAQ handling, post-treatment care, and digital clinical history. The structure prioritizes authorization independence using denormalization, structural segregation for security, and consistent access modeling. This ensures secure and scalable operations with easily debuggable security rules.\n\nAuthorization Independence:\nTo avoid hierarchical authorization dependencies and enable atomic operations, the `clinicId` is denormalized into every document within collections scoped to a clinic (e.g., `users`, `patients`, `appointments`, `faqs`, `postTreatmentMessages`). This allows security rules to validate access based on the document's `clinicId` field without requiring `get()` calls to parent documents.\n\nQAPs (Rules are not Filters):\nStructural segregation is employed to ensure secure list operations. Collections with different access requirements are separated. For instance, `clinics` are stored separately from `users`, and user-specific data is stored under the `/clinics/{clinicId}/users/{userId}` path. This segregation, combined with denormalization of the clinic ID, allows efficient and secure filtering based on the user's clinic association.\n\nMembership Model:\nWhile not explicitly used for direct role management, the structure facilitates a membership model where `User` documents are associated with a `clinicId`. This allows for managing access based on a user's presence in a clinic's user collection.\n\nDenormalization Justification:\nThe `clinicId` is consistently denormalized across collections related to a clinic. This redundancy ensures that security rules can efficiently and securely validate access to documents based on the associated clinic without relying on potentially expensive and brittle `get()` operations. This approach enhances the atomicity of operations and improves the overall scalability and maintainability of the application."
+      "structure": [
+          { "path": "/clinics/{clinicId}", "definition": { "entityName": "Clinic", "schema": { "$ref": "#/backend/entities/Clinic" }, "description": "Stores clinic information." } },
+          { "path": "/clinics/{clinicId}/users/{userId}", "definition": { "entityName": "User", "schema": { "$ref": "#/backend/entities/User" }, "description": "Stores user information for a clinic." } },
+          { "path": "/userInvitations/{invitationId}", "definition": { "entityName": "UserInvitation", "schema": { "$ref": "#/backend/entities/UserInvitation" }, "description": "Stores pending invitations for users to join clinics." } },
+          { "path": "/clinics/{clinicId}/patients/{patientId}", "definition": { "entityName": "Patient", "schema": { "$ref": "#/backend/entities/Patient" }, "description": "Stores patient information for a clinic." } },
+          { "path": "/clinics/{clinicId}/appointments/{appointmentId}", "definition": { "entityName": "Appointment", "schema": { "$ref": "#/backend/entities/Appointment" }, "description": "Stores appointment information for a clinic." } },
+          { "path": "/clinics/{clinicId}/patients/{patientId}/clinicalHistories/{clinicalHistoryId}", "definition": { "entityName": "ClinicalHistory", "schema": { "$ref": "#/backend/entities/ClinicalHistory" }, "description": "Stores clinical history for a patient." } },
+          { "path": "/clinics/{clinicId}/faqs/{faqId}", "definition": { "entityName": "FAQ", "schema": { "$ref": "#/backend/entities/FAQ" }, "description": "Stores FAQs for a clinic." } },
+          { "path": "/clinics/{clinicId}/patients/{patientId}/postTreatmentMessages/{postTreatmentMessageId}", "definition": { "entityName": "PostTreatmentMessage", "schema": { "$ref": "#/backend/entities/PostTreatmentMessage" }, "description": "Stores post-treatment messages for a patient." } }
+      ]
   }
 }

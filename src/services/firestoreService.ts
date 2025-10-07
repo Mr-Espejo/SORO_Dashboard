@@ -41,6 +41,9 @@ import type {
   OutgoingMessage,
   ActiveTreatment,
   ReminderStatus,
+  UserInvitation,
+  UserInvitationClient,
+  UserRole,
 } from '@/types/firestore';
 import { 
   collection, 
@@ -227,6 +230,18 @@ function toBotConversationClient(conversation: BotConversation): BotConversation
     };
 }
 
+function toUserInvitationClient(invitation: UserInvitation): UserInvitationClient {
+    return {
+        id: invitation.id!,
+        email: invitation.email,
+        clinicId: invitation.clinicId,
+        role: invitation.role,
+        status: invitation.status,
+        createdAt: invitation.createdAt.toDate().toISOString(),
+        invitedBy: invitation.invitedBy,
+    };
+}
+
 
 // --- User Profile Service ---
 
@@ -240,7 +255,7 @@ export async function createUserProfile(userId: string, data: Omit<UserProfile, 
     photoURL: data.photoURL || null,
     role: data.role,
     clinicId: data.clinicId,
-    staffInfo: data.staffInfo || { isDoctor: false, specialty: '' },
+    staffInfo: data.staffInfo || { isDoctor: false, specialties: [] },
     clinicProfile: data.clinicProfile || { name: `${data.displayName || 'Mi'}'s Clínica`, email: data.email, address: '' },
     createdAt: now,
     updatedAt: now,
@@ -791,4 +806,32 @@ export async function getOutgoingMessagesForAppointments(clinicId: string, appoi
     });
     
     return statuses;
+}
+
+// --- Invitation Service ---
+const userInvitationsCollection = collection(db, 'userInvitations');
+
+export async function createInvitation(data: Omit<UserInvitation, 'id' | 'createdAt' | 'status'>): Promise<string> {
+  const invitationData = {
+    ...data,
+    status: 'pending' as const,
+    createdAt: serverTimestamp(),
+  };
+  const docRef = await addDoc(userInvitationsCollection, invitationData);
+  return docRef.id;
+}
+
+export async function getInvitationByEmail(email: string): Promise<UserInvitationClient | null> {
+  const q = query(
+    userInvitationsCollection,
+    where('email', '==', email),
+    where('status', '==', 'pending'),
+    limit(1)
+  );
+  const snapshot = await getDocs(q);
+  if (snapshot.empty) {
+    return null;
+  }
+  const doc = snapshot.docs[0];
+  return toUserInvitationClient({ id: doc.id, ...doc.data() } as UserInvitation);
 }

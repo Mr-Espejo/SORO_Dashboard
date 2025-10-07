@@ -8,9 +8,11 @@ import {
   createUserProfile, 
   getAllUsersByClinic, 
   updateUserProfile as updateUserProfileService,
-  createDoctor as createDoctorService, // Importar la función para crear doctores
+  createDoctor as createDoctorService,
+  createInvitation,
+  getInvitationByEmail
 } from '@/services/firestoreService';
-import type { AuthUserSyncData, UserProfileClient, UserProfile, ClinicHours, ClinicProfile } from '@/types/firestore';
+import type { AuthUserSyncData, UserProfileClient, UserProfile, ClinicHours, ClinicProfile, UserRole } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 
 const AuthUserSyncDataSchema = z.object({
@@ -40,6 +42,11 @@ const ClinicProfileUpdateSchema = z.object({
     automations: AutomationsConfigSchema.optional(),
 });
 
+const InviteUserSchema = z.object({
+  email: z.string().email({ message: 'Correo electrónico inválido.' }),
+  role: z.enum(['admin', 'staff', 'patient_manager']),
+});
+
 
 interface SyncUserProfileResult {
   success: boolean;
@@ -64,36 +71,49 @@ export async function syncUserProfile(
 
   try {
     let userProfile = await getUserProfile(uid);
-    let isNewUser = false;
 
-    if (!userProfile) {
-      isNewUser = true;
-      // For a new user, their clinicId is their own UID, and they are the admin.
-      const clinicId = uid; 
-      const role = 'admin';
+    if (userProfile) {
+      return { success: true, profile: userProfile, isNewUser: false };
+    }
 
+    // New user logic
+    const invitation = await getInvitationByEmail(email);
+
+    if (invitation) {
+      // User was invited, join existing clinic
       const newUserProfileData = {
         email,
         displayName,
         photoURL,
-        clinicId, 
-        role,
-        // Initialize clinicProfile for a new user
+        clinicId: invitation.clinicId,
+        role: invitation.role,
+        // Inherit clinic settings from inviter
+      };
+      userProfile = await createUserProfile(uid, newUserProfileData);
+      // Optionally, mark invitation as 'accepted'
+    } else {
+      // Not invited, create a new clinic for this user (they become admin)
+      const newUserProfileData = {
+        email,
+        displayName,
+        photoURL,
+        clinicId: uid, // User's own UID becomes the clinic ID
+        role: 'admin' as UserRole,
         clinicProfile: {
           name: displayName ? `${displayName}'s Clinic` : 'Mi Clínica',
           email: email,
           address: '',
-          timezone: 'America/Bogota', // Default timezone
+          timezone: 'America/Bogota',
         }
       };
       userProfile = await createUserProfile(uid, newUserProfileData);
     }
     
     if (userProfile) {
-      return { success: true, profile: userProfile, isNewUser };
+      return { success: true, profile: userProfile, isNewUser: true };
     }
 
-    return { success: false, error: "No se pudo obtener o crear el perfil de usuario.", isNewUser: false };
+    return { success: false, error: "No se pudo obtener o crear el perfil de usuario." };
 
   } catch (error) {
     console.error("Error en syncUserProfile:", error);
@@ -165,13 +185,7 @@ export async function updateStaffInfoAction(
     
     await updateUserProfileService(targetUserId, { staffInfo });
 
-    // This part is now redundant if the bot reads from `users` collection,
-    // but we keep it for potential compatibility with other systems
-    // that might look at the `doctors` collection directly.
     if (staffInfo.isDoctor && targetUserProfile.displayName) {
-        // This is a simplified logic. Ideally, you would check if a doctor
-        // with this 'userId' or 'email' already exists in the 'doctors' collection to avoid duplicates.
-        // For now, we assume createDoctorService handles this or we create a new entry.
         await createDoctorService(callingUserProfile.clinicId, {
             name: targetUserProfile.displayName,
             specialties: staffInfo.specialties || ['Especialidad no definida'],
@@ -197,12 +211,9 @@ export async function updateClinicHoursAction(hours: ClinicHours, callingUserId:
   if (!callingUserId) {
     return { success: false, error: "Usuario no autenticado." };
   }
-  // In a real app, the clinicId would be obtained from the `callingUserId` profile for security.
-  // Here, since the admin is the clinic owner, their UID is the document ID to update.
   const adminId = callingUserId;
 
   try {
-    // Validating 'hours' data with Zod would be good practice here.
     await updateUserProfileService(adminId, { clinicHours: hours });
     return { success: true };
   } catch (error) {
@@ -234,4 +245,46 @@ export async function updateClinicProfileInfoAction(profile: Partial<ClinicProfi
         const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el perfil.";
         return { success: false, error: errorMessage };
     }
+}
+
+
+// --- Invitation Actions ---
+
+interface InviteUserResult {
+  success: boolean;
+  error?: string;
+  errorDetails?: z.ZodIssue[];
+}
+
+export async function inviteUserAction(
+  data: { email: string; role: UserRole },
+  callingUserId: string
+): Promise<InviteUserResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+
+  const validation = InviteUserSchema.safeParse(data);
+  if (!validation.success) {
+    return { success: false, error: "Datos de invitación inválidos.", errorDetails: validation.error.issues };
+  }
+
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId || userProfile.role !== 'admin') {
+      return { success: false, error: "No tienes permisos para invitar usuarios." };
+    }
+
+    await createInvitation({
+      email: validation.data.email,
+      role: validation.data.role,
+      clinicId: userProfile.clinicId,
+      invitedBy: callingUserId,
+    });
+
+    return { success: true };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al crear la invitación.";
+    return { success: false, error: errorMessage };
+  }
 }

@@ -1,31 +1,113 @@
-
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { getStaffAction, updateStaffInfoAction } from '@/app/actions/userActions';
+import { getStaffAction, updateStaffInfoAction, inviteUserAction } from '@/app/actions/userActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
-import type { UserProfileClient, ServiceClient } from '@/types/firestore';
+import type { UserProfileClient, ServiceClient, UserRole } from '@/types/firestore';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Loader2, ArrowLeft, Users, Save, ShieldCheck, Stethoscope } from 'lucide-react';
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover"
-
+import { Loader2, ArrowLeft, Users, Save, ShieldCheck, Stethoscope, UserPlus } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 type StaffMember = UserProfileClient & {
   isModified?: boolean;
 };
 
+const InviteUserSchema = z.object({
+  email: z.string().email("Por favor, introduce un correo electrónico válido."),
+  role: z.enum(['admin', 'staff', 'patient_manager'], {
+    required_error: "Debes seleccionar un rol.",
+  }),
+});
+
+type InviteUserFormValues = z.infer<typeof InviteUserSchema>;
+
+// --- Invitation Form Component ---
+function InviteUserForm({ onInvitationSent }: { onInvitationSent: () => void }) {
+    const { user } = useAuth();
+    const { toast } = useToast();
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
+    const form = useForm<InviteUserFormValues>({
+        resolver: zodResolver(InviteUserSchema),
+        defaultValues: { email: "", role: "staff" },
+    });
+
+    const onSubmit = async (data: InviteUserFormValues) => {
+        if (!user?.uid) return;
+        setIsSubmitting(true);
+        const result = await inviteUserAction(data, user.uid);
+        if (result.success) {
+            toast({ title: "Invitación Enviada", description: `Se ha enviado una invitación a ${data.email}.` });
+            form.reset();
+            onInvitationSent();
+        } else {
+            toast({ title: "Error al invitar", description: result.error, variant: "destructive" });
+        }
+        setIsSubmitting(false);
+    };
+
+    return (
+        <Card className="mt-6">
+            <CardHeader>
+                <CardTitle className="flex items-center"><UserPlus className="mr-2 h-6 w-6 text-primary" /> Invitar Nuevo Miembro</CardTitle>
+                <CardDescription>
+                    El nuevo miembro recibirá un enlace para unirse a tu clínica. Deberán registrarse con el mismo correo electrónico al que enviaste la invitación.
+                </CardDescription>
+            </CardHeader>
+            <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)}>
+                    <CardContent className="space-y-4">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <FormField control={form.control} name="email" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Correo Electrónico</FormLabel>
+                                    <FormControl><Input placeholder="correo@ejemplo.com" {...field} /></FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                            <FormField control={form.control} name="role" render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Rol Asignado</FormLabel>
+                                    <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                        <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                                        <SelectContent>
+                                            <SelectItem value="staff">Personal (Staff)</SelectItem>
+                                            <SelectItem value="patient_manager">Gestor de Pacientes</SelectItem>
+                                            <SelectItem value="admin">Administrador</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage />
+                                </FormItem>
+                            )} />
+                        </div>
+                    </CardContent>
+                    <CardFooter>
+                        <Button type="submit" disabled={isSubmitting}>
+                            {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                            Enviar Invitación
+                        </Button>
+                    </CardFooter>
+                </form>
+            </Form>
+        </Card>
+    );
+}
+
+// --- Main Page Component ---
 export default function StaffManagementPage() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -67,12 +149,11 @@ export default function StaffManagementPage() {
     }
   }, [user, fetchStaffAndServices]);
 
-
   const handleStaffChange = (userId: string, field: 'isDoctor' | 'specialties', value: any) => {
     setStaffList(prevList =>
       prevList.map(staff => {
         if (staff.id === userId) {
-          const newStaffInfo = { ...staff.staffInfo, [field]: value };
+          const newStaffInfo = { ...(staff.staffInfo || { isDoctor: false, specialties: [] }), [field]: value };
           if (field === 'isDoctor' && !value) {
             newStaffInfo.specialties = []; // Clear specialties if not a doctor
           }
@@ -98,7 +179,6 @@ export default function StaffManagementPage() {
       })
     );
   };
-
 
   const handleSaveChanges = async () => {
     if (!user?.uid) return;
@@ -152,7 +232,6 @@ export default function StaffManagementPage() {
     setStaffList(prev => prev.map(s => ({...s, isModified: false})));
   };
 
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -165,6 +244,8 @@ export default function StaffManagementPage() {
           </Link>
         </Button>
       </div>
+      
+      <InviteUserForm onInvitationSent={() => fetchStaffAndServices(user!.uid)} />
 
       <Card className="shadow-lg">
         <CardHeader>
