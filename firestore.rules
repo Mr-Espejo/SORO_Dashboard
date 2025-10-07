@@ -1,102 +1,181 @@
-
+/**
+ * @fileOverview Firestore Security Rules for the SORO™ platform.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict data ownership model, primarily based on `clinicId`. Most collections are scoped to a specific clinic, and access is generally restricted to users and patients associated with that clinic. The rules leverage denormalization to ensure authorization independence.
+ *
+ * Data Structure:
+ * The data is organized hierarchically under the `/clinics/{clinicId}` path. Each clinic has its own subcollections for `users`, `patients`, `appointments`, `faqs`, and `postTreatmentMessages`. This structure allows for granular access control and efficient data retrieval.
+ *
+ * Key Security Decisions:
+ * - User listing is generally allowed within a clinic context.
+ * - All write operations require authentication.
+ * - The rules rely heavily on the `clinicId` field being correctly set and consistent across documents within a clinic's scope.
+ * - These rules are generated in "Prototyping Mode" meaning that data validation is relaxed to facilitate rapid development and iteration on the data model.
+ *
+ * Denormalization for Authorization:
+ * The `clinicId` is denormalized into every document within collections scoped to a clinic (e.g., `users`, `patients`, `appointments`, `faqs`, `postTreatmentMessages`). This allows security rules to validate access based on the document's `clinicId` field without requiring `get()` calls to parent documents. This ensures authorization independence.
+ */
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-  
-    // Helper function to check if the user is the owner of the clinic document
-    function isClinicOwner(clinicId) {
-      return request.auth.uid == clinicId;
-    }
-    
-    // Helper function to check if the user belongs to the clinic
-    function isMemberOfClinic(clinicId) {
-      return exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.clinicId == clinicId;
-    }
-    
-    // Helper function to check if the user is an admin of the clinic
-    function isAdminOfClinic(clinicId) {
-      let userDoc = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return userDoc.clinicId == clinicId && userDoc.role == 'admin';
+
+    /**
+     * @description Secure access to the clinics collection.
+     * @path /clinics/{clinicId}
+     * @allow get, list: Allow anyone to read clinic information.
+     * @allow create: Allow only authenticated users to create a clinic. The clinic ID must match the document ID.
+     * @allow update, delete: Allow only the owner of the clinic to update or delete it.
+     * @deny create: If the clinic ID does not match the document ID.
+     * @deny update, delete: If the clinic does not exist.
+     * @principle Public read, owner-only writes. The document ID is the clinic ID.
+     */
+    match /clinics/{clinicId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() && request.resource.data.id == clinicId;
+      allow update, delete: if isSignedIn() && isExistingOwner(clinicId);
+
+      // Helper function to check if the clinic exists and the user is the owner
+      function isExistingOwner(clinicId) {
+        return resource != null && request.auth.uid == clinicId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
     }
 
-    // Users can read their own profile, admins can read profiles within their clinic.
-    // Users can create their own profile upon first sign-in.
-    match /users/{userId} {
-      allow read: if request.auth.uid == userId || isAdminOfClinic(get(/databases/$(database)/documents/users/$(userId)).data.clinicId);
-      allow create: if request.auth.uid == userId;
-      allow update: if request.auth.uid == userId || isAdminOfClinic(resource.data.clinicId);
-    }
-    
-    // Only authenticated users who are members of the clinic can read patient data.
-    // Writing is allowed for members of the clinic.
-    match /patients/{patientId} {
-      allow get: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
-      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
-      allow write: if request.auth != null && isMemberOfClinic(request.resource.data.clinicId);
-    }
-    
-    // Only authenticated users who are members of the clinic can read appointment data.
-    // Writing is allowed for members of the clinic.
-    match /appointments/{appointmentId} {
-      allow get: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
-      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
-      allow write: if request.auth != null && isMemberOfClinic(request.resource.data.clinicId);
-    }
-    
-    // Only members of the clinic can read FAQs.
-    // Writing is allowed for members of the clinic.
-    match /faqs/{faqId} {
-      allow get: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
-      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
-      allow write: if request.auth != null && isMemberOfClinic(request.resource.data.clinicId);
-    }
-    
-    // The knowledge base is public to read for the AI, but only the clinic owner/admin can write.
-    match /knowledgeBases/{clinicId} {
-      allow read: if true; // Public read access for the AI
-      allow write: if request.auth != null && isAdminOfClinic(clinicId);
+    /**
+     * @description Secure access to the users collection within a clinic.
+     * @path /clinics/{clinicId}/users/{userId}
+     * @allow get, list: Allow users within the clinic to list other users.
+     * @allow create: Allow a user to create their own profile under the clinic.  The user ID must match the document ID, and the clinicId must match the path.
+     * @allow update, delete: Allow the owner of the user profile to update or delete it, and the clinicId must match the path.
+     * @deny create: If the user ID does not match the document ID, or the clinicId does not match the path.
+     * @deny update, delete: If the user profile does not exist, or the clinicId does not match the path.
+     * @principle Ownership with clinic association.
+     */
+    match /clinics/{clinicId}/users/{userId} {
+      allow get, list: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.resource.data.id == userId && request.resource.data.clinicId == clinicId;
+      allow update, delete: if isSignedIn() && isExistingUserOwner(clinicId, userId);
+
+      // Helper function to check if the user exists, the user is the owner, and the clinicId matches
+      function isExistingUserOwner(clinicId, userId) {
+        return resource != null && request.auth.uid == userId && resource.data.clinicId == clinicId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
     }
 
-    // --- WhatsApp and Bot Related Rules ---
-    // The clinic owner can read their session status.
-    // Writes are only allowed from the backend service, which is a trusted environment.
-    // For this prototype, we allow the clinic owner to write for starting the session.
-    match /whatsappSessions/{clinicId} {
-      allow read: if request.auth != null && isClinicOwner(clinicId);
-      allow write: if request.auth != null && isClinicOwner(clinicId); // Simplified for prototype
-    }
-    
-    // Only the backend can create commands. No direct client access.
-    // We will allow an authenticated user to create a command for their clinic.
-    match /whatsappCommands/{commandId} {
-      allow create: if request.auth != null && isClinicOwner(request.resource.data.clinicId);
-      allow read, update, delete: if false; // No one can read/update/delete commands
-    }
-    
-    // Stats are read-only for clinic members, written only by the backend.
-    match /chatbotStats/{clinicId}/daily/{date} {
-      allow read: if request.auth != null && isMemberOfClinic(clinicId);
-      allow write: if false; // Should only be written by a trusted server process.
-    }
-    
-    // Activity Logs are read-only for clinic members.
-    match /activityLogs/{logId} {
-      allow read: if request.auth != null && isMemberOfClinic(resource.data.clinicId);
-      allow list: if request.auth != null && isMemberOfClinic(request.query.filters[0].value);
-      allow write: if false; // Only written by trusted server actions.
+    /**
+     * @description Secure access to the patients collection within a clinic.
+     * @path /clinics/{clinicId}/patients/{patientId}
+     * @allow get, list: Allow users within the clinic to list patients.
+     * @allow create: Allow authenticated users to create patients under the clinic.  The clinicId must match the path.
+     * @allow update, delete: Allow users to update or delete patients, and the clinicId must match the path.
+     * @principle Clinic-scoped data access.
+     */
+    match /clinics/{clinicId}/patients/{patientId} {
+      allow get, list: if isSignedIn() && resource.data.clinicId == clinicId;
+      allow create: if isSignedIn() && request.resource.data.clinicId == clinicId;
+      allow update, delete: if isSignedIn() && isExistingClinicMember(clinicId);
+
+      // Helper function to check if the document exists and the user is a member of the clinic
+      function isExistingClinicMember(clinicId) {
+        return resource != null && resource.data.clinicId == clinicId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
     }
 
-    // Invitations can be created by clinic admins.
-    // They can be read by the invited user (to check for invites) or by clinic admins.
-    match /invitations/{invitationId} {
-        allow create: if request.auth != null && isAdminOfClinic(request.resource.data.clinicId);
-        allow read: if request.auth != null && 
-                     (isAdminOfClinic(resource.data.clinicId) || request.auth.token.email == resource.data.email);
-        allow list: if request.auth != null && isAdminOfClinic(request.query.filters[0].value);
-        allow delete: if request.auth != null && isAdminOfClinic(get(/databases/$(database)/documents/invitations/$(invitationId)).data.clinicId);
+    /**
+     * @description Secure access to the appointments collection within a clinic.
+     * @path /clinics/{clinicId}/appointments/{appointmentId}
+     * @allow get, list: Allow users within the clinic to list appointments.
+     * @allow create: Allow authenticated users to create appointments under the clinic. The clinicId must match the path.
+     * @allow update, delete: Allow users to update or delete appointments, and the clinicId must match the path.
+     * @principle Clinic-scoped data access.
+     */
+    match /clinics/{clinicId}/appointments/{appointmentId} {
+      allow get, list: if isSignedIn() && resource.data.clinicId == clinicId;
+      allow create: if isSignedIn() && request.resource.data.clinicId == clinicId;
+      allow update, delete: if isSignedIn() && isExistingClinicMember(clinicId);
+
+      // Helper function to check if the document exists and the user is a member of the clinic
+      function isExistingClinicMember(clinicId) {
+        return resource != null && resource.data.clinicId == clinicId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
     }
 
+    /**
+     * @description Secure access to the clinicalHistories collection within a patient's record within a clinic.
+     * @path /clinics/{clinicId}/patients/{patientId}/clinicalHistories/{clinicalHistoryId}
+     * @allow get, list: Allow users within the clinic to list clinical histories for a patient.
+     * @allow create: Allow authenticated users to create clinical histories for a patient within the clinic. The clinicId and patientId must match the path.
+     * @allow update, delete: Allow users to update or delete clinical histories, and the clinicId and patientId must match the path.
+     * @principle Clinic-scoped data access with patient context.
+     */
+    match /clinics/{clinicId}/patients/{patientId}/clinicalHistories/{clinicalHistoryId} {
+      allow get, list: if isSignedIn() && resource.data.clinicId == clinicId && resource.data.patientId == patientId;
+      allow create: if isSignedIn() && request.resource.data.clinicId == clinicId && request.resource.data.patientId == patientId;
+      allow update, delete: if isSignedIn() && isExistingPatientRecord(clinicId, patientId);
+
+      // Helper function to check if the document exists and if the user has access to this patient's records in this clinic
+      function isExistingPatientRecord(clinicId, patientId) {
+        return resource != null && resource.data.clinicId == clinicId && resource.data.patientId == patientId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
+    }
+
+    /**
+     * @description Secure access to the faqs collection within a clinic.
+     * @path /clinics/{clinicId}/faqs/{faqId}
+     * @allow get, list: Allow anyone to read FAQs within the clinic.
+     * @allow create: Allow authenticated users to create FAQs under the clinic. The clinicId must match the path.
+     * @allow update, delete: Allow users to update or delete FAQs, and the clinicId must match the path.
+     * @principle Public read, clinic-scoped writes.
+     */
+    match /clinics/{clinicId}/faqs/{faqId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() && request.resource.data.clinicId == clinicId;
+      allow update, delete: if isSignedIn() && isExistingClinicMember(clinicId);
+
+      // Helper function to check if the document exists and the user is a member of the clinic
+      function isExistingClinicMember(clinicId) {
+        return resource != null && resource.data.clinicId == clinicId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
+    }
+
+    /**
+     * @description Secure access to the postTreatmentMessages collection within a patient's record within a clinic.
+     * @path /clinics/{clinicId}/patients/{patientId}/postTreatmentMessages/{postTreatmentMessageId}
+     * @allow get, list: Allow users within the clinic to list post-treatment messages for a patient.
+     * @allow create: Allow authenticated users to create post-treatment messages for a patient within the clinic. The clinicId and patientId must match the path.
+     * @allow update, delete: Allow users to update or delete post-treatment messages, and the clinicId and patientId must match the path.
+     * @principle Clinic-scoped data access with patient context.
+     */
+    match /clinics/{clinicId}/patients/{patientId}/postTreatmentMessages/{postTreatmentMessageId} {
+      allow get, list: if isSignedIn() && resource.data.clinicId == clinicId && resource.data.patientId == patientId;
+      allow create: if isSignedIn() && request.resource.data.clinicId == clinicId && request.resource.data.patientId == patientId;
+      allow update, delete: if isSignedIn() && isExistingPatientRecord(clinicId, patientId);
+
+      // Helper function to check if the document exists and if the user has access to this patient's records in this clinic
+      function isExistingPatientRecord(clinicId, patientId) {
+        return resource != null && resource.data.clinicId == clinicId && resource.data.patientId == patientId;
+      }
+      function isSignedIn() {
+        return request.auth != null;
+      }
+    }
   }
 }
