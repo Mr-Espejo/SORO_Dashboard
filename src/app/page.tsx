@@ -50,11 +50,11 @@ export default function HomePage() {
           <p className="text-lg md:text-xl text-muted-foreground mb-10 max-w-3xl mx-auto">
             La plataforma inteligente diseñada para optimizar operaciones, mejorar la participación del paciente y hacer crecer tu clínica sin esfuerzo.
           </p>
-          <div className="space-x-4">
-            <Button size="lg" asChild>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Button size="lg" asChild className="w-full sm:w-auto">
               <Link href="/booking">Solicitar una Demostración</Link>
             </Button>
-            <Button size="lg" variant="outline" asChild>
+            <Button size="lg" variant="outline" asChild className="w-full sm:w-auto">
               <Link href="/#features">Más Información</Link>
             </Button>
           </div>
@@ -117,31 +117,11 @@ export default function HomePage() {
           </p>
           <Button size="lg" variant="outline" asChild>
             <Link href="https://api.whatsapp.com/send/?phone=%2B573192992780&text=Hola%2C+me+gustar%C3%ADa+obtener+m%C3%A1s+informaci%C3%B3n+sobre+SORO.&type=phone_number&app_absent=0" target="_blank" rel="noopener noreferrer">
-              <MailIcon className="mr-2 h-5 w-5" /> Contactar a Ventas
+              <MessageSquare className="mr-2 h-5 w-5" /> Contactar a Ventas
             </Link>
           </Button>
         </div>
       </section>
     </PublicLayout>
   );
-}
-
-function MailIcon(props: React.SVGProps<SVGSVGElement>) {
-  return (
-    <svg
-      {...props}
-      xmlns="http://www.w3.org/2000/svg"
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <rect width="20" height="16" x="2" y="4" rx="2" />
-      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7" />
-    </svg>
-  )
 }
