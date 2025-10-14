@@ -57,10 +57,14 @@ export function PublicHeader() {
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-[280px]">
-              <SheetHeader className="border-b pb-4">
+              <SheetHeader className="border-b pb-4 text-left">
                  <Link href="/" onClick={() => setIsOpen(false)}>
                   <Logo className="h-8 w-auto text-foreground" />
                 </Link>
+                <SheetTitle className="sr-only">Menú Principal</SheetTitle>
+                <SheetDescription className="sr-only">
+                  Navegación principal del sitio para acceder a las diferentes secciones y al login de la clínica.
+                </SheetDescription>
               </SheetHeader>
               <nav className="flex flex-col space-y-4 py-6">
                 {navItems.map((item) => (
