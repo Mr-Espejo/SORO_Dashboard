@@ -37,7 +37,7 @@ async function handleMessage(clinicId, msg) {
     if (currentState === 'agent_chat') {
         console.log(`(messageHandler) Mensaje de ${userPhone} en modo agente, registrando en historial.`);
         const userMessageEntry = { sender: 'user', message: userMessage };
-        await updateConversationState(clinicId, userPhone, 'agent_chat', userMessageEntry, conversation.patientId, conversation.patientName);
+        await updateConversationState(clinicId, userPhone, 'agent_chat', userMessageEntry, conversation.patientId, conversation.patientName, {}, conversation.patientData);
         return; // El bot no responde.
     }
     
@@ -47,15 +47,19 @@ async function handleMessage(clinicId, msg) {
     }
 
     // 6. Manejo de otros comandos explícitos o numéricos si NO hay flujo activo
-    if (['1', '2', '3', '4', 'agendar cita', 'preguntar otra cosa'].includes(normalizedMessage)) {
+    if (['1', '2', '3', '4'].includes(normalizedMessage)) {
         return await handleIntent(clinicId, msg, normalizedMessage, templates, clinicProfile, conversation);
     }
     
     // 7. Detección de intención para nuevos mensajes (si no es comando ni hay flujo)
-    const intentResult = await geminiService.routeUserIntent(normalizedMessage);
-    const intent = intentResult.intent || 'other';
-
-    return await handleIntent(clinicId, msg, intent, templates, clinicProfile, conversation);
+    // Pasamos el historial de la conversación para dar más contexto al modelo de IA
+    const chatHistory = conversation?.history?.slice(-3) || [];
+    const intentResult = await geminiService.routeUserIntent(normalizedMessage, chatHistory);
+    
+    console.log(`(messageHandler) Intención detectada para '${normalizedMessage}':`, intentResult);
+    
+    // Pasamos el objeto de resultado completo al intentHandler
+    return await handleIntent(clinicId, msg, intentResult, templates, clinicProfile, conversation);
 }
 
 module.exports = { handleMessage };

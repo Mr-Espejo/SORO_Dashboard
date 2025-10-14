@@ -17,20 +17,16 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
 
     // Mapeo de respuestas numéricas a intenciones
     const numericIntentMap = {
-        '1': 'agendar cita',
+        '1': 'schedule_appointment',
         '2': 'ask_treatment',
         '3': 'manage_appointment',
-        '4': 'preguntar otra cosa',
+        '4': 'other', // "Preguntar otra cosa" ahora se trata como una consulta general
     };
 
-    let resolvedIntent = intent;
-    if (numericIntentMap[intent]) {
-        resolvedIntent = numericIntentMap[intent];
-    }
-
+    let resolvedIntent = numericIntentMap[intent] || intent;
+    
     const registrationResult = await handlePatientRegistration(clinicId, userPhone, whatsAppName);
     
-    // Si no se puede registrar al paciente (error crítico), no continuamos.
     if (!registrationResult.patientId) {
         console.error(`(intentHandler) CRITICAL: No se pudo obtener o crear un patientId para el teléfono ${userPhone}.`);
         await msg.reply(responses.general.error);
@@ -39,19 +35,36 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
     
     const currentPatientId = registrationResult.patientId;
     const currentPatientName = registrationResult.patientName || whatsAppName;
-    const patientData = registrationResult.patientData || {}; // Get full patient data
+    const patientData = registrationResult.patientData || {}; 
     
     let responseMessage = "";
     const statsToIncrement = {};
     const messageEntry = { sender: 'user', message: userMessage };
     let botMessageEntry = null;
 
-    // This object will be passed to updateConversationState to ensure patient context is maintained
-    const appointmentDetails = {
-        // No appointment data needed at this stage, but we pass patientData
-    };
+    const appointmentDetails = {};
     
-    switch (resolvedIntent) {
+    // --- Lógica de Escalación basada en Confianza ---
+    // Si la intención es el resultado de la IA (un objeto), aplicamos el umbral.
+    if (typeof resolvedIntent === 'object' && resolvedIntent.confidence < 0.75) {
+        console.log(`(intentHandler) Confianza baja (${resolvedIntent.confidence}) para '${resolvedIntent.intent}'. Escalando a agente.`);
+        responseMessage = responses.general.escalateToAgent;
+        botMessageEntry = { sender: 'bot', message: responseMessage };
+        await updateConversationState(clinicId, userPhone, 'awaiting_agent', messageEntry, currentPatientId, currentPatientName, {}, patientData);
+        await updateConversationState(clinicId, userPhone, 'awaiting_agent', botMessageEntry, currentPatientId, currentPatientName, {}, patientData);
+        statsToIncrement.escalations = true;
+        
+        await msg.reply(responseMessage);
+        if(Object.keys(statsToIncrement).length > 0) {
+            await updateChatbotStats(clinicId, statsToIncrement);
+        }
+        return;
+    }
+    
+    // Extraer la intención del string si es un objeto
+    const finalIntent = typeof resolvedIntent === 'object' ? resolvedIntent.intent : resolvedIntent;
+
+    switch (finalIntent) {
         case 'menu':
             responseMessage = responses.commands.menu(clinicProfile.name);
             botMessageEntry = { sender: 'bot', message: responseMessage };
@@ -59,14 +72,6 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
             await updateConversationState(clinicId, userPhone, 'idle', botMessageEntry, currentPatientId, currentPatientName, {}, patientData);
             break;
 
-        case 'preguntar otra cosa':
-            responseMessage = responses.commands.askAnything;
-            botMessageEntry = { sender: 'bot', message: responseMessage };
-            await updateConversationState(clinicId, userPhone, 'idle', messageEntry, currentPatientId, currentPatientName, {}, patientData);
-            await updateConversationState(clinicId, userPhone, 'idle', botMessageEntry, currentPatientId, currentPatientName, {}, patientData);
-            break;
-        
-        case 'agendar cita':
         case 'schedule_appointment':
             const services = await getServicesByClinic(clinicId);
             if (!services || services.length === 0) {
@@ -77,7 +82,6 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
 
             responseMessage = responses.scheduling.selectService(currentPatientName, services);
             botMessageEntry = { sender: 'bot', message: responseMessage };
-            // Pass the full context to the next state
             await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', messageEntry, currentPatientId, currentPatientName, appointmentDetails, patientData);
             await updateConversationState(clinicId, userPhone, 'awaiting_service_choice', botMessageEntry, currentPatientId, currentPatientName, appointmentDetails, patientData);
             break;
@@ -116,7 +120,6 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
                 responseMessage = responses.managing.noUpcomingAppointments;
                 await updateConversationState(clinicId, userPhone, 'idle', messageEntry, currentPatientId, currentPatientName, {}, patientData);
             } else {
-                // Add full patient context to the appointment data for the next steps
                 const managementAppointmentData = { 
                     upcomingAppointments: upcomingAppointments.map(apt => ({ 
                         id: apt.id, 
@@ -130,7 +133,6 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
                 await updateConversationState(clinicId, userPhone, 'awaiting_management_choice', messageEntry, currentPatientId, currentPatientName, managementAppointmentData, patientData);
                 await updateConversationState(clinicId, userPhone, 'awaiting_management_choice', botMessageEntry, currentPatientId, currentPatientName, managementAppointmentData, patientData);
             }
-            statsToIncrement.escalations = true; // Could be changed later
             break;
         }
         
@@ -142,10 +144,12 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
             break;
 
         case 'other':
-        default:
-            responseMessage = responses.general.unrecognized;
+        default: // Si la intención es 'other' o no se reconoce, se escala a un agente
+            responseMessage = responses.general.escalateToAgent;
             statsToIncrement.escalations = true;
-            await updateConversationState(clinicId, userPhone, 'idle', messageEntry, currentPatientId, currentPatientName, {}, patientData);
+            botMessageEntry = { sender: 'bot', message: responseMessage };
+            await updateConversationState(clinicId, userPhone, 'awaiting_agent', messageEntry, currentPatientId, currentPatientName, {}, patientData);
+            await updateConversationState(clinicId, userPhone, 'awaiting_agent', botMessageEntry, currentPatientId, currentPatientName, {}, patientData);
             break;
     }
     

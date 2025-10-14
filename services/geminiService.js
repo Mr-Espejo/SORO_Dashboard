@@ -5,39 +5,53 @@ require('dotenv').config();
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 /**
- * Determina la intención principal del mensaje de un usuario utilizando few-shot prompting.
+ * Clasifica la intención del mensaje de un usuario utilizando un prompt estructurado
+ * y un catálogo de intenciones bien definido.
+ * @param {string} userMessage - El mensaje del usuario.
+ * @param {Array<object>} chatHistory - Historial de los últimos mensajes para dar contexto.
+ * @returns {Promise<object>} Un objeto con `intent`, `confidence` y `reasoning`.
  */
-async function routeUserIntent(userMessage) {
-    const prompt = `
-      Eres un asistente de IA para una clínica odontológica.
-      Tu tarea es clasificar la intención del paciente en una de estas categorías:
-      - "schedule_appointment": El usuario quiere agendar, reservar o pedir una cita.
-      - "manage_appointment": El usuario quiere consultar, reprogramar o cancelar una cita existente.
-      - "ask_treatment": El usuario pregunta sobre un tratamiento específico (ortodoncia, implantes, blanqueamiento, etc.).
-      - "ask_info": El usuario pregunta por información general de la clínica como horarios, ubicación o métodos de pago.
-      - "faq": El usuario está haciendo una pregunta general sobre costos, seguros, dolor, etc. que no encaja en las anteriores.
+async function routeUserIntent(userMessage, chatHistory = []) {
+    const intentCatalog = `
+      - "schedule_appointment": El usuario quiere agendar, reservar, pedir o programar una cita.
+      - "manage_appointment": El usuario quiere consultar, reprogramar, cambiar o cancelar una cita ya existente.
+      - "ask_treatment": El usuario pregunta por información específica de un tratamiento dental (ej. ortodoncia, implantes, blanqueamiento, diseño de sonrisa).
+      - "ask_info": El usuario pregunta por información general de la clínica como horarios, ubicación, métodos de pago, seguros aceptados o contacto.
+      - "faq": El usuario hace una pregunta general sobre salud dental, costos, dolor, procedimientos, etc., que no es sobre un tratamiento específico.
       - "greeting": El usuario está simplemente saludando.
-      - "other": La intención no encaja en ninguna de las anteriores (agradecimientos, despedidas, etc.).
+      - "other": La intención no encaja en ninguna de las anteriores, es un agradecimiento, despedida, o una consulta demasiado ambigua.
+    `;
 
-      Ejemplos:
-      Paciente: "Hola, ¿cómo están?" -> {"intent": "greeting"}
-      Paciente: "Buen día" -> {"intent": "greeting"}
-      Paciente: "Quisiera agendar una cita por favor" -> {"intent": "schedule_appointment"}
-      Paciente: "Necesito un turno para una limpieza" -> {"intent": "schedule_appointment"}
-      Paciente: "Tienen citas para mañana?" -> {"intent": "schedule_appointment"}
-      Paciente: "¿Cuánto cuesta el blanqueamiento dental?" -> {"intent": "faq"}
-      Paciente: "¿Tienen ortodoncia invisible?" -> {"intent": "ask_treatment"}
-      Paciente: "¿A qué hora abren los sábados?" -> {"intent": "ask_info"}
-      Paciente: "¿Cuál es su dirección?" -> {"intent": "ask_info"}
-      Paciente: "¿Aceptan seguro Sura?" -> {"intent": "faq"}
-      Paciente: "Necesito cambiar mi cita del viernes" -> {"intent": "manage_appointment"}
-      Paciente: "Cómo puedo cancelar una reserva?" -> {"intent": "manage_appointment"}
-      Paciente: "Gracias, muy amable" -> {"intent": "other"}
-      Paciente: "Ok" -> {"intent": "other"}
+    const prompt = `
+      Eres un asistente de IA experto en clasificar la intención de mensajes de pacientes para una clínica odontológica.
+      Tu tarea es analizar el mensaje del usuario y, considerando el historial de la conversación, devolver un objeto JSON con la intención más probable.
 
-      Ahora, clasifica el siguiente mensaje. Responde únicamente con el objeto JSON.
+      **Catálogo de Intenciones Posibles:**
+      ${intentCatalog}
 
-      Paciente: "${userMessage}"
+      **Historial de la Conversación (los últimos mensajes):**
+      ${chatHistory.map(msg => `${msg.sender}: ${msg.message}`).join('\n')}
+
+      **Mensaje Actual del Usuario a Clasificar:**
+      "${userMessage}"
+
+      **Instrucciones de Salida:**
+      Responde únicamente con un objeto JSON válido que contenga los siguientes campos:
+      - "intent": Una de las intenciones del catálogo.
+      - "confidence": Un número flotante entre 0.0 y 1.0 que represente tu certeza. Una confianza alta (ej. 0.9) significa que el mensaje coincide claramente con la intención. Una confianza baja (ej. 0.4) significa que es ambiguo.
+      - "reasoning": Una explicación muy breve (máximo 10 palabras) de por qué asignaste esa intención.
+
+      **Ejemplos de Salida:**
+      - Para "Quisiera agendar una cita por favor":
+        {"intent": "schedule_appointment", "confidence": 0.95, "reasoning": "El usuario explícitamente pide agendar una cita."}
+      - Para "¿Cuánto cuesta el blanqueamiento dental?":
+        {"intent": "faq", "confidence": 0.9, "reasoning": "El usuario pregunta por el costo de un servicio."}
+      - Para "Gracias, muy amable":
+        {"intent": "other", "confidence": 0.98, "reasoning": "Es un mensaje de agradecimiento, no requiere acción."}
+      - Para "ok":
+        {"intent": "other", "confidence": 0.5, "reasoning": "Mensaje corto y ambiguo, podría ser una confirmación simple."}
+
+      Ahora, clasifica el mensaje del usuario.
     `;
     
     try {
@@ -51,7 +65,8 @@ async function routeUserIntent(userMessage) {
         return JSON.parse(cleanedJson);
     } catch (error) {
         console.error("Error en routeUserIntent:", error);
-        return { intent: "other" }; 
+        // En caso de error, devolvemos una intención 'other' con confianza baja para forzar la escalación.
+        return { intent: "other", confidence: 0.1, reasoning: "Error interno del clasificador." }; 
     }
 }
 
