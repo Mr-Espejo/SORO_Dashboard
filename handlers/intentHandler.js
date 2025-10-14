@@ -144,12 +144,13 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
             break;
 
         case 'other':
-        default: // Si la intención es 'other' o no se reconoce, se escala a un agente
-            responseMessage = responses.general.escalateToAgent;
-            statsToIncrement.escalations = true;
+        default: // Si la intención es 'other' o no se reconoce
+            responseMessage = responses.commands.askAnything;
+            statsToIncrement.faqsAnswered = true; // Contamos esto como una pregunta
             botMessageEntry = { sender: 'bot', message: responseMessage };
-            await updateConversationState(clinicId, userPhone, 'awaiting_agent', messageEntry, currentPatientId, currentPatientName, {}, patientData);
-            await updateConversationState(clinicId, userPhone, 'awaiting_agent', botMessageEntry, currentPatientId, currentPatientName, {}, patientData);
+            // Cambiamos el estado para que el próximo mensaje sea tratado como una pregunta abierta
+            await updateConversationState(clinicId, userPhone, 'awaiting_service_follow_up', messageEntry, currentPatientId, currentPatientName, {}, patientData);
+            await updateConversationState(clinicId, userPhone, 'awaiting_service_follow_up', botMessageEntry, currentPatientId, currentPatientName, {}, patientData);
             break;
     }
     
