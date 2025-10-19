@@ -5,13 +5,12 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2, CheckCircle, XCircle, Clock, Ban, MoreHorizontal, HelpCircle } from "lucide-react";
+import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2, CheckCircle, XCircle, Clock, Ban, MoreHorizontal, HelpCircle, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from 'next/link';
-import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { format, isValid, isBefore, startOfTomorrow, isSameDay } from 'date-fns';
+import { format, isValid, isBefore, startOfTomorrow, isSameDay, addDays, startOfWeek, endOfWeek, eachDayOfInterval, getDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
 import { getAppointmentsByDayAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
@@ -39,6 +38,62 @@ const reminderStatusConfig: Record<Exclude<ReminderStatus, 'none'>, { label: str
 
 
 const statusOptions: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'cancelled_patient', 'cancelled_clinic', 'no_show'];
+
+// --- Weekly Calendar Component ---
+function WeeklyCalendar({ selected, onSelect }: { selected: Date | undefined, onSelect: (date: Date | undefined) => void }) {
+    const [currentDate, setCurrentDate] = useState(selected || new Date());
+
+    const start = startOfWeek(currentDate, { weekStartsOn: 1 });
+    const end = endOfWeek(currentDate, { weekStartsOn: 1 });
+    const weekDays = eachDayOfInterval({ start, end });
+
+    const dayLabels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+    const handlePrevWeek = () => {
+        setCurrentDate(addDays(currentDate, -7));
+    };
+
+    const handleNextWeek = () => {
+        setCurrentDate(addDays(currentDate, 7));
+    };
+    
+    return (
+        <div className="w-full">
+            <div className="flex items-center justify-between mb-2">
+                <h3 className="font-medium text-sm capitalize">
+                    {format(start, 'MMMM yyyy', { locale: es })}
+                </h3>
+                <div className="flex items-center gap-2">
+                    <Button variant="ghost" size="icon" onClick={handlePrevWeek} className="h-7 w-7">
+                        <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={handleNextWeek} className="h-7 w-7">
+                        <ChevronRight className="h-4 w-4" />
+                    </Button>
+                </div>
+            </div>
+            <div className="grid grid-cols-7 gap-1">
+                {dayLabels.map(label => (
+                    <div key={label} className="text-center text-xs font-bold text-muted-foreground">{label}</div>
+                ))}
+                {weekDays.map(day => (
+                    <button
+                        key={day.toString()}
+                        onClick={() => onSelect(day)}
+                        className={cn(
+                            "flex flex-col items-center justify-center p-2 rounded-md transition-colors h-16 w-full",
+                            isSameDay(day, new Date()) && "text-primary font-bold",
+                            selected && isSameDay(day, selected) ? "bg-primary text-primary-foreground" : "hover:bg-accent",
+                        )}
+                    >
+                        <span className="text-sm">{format(day, 'd')}</span>
+                        <span className="text-xs capitalize">{format(day, 'MMM', { locale: es })}</span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    );
+}
 
 export default function AppointmentsPage() {
   const { user } = useAuth();
@@ -185,12 +240,9 @@ export default function AppointmentsPage() {
               <CardTitle>Seleccionar Fecha</CardTitle>
             </CardHeader>
             <CardContent className="flex justify-center">
-              <Calendar
-                mode="single"
+              <WeeklyCalendar 
                 selected={selectedDate}
                 onSelect={handleDateSelect}
-                locale={es}
-                disabled={(date) => date < new Date("1900-01-01")}
               />
             </CardContent>
           </Card>
