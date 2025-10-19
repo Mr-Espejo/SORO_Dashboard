@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -18,13 +19,14 @@ import { getPatientAction, updatePatientAction } from '@/app/actions/patientActi
 import { getDoctorsAction } from '@/app/actions/doctorActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import { getAppointmentsByPatientAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
-import type { PatientClient, DoctorClient, ServiceClient, PatientUpdateInput, AppointmentClient, AppointmentStatus, ActiveTreatment } from '@/types/firestore';
+import type { PatientClient, DoctorClient, ServiceClient, PatientUpdateInput, AppointmentClient, AppointmentStatus, ActiveTreatment, ReminderStatus } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { format } from 'date-fns';
+import { format, isBefore, startOfTomorrow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 
 const statusConfig: Record<AppointmentStatus, { label: string; icon: React.ReactNode; color: string; }> = {
@@ -38,31 +40,42 @@ const statusConfig: Record<AppointmentStatus, { label: string; icon: React.React
 
 const statusOptions: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'cancelled_patient', 'cancelled_clinic', 'no_show'];
 
+const reminderStatusConfig: Record<Exclude<ReminderStatus, 'none'>, { label: string; icon: React.ReactNode; color: string; }> = {
+    sent: { label: 'Recordatorio enviado', icon: <CheckCircle className="h-4 w-4" />, color: 'text-green-500' },
+    pending: { label: 'Recordatorio pendiente', icon: <Clock className="h-4 w-4" />, color: 'text-yellow-500' },
+    failed: { label: 'Error al enviar recordatorio', icon: <AlertCircle className="h-4 w-4" />, color: 'text-red-500' },
+};
 
-function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: string, onAppointmentDeleted: (appointmentId: string) => void }) {
+const ReminderStatusIndicator = ({ appointment }: { appointment: AppointmentClient }) => {
+    const appointmentDate = new Date(appointment.startDateTime);
+    
+    if (isBefore(appointmentDate, new Date()) || !appointment.reminderStatus || appointment.reminderStatus === 'none') {
+        return null;
+    }
+
+    const config = reminderStatusConfig[appointment.reminderStatus];
+    if (!config) return null;
+
+    return (
+        <TooltipProvider>
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    <span className={cn(config.color, "ml-2 cursor-pointer")}>{config.icon}</span>
+                </TooltipTrigger>
+                <TooltipContent>
+                    <p>{config.label}</p>
+                </TooltipContent>
+            </Tooltip>
+        </TooltipProvider>
+    );
+};
+
+
+function PatientAppointments({ patientId, onAppointmentDeleted, appointments, isLoading, error }: { patientId: string, onAppointmentDeleted: (appointmentId: string) => void, appointments: AppointmentClient[], isLoading: boolean, error: string | null }) {
   const { user } = useAuth();
   const { toast } = useToast();
-  const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    async function fetchAppointments() {
-      if (!user?.uid) return;
-      setIsLoading(true);
-      setError(null);
-      const result = await getAppointmentsByPatientAction(patientId, user.uid);
-      if (result.success && result.appointments) {
-        setAppointments(result.appointments);
-      } else {
-        setError(result.error || "Error al cargar las citas.");
-      }
-      setIsLoading(false);
-    }
-    fetchAppointments();
-  }, [patientId, user]);
 
   const handleDelete = async (appointmentId: string, patientName: string) => {
     if (!user?.uid) return;
@@ -71,7 +84,6 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
         const result = await deleteAppointmentAction(appointmentId, user.uid);
         if (result.success) {
             toast({ title: "Éxito", description: "Cita eliminada correctamente." });
-            setAppointments(prev => prev.filter(apt => apt.id !== appointmentId));
             onAppointmentDeleted(appointmentId);
         } else {
             toast({ title: "Error", description: result.error || "No se pudo eliminar la cita.", variant: "destructive" });
@@ -90,7 +102,7 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
         const result = await updateAppointmentStatusAction(appointmentId, newStatus, user.uid);
         if (result.success) {
             toast({ title: "Estado Actualizado", description: result.message });
-            setAppointments(prev => prev.map(apt => apt.id === appointmentId ? { ...apt, status: newStatus } : apt));
+            onAppointmentDeleted(appointmentId); // Re-fetch all to get fresh data
         } else {
             toast({ title: "Error al Actualizar", description: result.error, variant: "destructive" });
         }
@@ -125,7 +137,7 @@ function PatientAppointments({ patientId, onAppointmentDeleted }: { patientId: s
         <li key={apt.id} className="p-3 border rounded-md hover:bg-muted/50">
           <div className="flex justify-between items-start">
             <div>
-              <p className="font-semibold text-primary">{apt.service}</p>
+              <p className="font-semibold text-primary flex items-center">{apt.service} <ReminderStatusIndicator appointment={apt} /></p>
               <p className="text-sm">{format(new Date(apt.startDateTime), "PPP 'a las' p", { locale: es })}</p>
               <p className="text-xs text-muted-foreground">Doctor: {apt.staffName || 'No asignado'}</p>
             </div>
@@ -182,9 +194,12 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
   const { user } = useAuth();
   const { toast } = useToast();
   const [patient, setPatient] = useState<PatientClient | null>(null);
+  const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
   const [doctors, setDoctors] = useState<DoctorClient[]>([]);
   const [services, setServices] = useState<ServiceClient[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isAppointmentsLoading, setIsAppointmentsLoading] = useState(true);
+  const [appointmentsError, setAppointmentsError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -196,7 +211,19 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     attendingDoctorId: null,
     attendingDoctorName: null,
   });
-  const [appointmentsKey, setAppointmentsKey] = useState(Date.now());
+
+  const fetchAppointments = React.useCallback(async () => {
+    if (!user?.uid) return;
+      setIsAppointmentsLoading(true);
+      setAppointmentsError(null);
+      const result = await getAppointmentsByPatientAction(id, user.uid);
+      if (result.success && result.appointments) {
+        setAppointments(result.appointments);
+      } else {
+        setAppointmentsError(result.error || "Error al cargar las citas.");
+      }
+      setIsAppointmentsLoading(false);
+  }, [id, user?.uid]);
 
 
   useEffect(() => {
@@ -242,7 +269,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
       }
     }
     fetchData();
-  }, [id, user, toast]);
+    fetchAppointments();
+  }, [id, user, toast, fetchAppointments]);
 
   const handleSaveChanges = async () => {
     if (!user?.uid || !patient) return;
@@ -416,9 +444,11 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
 
             <TabsContent value="appointments">
                  <PatientAppointments 
-                   key={appointmentsKey} 
                    patientId={patient.id} 
-                   onAppointmentDeleted={() => setAppointmentsKey(Date.now())} 
+                   onAppointmentDeleted={fetchAppointments} 
+                   appointments={appointments}
+                   isLoading={isAppointmentsLoading}
+                   error={appointmentsError}
                  />
             </TabsContent>
 
@@ -451,3 +481,4 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     </div>
   );
 }
+
