@@ -229,19 +229,35 @@ interface UpdateProfileResult {
   errorDetails?: z.ZodIssue[];
 }
 
-export async function updateClinicProfileInfoAction(profile: Partial<ClinicProfile>, callingUserId: string): Promise<UpdateProfileResult> {
+export async function updateClinicProfileInfoAction(profileChanges: Partial<ClinicProfile>, callingUserId: string): Promise<UpdateProfileResult> {
     if (!callingUserId) {
         return { success: false, error: "Usuario no autenticado." };
     }
-    const validation = ClinicProfileUpdateSchema.partial().safeParse(profile);
-    if (!validation.success) {
-        return { success: false, error: "Datos del perfil inválidos.", errorDetails: validation.error.issues };
-    }
     
     const adminId = callingUserId;
+
     try {
-        await updateUserProfileService(adminId, { clinicProfile: validation.data });
+        // 1. Get the current, complete user profile
+        const userProfile = await getUserProfile(adminId);
+        if (!userProfile) {
+            return { success: false, error: "Perfil de usuario no encontrado." };
+        }
+
+        // 2. Merge the existing clinicProfile with the new changes
+        const existingClinicProfile = userProfile.clinicProfile || {};
+        const mergedProfile = { ...existingClinicProfile, ...profileChanges };
+
+        // 3. Validate the complete, merged profile data
+        const validation = ClinicProfileUpdateSchema.partial().safeParse(mergedProfile);
+        if (!validation.success) {
+            return { success: false, error: "Datos del perfil inválidos.", errorDetails: validation.error.issues };
+        }
+
+        // 4. Save the complete, merged object back to Firestore
+        await updateUserProfileService(adminId, { clinicProfile: mergedProfile });
+        
         return { success: true };
+        
     } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "Error desconocido al actualizar el perfil.";
         return { success: false, error: errorMessage };
