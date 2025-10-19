@@ -284,16 +284,21 @@ export async function getAppointmentsByDayAction(
     const startDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);
     const endDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59, 999);
 
-    const appointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
+    const allAppointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
     
-    if (appointments.length === 0) {
+    // Filter for appointments that are actually "blocking" a slot
+    const activeAppointments = allAppointments.filter(apt => 
+        apt.status === 'scheduled' || apt.status === 'confirmed'
+    );
+
+    if (activeAppointments.length === 0) {
         return { success: true, appointments: [] };
     }
 
-    const appointmentIds = appointments.map(a => a.id);
+    const appointmentIds = activeAppointments.map(a => a.id);
     const reminderStatuses = await getOutgoingMessagesForAppointments(userProfile.clinicId, appointmentIds);
 
-    const appointmentsWithStatus: AppointmentClient[] = appointments.map(apt => ({
+    const appointmentsWithStatus: AppointmentClient[] = activeAppointments.map(apt => ({
         ...apt,
         reminderStatus: reminderStatuses[apt.id] || 'none'
     }));
