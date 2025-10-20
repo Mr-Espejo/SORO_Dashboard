@@ -202,7 +202,11 @@ export default function NewAppointmentPage() {
     const proposedStart = setMinutes(setHours(startOfDay(selectedDate), hours), minutes);
     const proposedEnd = addMinutes(proposedStart, parseInt(selectedDuration, 10));
 
-    const doctorAppointments = bookedAppointments.filter(apt => apt.staffId === selectedDoctorId);
+    // Consider only active appointments for blocking slots
+    const doctorAppointments = bookedAppointments.filter(apt => 
+        apt.staffId === selectedDoctorId && 
+        (apt.status === 'scheduled' || apt.status === 'confirmed')
+    );
     
     for (const booking of doctorAppointments) {
       const bookingStart = parseISO(booking.startDateTime);
