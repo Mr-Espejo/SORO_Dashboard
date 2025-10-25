@@ -189,7 +189,7 @@ function PatientAppointments({ patientId, onAppointmentChange, appointments, isL
   );
 }
 
-function ConversationHistory({ patientPhone, userId }: { patientPhone: string, userId: string }) {
+function ConversationHistory({ patientId, userId }: { patientId: string, userId: string }) {
     const [history, setHistory] = useState<BotConversationClient['history'] | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -199,7 +199,7 @@ function ConversationHistory({ patientPhone, userId }: { patientPhone: string, u
             if (!userId) return;
             setIsLoading(true);
             setError(null);
-            const result = await getConversationHistoryAction(patientPhone, userId);
+            const result = await getConversationHistoryAction(patientId, userId);
             if (result.success && result.history) {
                 setHistory(result.history);
             } else {
@@ -208,7 +208,7 @@ function ConversationHistory({ patientPhone, userId }: { patientPhone: string, u
             setIsLoading(false);
         }
         fetchHistory();
-    }, [patientPhone, userId]);
+    }, [patientId, userId]);
     
     if (isLoading) {
         return (
@@ -439,10 +439,10 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             </TabsList>
             
             <TabsContent value="conversation-history">
-               {user && patient.contact?.phone ? (
-                  <ConversationHistory patientPhone={patient.contact.phone} userId={user.uid} />
+               {user && patient.id ? (
+                  <ConversationHistory patientId={patient.id} userId={user.uid} />
                 ) : (
-                  <p className="text-muted-foreground p-4 text-center">El paciente no tiene un número de teléfono registrado para mostrar el historial.</p>
+                  <p className="text-muted-foreground p-4 text-center">No se puede cargar el historial sin la información del paciente.</p>
                 )}
             </TabsContent>
             

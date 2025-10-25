@@ -94,12 +94,12 @@ interface GetHistoryResult {
   error?: string;
 }
 
-export async function getConversationHistoryAction(patientPhone: string, callingUserId: string): Promise<GetHistoryResult> {
+export async function getConversationHistoryAction(patientId: string, callingUserId: string): Promise<GetHistoryResult> {
     if (!callingUserId) {
         return { success: false, error: "Usuario no autenticado." };
     }
-     if (!patientPhone) {
-        return { success: false, error: "Número de teléfono del paciente no proporcionado." };
+     if (!patientId) {
+        return { success: false, error: "ID de paciente no proporcionado." };
     }
 
     try {
@@ -108,7 +108,7 @@ export async function getConversationHistoryAction(patientPhone: string, calling
             return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
         }
 
-        const conversation = await getConversationHistoryService(userProfile.clinicId, patientPhone);
+        const conversation = await getConversationHistoryService(userProfile.clinicId, patientId);
         
         if (conversation) {
             return { success: true, history: conversation.history };
