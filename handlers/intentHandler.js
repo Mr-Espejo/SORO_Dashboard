@@ -118,7 +118,7 @@ async function handleIntent(clinicId, msg, intent, templates, clinicProfile, con
             
             if (upcomingAppointments.length === 0) {
                 responseMessage = responses.managing.noUpcomingAppointments;
-                await updateConversationState(clinicId, userPhone, 'idle', messageEntry, currentPatientId, currentPatientName, {}, patientData);
+                await updateConversationState(clinicId, userPhone, 'idle', { sender: 'bot', message: responseMessage }, currentPatientId, currentPatientName, {}, patientData);
             } else {
                 const managementAppointmentData = { 
                     upcomingAppointments: upcomingAppointments.map(apt => ({ 

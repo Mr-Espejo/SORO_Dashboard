@@ -4,10 +4,11 @@ const { db, FieldValue, Timestamp } = require('../config/firebase');
 const CONVERSATION_TTL_HOURS = 1; // Time-to-live for a conversation state in hours
 
 /**
- * Gets the current conversation state for a user.
+ * Gets the current conversation state for a user. If it's expired, it resets the state to 'idle'
+ * but keeps the history, instead of deleting the document.
  * @param {string} clinicId - The clinic ID.
  * @param {string} userPhone - The user's phone number.
- * @returns {Promise<Object|null>} The conversation state or null if not found/expired.
+ * @returns {Promise<Object|null>} The conversation state or a new initial state.
  */
 async function getConversationState(clinicId, userPhone) {
     const docId = `${clinicId}_${userPhone}`;
@@ -16,7 +17,7 @@ async function getConversationState(clinicId, userPhone) {
     try {
         const doc = await conversationRef.get();
         if (!doc.exists) {
-            return null;
+            return null; // No conversation has ever existed for this user.
         }
 
         const conversation = doc.data();
@@ -24,9 +25,17 @@ async function getConversationState(clinicId, userPhone) {
         const now = new Date();
         const hoursDiff = (now - lastUpdate) / (1000 * 60 * 60);
         
+        // If TTL is exceeded, don't delete. Reset the state to 'idle' for a new flow to start.
+        // The history is preserved.
         if (hoursDiff > CONVERSATION_TTL_HOURS) {
-            await deleteConversationState(clinicId, userPhone);
-            return null;
+            console.log(`(conversationService) Conversation for ${userPhone} expired. Resetting state to idle.`);
+            const updatedConversation = { 
+                ...conversation, 
+                state: 'idle', 
+                appointmentData: {} // Clear any pending appointment data
+            };
+            // We don't need to write it back here, the next `updateConversationState` will handle it.
+            return updatedConversation;
         }
 
         return conversation;
@@ -38,7 +47,8 @@ async function getConversationState(clinicId, userPhone) {
 }
 
 /**
- * Updates or creates a conversation state.
+ * Updates or creates a conversation state. This function now handles the accumulation
+ * of history across multiple interactions.
  * @param {string} clinicId - The clinic ID.
  * @param {string} userPhone - The user's phone number.
  * @param {string} state - The new state of the conversation.
@@ -55,6 +65,7 @@ async function updateConversationState(clinicId, userPhone, state, messageEntry,
     const now = Timestamp.now();
     const historyEntry = { ...messageEntry, timestamp: now };
     
+    // Base data that is always updated
     const conversationData = {
         clinicId,
         patientId,
@@ -66,18 +77,21 @@ async function updateConversationState(clinicId, userPhone, state, messageEntry,
         lastMessageTimestamp: now,
     };
     
-    // Only include appointmentData if it's not empty, to avoid overwriting with {}
-    if (Object.keys(appointmentData).length > 0) {
+    // Conditionally merge appointment and patient data to avoid overwriting.
+    // If the new state is 'idle', we clear the appointmentData.
+    if (state === 'idle') {
+        conversationData.appointmentData = {};
+    } else if (Object.keys(appointmentData).length > 0) {
         conversationData.appointmentData = appointmentData;
     }
     
-    // Always merge patientData to keep it updated
     if (Object.keys(patientData).length > 0) {
         conversationData.patientData = patientData;
     }
 
-
     try {
+        // Using set with merge:true will create the document if it doesn't exist,
+        // or update it if it does. `arrayUnion` ensures history is appended.
         await conversationRef.set(conversationData, { merge: true });
     } catch (error) {
         console.error(`Error updating conversation state for ${userPhone}:`, error);
@@ -85,7 +99,8 @@ async function updateConversationState(clinicId, userPhone, state, messageEntry,
 }
 
 /**
- * Deletes a conversation state.
+ * Deletes a conversation state. This function is kept for potential future administrative
+ * purposes but is no longer called in the main conversation flow.
  * @param {string} clinicId - The clinic ID.
  * @param {string} userPhone - The user's phone number.
  */
@@ -93,6 +108,7 @@ async function deleteConversationState(clinicId, userPhone) {
     const docId = `${clinicId}_${userPhone}`;
     const conversationRef = db.collection('botConversations').doc(docId);
     try {
+        console.warn(`(conversationService) [Admin Action] Deleting conversation history for ${userPhone}.`);
         await conversationRef.delete();
     } catch (error) {
         console.error(`Error deleting conversation state for ${userPhone}:`, error);
