@@ -342,7 +342,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
         <div className="flex items-center space-x-4">
           <Avatar className="h-16 w-16">
             <AvatarImage src={`https://placehold.co/100x100.png?text=${patient.firstName.substring(0,1)}`} alt={patient.firstName} data-ai-hint="avatar perfil" />
@@ -350,14 +350,21 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
           </Avatar>
           <div>
             <h2 className="text-2xl font-semibold font-headline">{patient.firstName} {patient.lastName}</h2>
-            <p className="text-muted-foreground">{patient.contact?.email} &bull; {patient.contact?.phone}</p>
+            <p className="text-muted-foreground break-all">{patient.contact?.email} &bull; {patient.contact?.phone}</p>
           </div>
         </div>
-        <Button variant="outline" asChild>
-          <Link href={`/dashboard/patients/${patient.id}/edit`}>
-            <Pencil className="mr-2 h-4 w-4" /> Editar Paciente
-          </Link>
-        </Button>
+        <div className="flex gap-2">
+            <Button variant="outline" asChild>
+              <Link href={`/dashboard/patients/${patient.id}/edit`}>
+                <Pencil className="mr-2 h-4 w-4" /> Editar Paciente
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+                <Link href="/dashboard/patients">
+                    <ArrowLeft className="mr-2 h-4 w-4" /> Volver
+                </Link>
+            </Button>
+        </div>
       </div>
 
       <Card className="shadow-lg">
@@ -367,7 +374,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="clinical-history">
-            <TabsList className="grid w-full grid-cols-4 mb-4">
+            <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 mb-4">
               <TabsTrigger value="clinical-history"><Stethoscope className="mr-2 h-4 w-4 inline-block" />Historial Clínico</TabsTrigger>
               <TabsTrigger value="active-treatment"><HeartPulse className="mr-2 h-4 w-4 inline-block" />Tratamiento Activo</TabsTrigger>
               <TabsTrigger value="appointments"><CalendarClock className="mr-2 h-4 w-4 inline-block" />Citas</TabsTrigger>
@@ -481,4 +488,3 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     </div>
   );
 }
-
