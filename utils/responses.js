@@ -6,7 +6,7 @@ const responses = {
         greeting: (templates, patientName, clinicName) => {
             let message = templates.greeting
               ? templates.greeting.replace('{paciente}', patientName).replace('{clinica}', clinicName)
-              : `¡Hola, ${patientName || 'qué tal'}! Soy SORO™, tu asistente virtual de ${clinicName}. Estoy aquí para ayudarte. 😄`;
+              : `¡Hola, ${patientName || 'qué tal'}! Soy tu asistente virtual de ${clinicName}. Estoy aquí para ayudarte. 😄`;
             message += "\n\nEscribe *'menu'* en cualquier momento para ver las opciones principales.";
             return message;
         },
@@ -17,7 +17,7 @@ const responses = {
         escalateToAgent: "¡Entendido! Para darte la mejor respuesta, he notificado a un miembro de nuestro equipo. En breve se pondrán en contacto contigo por este medio. 👩‍⚕️👨‍⚕️"
     },
     commands: {
-        menu: (clinicName) => `👋 ¡Hola! Soy SORO™, tu asistente virtual de ${clinicName || 'la clínica'}.
+        menu: (clinicName) => `👋 ¡Hola! Soy tu asistente virtual de ${clinicName || 'la clínica'}.
 Estoy aquí para ayudarte a mantener tu sonrisa al día 😄
 
 ¿Qué deseas hacer hoy?
