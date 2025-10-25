@@ -434,7 +434,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             <TabsList className="grid w-full grid-cols-1 md:grid-cols-4 mb-4 gap-1 h-auto">
               <TabsTrigger value="appointments"><CalendarClock className="mr-2 h-4 w-4 inline-block" />Citas</TabsTrigger>
               <TabsTrigger value="active-treatment"><HeartPulse className="mr-2 h-4 w-4 inline-block" />Tratamiento Activo</TabsTrigger>
-              <TabsTrigger value="conversation-history"><MessageSquare className="mr-2 h-4 w-4 inline-block" />Historial de Conversación</TabsTrigger>
+              <TabsTrigger value="conversation-history"><MessageSquare className="mr-2 h-4 w-4 inline-block" />Conversaciones</TabsTrigger>
               <TabsTrigger value="notes"><FileText className="mr-2 h-4 w-4 inline-block" />Notas</TabsTrigger>
             </TabsList>
             
@@ -549,3 +549,5 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     </div>
   );
 }
+
+    
