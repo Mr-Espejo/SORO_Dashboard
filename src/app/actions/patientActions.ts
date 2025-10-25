@@ -12,9 +12,11 @@ import {
     getPatient as getPatientService,
     updatePatient as updatePatientService,
     deletePatient as deletePatientService,
+    getAppointmentsByPatient,
 } from '@/services/firestoreService';
-import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput } from '@/types/firestore';
+import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
+import { differenceInDays } from 'date-fns';
 
 const PatientCreateInputSchemaClient = z.object({
   firstName: z.string().min(1, "El nombre es requerido."),
@@ -338,4 +340,81 @@ export async function deletePatientAction(
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al eliminar el paciente.";
     return { success: false, error: errorMessage };
   }
+}
+
+// --- PATIENT STATUS ACTION ---
+interface GetPatientsWithStatusResult {
+    success: boolean;
+    patients?: PatientClient[];
+    error?: string;
+}
+
+export async function getPatientsWithStatusAction(callingUserId: string): Promise<GetPatientsWithStatusResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+
+        const allPatients = await getPatientsByClinicService(userProfile.clinicId);
+        const patientsWithStatus: PatientClient[] = [];
+
+        for (const patient of allPatients) {
+            const appointments = await getAppointmentsByPatient(userProfile.clinicId, patient.id);
+            const now = new Date();
+
+            const upcomingAppointments = appointments.filter(a => new Date(a.startDateTime) > now);
+            const pastAppointments = appointments.filter(a => new Date(a.startDateTime) <= now);
+            
+            const lastCompletedAppointment = pastAppointments
+                .filter(a => a.status === 'completed')
+                .sort((a, b) => new Date(b.startDateTime).getTime() - new Date(a.startDateTime).getTime())[0];
+            
+            const nextScheduledAppointment = upcomingAppointments
+                .filter(a => a.status === 'scheduled' || a.status === 'confirmed')
+                .sort((a, b) => new Date(a.startDateTime).getTime() - new Date(b.startDateTime).getTime())[0];
+
+            let status: PatientStatus = 'en_ruta'; // Default status
+            let daysSinceLastAppointment = -1;
+
+            if (patient.activeTreatment?.isActive === false) {
+                 status = 'completado';
+            } else if (nextScheduledAppointment?.status === 'scheduled') {
+                status = 'por_confirmar';
+            } else if (lastCompletedAppointment) {
+                daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
+                if (daysSinceLastAppointment <= 45) {
+                    status = 'en_ruta';
+                } else if (daysSinceLastAppointment > 45 && daysSinceLastAppointment <= 90) {
+                    status = 'desfasado';
+                } else {
+                    status = 'en_riesgo';
+                }
+            } else {
+                // Paciente nuevo sin citas completadas pero con tratamiento activo
+                 status = 'en_riesgo'; // O un nuevo estado 'nuevo'
+                 daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
+            }
+
+            patientsWithStatus.push({
+                ...patient,
+                status,
+                lastAppointmentDate: lastCompletedAppointment?.startDateTime || null,
+                nextAppointmentDate: nextScheduledAppointment?.startDateTime || null,
+                // Add a temporary field for display, not part of the core type
+                daysSinceLastAppointment: daysSinceLastAppointment >= 0 ? daysSinceLastAppointment : null
+            } as PatientClient & { daysSinceLastAppointment: number | null });
+        }
+
+        return { success: true, patients: patientsWithStatus };
+
+    } catch (error) {
+        console.error("Error en getPatientsWithStatusAction:", error);
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al clasificar pacientes.";
+        return { success: false, error: errorMessage };
+    }
 }

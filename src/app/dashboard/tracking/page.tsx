@@ -1,35 +1,22 @@
 
+
 "use client";
 
-import React from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, User, Calendar, MoreHorizontal, Clock, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle } from 'lucide-react';
+import { ClipboardList, User, Calendar, MoreHorizontal, Clock, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle, Loader2 } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { useAuth } from '@/contexts/AuthContext';
+import type { PatientClient, PatientStatus } from '@/types/firestore';
+import { getPatientsWithStatusAction } from '@/app/actions/patientActions';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 
-// --- Tipos de Datos (Simulados por ahora) ---
-type PatientStatus = 'por_confirmar' | 'en_ruta' | 'desfasado' | 'en_riesgo' | 'completado';
-
-interface MockPatient {
-  id: string;
-  name: string;
-  status: PatientStatus;
-  lastAppointment: string; // ISO date string
-  daysSinceLastAppointment: number;
-  nextAppointment?: string | null; // ISO date string
-  activeTreatment: string;
+// --- Tipos de Datos y Configuración ---
+interface PatientWithTracking extends PatientClient {
+  daysSinceLastAppointment: number | null;
 }
-
-// --- Datos de Ejemplo ---
-const mockPatients: MockPatient[] = [
-  { id: '1', name: 'Ana García', status: 'por_confirmar', lastAppointment: '2024-07-15T10:00:00.000Z', daysSinceLastAppointment: 10, nextAppointment: '2024-08-10T11:00:00.000Z', activeTreatment: 'Ortodoncia' },
-  { id: '2', name: 'Luis Pérez', status: 'en_ruta', lastAppointment: '2024-07-20T14:00:00.000Z', daysSinceLastAppointment: 5, activeTreatment: 'Limpieza Dental' },
-  { id: '3', name: 'Sofía Martínez', status: 'desfasado', lastAppointment: '2024-06-10T09:00:00.000Z', daysSinceLastAppointment: 45, activeTreatment: 'Blanqueamiento' },
-  { id: '4', name: 'Carlos Rodríguez', status: 'en_riesgo', lastAppointment: '2024-04-05T16:00:00.000Z', daysSinceLastAppointment: 110, activeTreatment: 'Implante' },
-  { id: '5', name: 'Elena Gómez', status: 'completado', lastAppointment: '2024-07-01T12:00:00.000Z', daysSinceLastAppointment: 24, activeTreatment: 'Endodoncia' },
-  { id: '6', name: 'Juan Hernández', status: 'en_ruta', lastAppointment: '2024-07-22T11:30:00.000Z', daysSinceLastAppointment: 3, activeTreatment: 'Ortodoncia' },
-];
 
 const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode; color: string; }> = {
     por_confirmar: { title: "Por Confirmar", icon: <Circle className="h-4 w-4 text-blue-500" />, color: "border-blue-500" },
@@ -40,19 +27,19 @@ const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode
 };
 
 // --- Componente de Tarjeta de Paciente ---
-function PatientCard({ patient }: { patient: MockPatient }) {
+function PatientCard({ patient }: { patient: PatientWithTracking }) {
     return (
         <Card className="mb-4 shadow-sm hover:shadow-md transition-shadow">
             <CardHeader className="p-4">
                 <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
                          <Avatar className="h-10 w-10">
-                            <AvatarImage src={`https://placehold.co/40x40.png?text=${patient.name.substring(0,1)}`} alt={patient.name} data-ai-hint="avatar perfil" />
-                            <AvatarFallback>{patient.name.substring(0, 2).toUpperCase()}</AvatarFallback>
+                            <AvatarImage src={patient.photoURL || `https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}`} alt={patient.firstName} data-ai-hint="avatar perfil" />
+                            <AvatarFallback>{patient.firstName.substring(0, 2).toUpperCase()}</AvatarFallback>
                         </Avatar>
                         <div>
-                            <CardTitle className="text-base">{patient.name}</CardTitle>
-                            <CardDescription className="text-xs">{patient.activeTreatment}</CardDescription>
+                            <CardTitle className="text-base">{patient.firstName} {patient.lastName}</CardTitle>
+                            <CardDescription className="text-xs">{patient.activeTreatment?.serviceName || 'N/A'}</CardDescription>
                         </div>
                     </div>
                     <Button variant="ghost" size="icon" className="h-6 w-6">
@@ -63,18 +50,20 @@ function PatientCard({ patient }: { patient: MockPatient }) {
             <CardContent className="p-4 space-y-3 text-sm">
                 <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Última cita:</span>
-                    <span className="font-medium">{new Date(patient.lastAppointment).toLocaleDateString()}</span>
+                    <span className="font-medium">{patient.lastAppointmentDate ? new Date(patient.lastAppointmentDate).toLocaleDateString() : 'N/A'}</span>
                 </div>
                  <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Días desde últ. cita:</span>
-                    <Badge variant={
-                        patient.daysSinceLastAppointment > 90 ? "destructive" :
-                        patient.daysSinceLastAppointment > 30 ? "secondary" : "default"
-                    }>{patient.daysSinceLastAppointment} días</Badge>
+                    {patient.daysSinceLastAppointment !== null ? (
+                      <Badge variant={
+                          patient.daysSinceLastAppointment > 90 ? "destructive" :
+                          patient.daysSinceLastAppointment > 45 ? "secondary" : "default"
+                      }>{patient.daysSinceLastAppointment} días</Badge>
+                    ) : <Badge variant="outline">N/A</Badge>}
                 </div>
                 <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Próxima cita:</span>
-                     <span className="font-medium">{patient.nextAppointment ? new Date(patient.nextAppointment).toLocaleDateString() : 'No agendada'}</span>
+                     <span className="font-medium">{patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}</span>
                 </div>
             </CardContent>
             <CardFooter className="p-2 bg-muted/50 grid grid-cols-2 gap-1">
@@ -90,7 +79,7 @@ function PatientCard({ patient }: { patient: MockPatient }) {
 }
 
 // --- Componente de Columna del Tablero ---
-function BoardColumn({ status, patients }: { status: PatientStatus; patients: MockPatient[] }) {
+function BoardColumn({ status, patients }: { status: PatientStatus; patients: PatientWithTracking[] }) {
     const config = statusConfig[status];
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
@@ -113,6 +102,47 @@ function BoardColumn({ status, patients }: { status: PatientStatus; patients: Mo
 
 // --- Página Principal ---
 export default function PatientTrackingPage() {
+  const { user } = useAuth();
+  const [patients, setPatients] = useState<PatientWithTracking[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function loadPatients() {
+      if (!user?.uid) {
+        setError("Usuario no autenticado.");
+        setIsLoading(false);
+        return;
+      }
+      setIsLoading(true);
+      setError(null);
+      try {
+        const result = await getPatientsWithStatusAction(user.uid);
+        if (result.success && result.patients) {
+          setPatients(result.patients as PatientWithTracking[]);
+        } else {
+          setError(result.error || "Error desconocido al cargar pacientes.");
+        }
+      } catch (err) {
+        setError("Error de red al conectar con el servidor.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadPatients();
+  }, [user]);
+
+  const classifiedPatients = useMemo(() => {
+    const columns: Record<PatientStatus, PatientWithTracking[]> = {
+      por_confirmar: [], en_ruta: [], desfasado: [], en_riesgo: [], completado: []
+    };
+    patients.forEach(p => {
+      if (p.status && columns[p.status]) {
+        columns[p.status].push(p);
+      }
+    });
+    return columns;
+  }, [patients]);
   
   return (
     <div className="space-y-6 h-full flex flex-col">
@@ -126,20 +156,31 @@ export default function PatientTrackingPage() {
         </p>
       </div>
 
-      <div className="flex-grow overflow-x-auto pb-4">
-        <div className="flex gap-6">
-            {(Object.keys(statusConfig) as PatientStatus[]).map(status => (
-                <BoardColumn 
-                    key={status} 
-                    status={status} 
-                    patients={mockPatients.filter(p => p.status === status)}
-                />
-            ))}
+      {isLoading ? (
+        <div className="flex-grow flex items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            <p className="ml-3 text-lg">Clasificando pacientes...</p>
         </div>
-      </div>
+      ) : error ? (
+        <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Error al Cargar el Tablero</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      ) : (
+        <div className="flex-grow overflow-x-auto pb-4">
+          <div className="flex gap-6">
+              {(Object.keys(statusConfig) as PatientStatus[]).map(status => (
+                  <BoardColumn 
+                      key={status} 
+                      status={status} 
+                      patients={classifiedPatients[status]}
+                  />
+              ))}
+          </div>
+        </div>
+      )}
       
     </div>
   );
 }
-
-    

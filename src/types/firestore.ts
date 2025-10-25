@@ -401,5 +401,3 @@ export interface OutgoingMessage {
     createdAt: Timestamp;
     appointmentId: string;
 }
-
-    
