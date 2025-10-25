@@ -30,6 +30,7 @@ import {
   Loader2,
   FileText,
   Sparkles,
+  ClipboardList,
 } from 'lucide-react';
 import { DashboardNavLink } from './DashboardNavLink';
 import { usePathname, useRouter } from 'next/navigation';
@@ -43,6 +44,7 @@ const navItems = [
   { href: "/dashboard", label: "Panel Principal", icon: <LayoutDashboard />, tooltip: "Panel Principal" },
   { href: "/dashboard/appointments", label: "Citas", icon: <CalendarDays />, tooltip: "Citas" },
   { href: "/dashboard/patients", label: "Pacientes", icon: <Users />, tooltip: "Pacientes" },
+  { href: "/dashboard/tracking", label: "Seguimiento", icon: <ClipboardList />, tooltip: "Seguimiento de Pacientes" },
   { href: "/dashboard/pending", label: "Pendientes", icon: <MessageSquare />, tooltip: "Conversaciones Pendientes" },
   { href: "/dashboard/chatbot", label: "Whatsapp IA", icon: <Bot />, tooltip: "Whatsapp IA" },
   { href: "/dashboard/faq", label: "Plantillas", icon: <FileText />, tooltip: "Plantillas de Mensajes" },
@@ -166,3 +168,5 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     </SidebarProvider>
   );
 }
+
+    

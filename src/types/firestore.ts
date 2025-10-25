@@ -4,6 +4,10 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
 
+// --- NEW: Patient Status for Tracking Board ---
+export type PatientStatus = 'por_confirmar' | 'en_ruta' | 'desfasado' | 'en_riesgo' | 'completado';
+
+
 export interface TimeSlot {
   start: string; // "HH:mm"
   end: string;   // "HH:mm"
@@ -127,19 +131,24 @@ export interface Patient {
   };
   medicalHistorySummary?: string | null;
   activeTreatment?: ActiveTreatment;
+  status?: PatientStatus; // <-- NEW
+  lastAppointmentDate?: Timestamp | null; // <-- NEW
+  nextAppointmentDate?: Timestamp | null; // <-- NEW
   createdAt: Timestamp;
   updatedAt: Timestamp;
   createdBy: string; // UID del usuario que creó/registró al paciente
 }
 
-export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'createdAt' | 'updatedAt'> {
+export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'createdAt' | 'updatedAt' | 'lastAppointmentDate' | 'nextAppointmentDate'> {
   id: string; 
   dateOfBirth: string; // YYYY-MM-DD string
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
+  lastAppointmentDate?: string | null; // ISO string
+  nextAppointmentDate?: string | null; // ISO string
 }
 
-export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'activeTreatment'> & {
+export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'activeTreatment' | 'status' | 'lastAppointmentDate' | 'nextAppointmentDate'> & {
   dateOfBirth: string; 
 };
 
@@ -213,7 +222,7 @@ export interface KnowledgeBase {
 
 export interface KnowledgeBaseClient extends Omit<KnowledgeBase, 'lastUpdatedAt'> {
   id: string;
-  lastUpdatedAt: string; // ISO string
+  lastUpdatedAt: string;
 }
 
 export type MessageTemplateType = 'greeting' | 'confirmation' | 'reminder' | 'review';
@@ -393,3 +402,4 @@ export interface OutgoingMessage {
     appointmentId: string;
 }
 
+    
