@@ -745,12 +745,29 @@ export async function getPendingConversations(clinicId: string): Promise<BotConv
 
 export async function getConversationHistory(clinicId: string, userPhone: string): Promise<BotConversationClient | null> {
     if (!clinicId || !userPhone) return null;
-    const docId = `${clinicId}_${userPhone}`;
-    const docRef = doc(botConversationsCollection, docId);
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-        return toBotConversationClient({ id: docSnap.id, ...docSnap.data() } as BotConversation);
+
+    // Sanitize phone: remove +, spaces, etc.
+    const sanitizedPhone = userPhone.replace(/[\s+()-]/g, '');
+
+    // Attempt 1: Standard ID format
+    const docId1 = `${clinicId}_${sanitizedPhone}`;
+    const docRef1 = doc(botConversationsCollection, docId1);
+    const docSnap1 = await getDoc(docRef1);
+
+    if (docSnap1.exists()) {
+        return toBotConversationClient({ id: docSnap1.id, ...docSnap1.data() } as BotConversation);
     }
+
+    // Attempt 2: Prepend country code (e.g., '57' for Colombia) if not present
+    if (!sanitizedPhone.startsWith('57')) {
+        const docId2 = `${clinicId}_57${sanitizedPhone}`;
+        const docRef2 = doc(botConversationsCollection, docId2);
+        const docSnap2 = await getDoc(docRef2);
+        if (docSnap2.exists()) {
+            return toBotConversationClient({ id: docSnap2.id, ...docSnap2.data() } as BotConversation);
+        }
+    }
+    
     return null;
 }
 
