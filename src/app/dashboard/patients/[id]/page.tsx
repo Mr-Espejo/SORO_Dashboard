@@ -402,8 +402,8 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                             />
                         </div>
                         {activeTreatment.isActive && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                               <div className="space-y-2">
+                            <div className="flex flex-col md:flex-row gap-4">
+                               <div className="w-full space-y-2">
                                 <Label htmlFor="service-select">Servicio del Tratamiento</Label>
                                 <Select
                                     value={activeTreatment.serviceId || ''}
@@ -420,7 +420,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                                     </SelectContent>
                                 </Select>
                                </div>
-                               <div className="space-y-2">
+                               <div className="w-full space-y-2">
                                 <Label htmlFor="doctor-select">Doctor/a a Cargo</Label>
                                 <Select
                                     value={activeTreatment.attendingDoctorId || ''}
