@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { 
     getUserProfile, 
     getPendingConversations as getPendingConversationsService,
-    createManualReply
+    createManualReply,
+    getConversationHistory as getConversationHistoryService,
 } from '@/services/firestoreService';
 import type { BotConversationClient } from '@/types/firestore';
 
@@ -82,6 +83,41 @@ export async function sendManualReplyAction(
 
     } catch (error) {
         const errorMessage = error instanceof Error ? error.message : "Error desconocido al enviar la respuesta.";
+        return { success: false, error: errorMessage };
+    }
+}
+
+
+interface GetHistoryResult {
+  success: boolean;
+  history?: BotConversationClient['history'];
+  error?: string;
+}
+
+export async function getConversationHistoryAction(patientPhone: string, callingUserId: string): Promise<GetHistoryResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+     if (!patientPhone) {
+        return { success: false, error: "Número de teléfono del paciente no proporcionado." };
+    }
+
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+
+        const conversation = await getConversationHistoryService(userProfile.clinicId, patientPhone);
+        
+        if (conversation) {
+            return { success: true, history: conversation.history };
+        } else {
+            return { success: true, history: [] }; // No history found, but not an error
+        }
+
+    } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener el historial de conversación.";
         return { success: false, error: errorMessage };
     }
 }

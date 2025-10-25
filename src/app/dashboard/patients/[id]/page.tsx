@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban, HeartPulse } from "lucide-react";
+import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban, HeartPulse, MessageSquare } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,10 +19,11 @@ import { getPatientAction, updatePatientAction } from '@/app/actions/patientActi
 import { getDoctorsAction } from '@/app/actions/doctorActions';
 import { getServicesAction } from '@/app/actions/serviceActions';
 import { getAppointmentsByPatientAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
-import type { PatientClient, DoctorClient, ServiceClient, PatientUpdateInput, AppointmentClient, AppointmentStatus, ActiveTreatment, ReminderStatus } from '@/types/firestore';
+import { getConversationHistoryAction } from '@/app/actions/conversationActions';
+import type { PatientClient, DoctorClient, ServiceClient, PatientUpdateInput, AppointmentClient, AppointmentStatus, ActiveTreatment, ReminderStatus, BotConversationClient } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { format, isBefore, startOfTomorrow } from 'date-fns';
+import { format, isBefore, formatDistanceToNow } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -71,7 +72,7 @@ const ReminderStatusIndicator = ({ appointment }: { appointment: AppointmentClie
 };
 
 
-function PatientAppointments({ patientId, onAppointmentDeleted, appointments, isLoading, error }: { patientId: string, onAppointmentDeleted: (appointmentId: string) => void, appointments: AppointmentClient[], isLoading: boolean, error: string | null }) {
+function PatientAppointments({ patientId, onAppointmentChange, appointments, isLoading, error }: { patientId: string, onAppointmentChange: () => void, appointments: AppointmentClient[], isLoading: boolean, error: string | null }) {
   const { user } = useAuth();
   const { toast } = useToast();
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
@@ -84,7 +85,7 @@ function PatientAppointments({ patientId, onAppointmentDeleted, appointments, is
         const result = await deleteAppointmentAction(appointmentId, user.uid);
         if (result.success) {
             toast({ title: "Éxito", description: "Cita eliminada correctamente." });
-            onAppointmentDeleted(appointmentId);
+            onAppointmentChange();
         } else {
             toast({ title: "Error", description: result.error || "No se pudo eliminar la cita.", variant: "destructive" });
         }
@@ -102,7 +103,7 @@ function PatientAppointments({ patientId, onAppointmentDeleted, appointments, is
         const result = await updateAppointmentStatusAction(appointmentId, newStatus, user.uid);
         if (result.success) {
             toast({ title: "Estado Actualizado", description: result.message });
-            onAppointmentDeleted(appointmentId); // Re-fetch all to get fresh data
+            onAppointmentChange();
         } else {
             toast({ title: "Error al Actualizar", description: result.error, variant: "destructive" });
         }
@@ -186,6 +187,62 @@ function PatientAppointments({ patientId, onAppointmentDeleted, appointments, is
       ))}
     </ul>
   );
+}
+
+function ConversationHistory({ patientPhone, userId }: { patientPhone: string, userId: string }) {
+    const [history, setHistory] = useState<BotConversationClient['history'] | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        async function fetchHistory() {
+            if (!userId) return;
+            setIsLoading(true);
+            setError(null);
+            const result = await getConversationHistoryAction(patientPhone, userId);
+            if (result.success && result.history) {
+                setHistory(result.history);
+            } else {
+                setError(result.error || "No se pudo cargar el historial.");
+            }
+            setIsLoading(false);
+        }
+        fetchHistory();
+    }, [patientPhone, userId]);
+    
+    if (isLoading) {
+        return (
+          <div className="flex items-center justify-center p-4">
+            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            <p className="ml-2">Cargando historial...</p>
+          </div>
+        );
+    }
+  
+    if (error) {
+       return <p className="text-destructive p-4 text-center">{error}</p>;
+    }
+
+    if (!history || history.length === 0) {
+      return <p className="text-muted-foreground p-4 text-center">No hay historial de conversación disponible para este paciente.</p>;
+    }
+
+    return (
+        <div className="space-y-4 max-h-96 overflow-y-auto p-1">
+            {history.map((item, index) => (
+                <div key={index} className={cn("flex flex-col", item.sender === 'user' ? 'items-end' : 'items-start')}>
+                    <div className={cn("rounded-lg px-3 py-2 max-w-sm", 
+                        item.sender === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'
+                    )}>
+                        <p className="text-sm whitespace-pre-wrap">{item.message}</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                        {formatDistanceToNow(new Date(item.timestamp), { locale: es, addSuffix: true })}
+                    </p>
+                </div>
+            ))}
+        </div>
+    );
 }
 
 
@@ -373,16 +430,20 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
           <CardDescription>Fecha de Nacimiento: {patient.dateOfBirth}</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="clinical-history">
+          <Tabs defaultValue="conversation-history">
             <TabsList className="grid w-full grid-cols-1 md:grid-cols-4 mb-4 gap-1 h-auto">
-              <TabsTrigger value="clinical-history"><Stethoscope className="mr-2 h-4 w-4 inline-block" />Historial Clínico</TabsTrigger>
+              <TabsTrigger value="conversation-history"><MessageSquare className="mr-2 h-4 w-4 inline-block" />Historial de Conversación</TabsTrigger>
               <TabsTrigger value="active-treatment"><HeartPulse className="mr-2 h-4 w-4 inline-block" />Tratamiento Activo</TabsTrigger>
               <TabsTrigger value="appointments"><CalendarClock className="mr-2 h-4 w-4 inline-block" />Citas</TabsTrigger>
               <TabsTrigger value="notes"><FileText className="mr-2 h-4 w-4 inline-block" />Notas</TabsTrigger>
             </TabsList>
             
-            <TabsContent value="clinical-history">
-                <p className="text-muted-foreground p-4 text-center">Funcionalidad de historial clínico próximamente.</p>
+            <TabsContent value="conversation-history">
+               {user && patient.contact?.phone ? (
+                  <ConversationHistory patientPhone={patient.contact.phone} userId={user.uid} />
+                ) : (
+                  <p className="text-muted-foreground p-4 text-center">El paciente no tiene un número de teléfono registrado para mostrar el historial.</p>
+                )}
             </TabsContent>
             
             <TabsContent value="active-treatment">
@@ -452,7 +513,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
             <TabsContent value="appointments">
                  <PatientAppointments 
                    patientId={patient.id} 
-                   onAppointmentDeleted={fetchAppointments} 
+                   onAppointmentChange={fetchAppointments} 
                    appointments={appointments}
                    isLoading={isAppointmentsLoading}
                    error={appointmentsError}

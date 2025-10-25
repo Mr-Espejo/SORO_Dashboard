@@ -743,6 +743,17 @@ export async function getPendingConversations(clinicId: string): Promise<BotConv
     return snapshot.docs.map(doc => toBotConversationClient({ id: doc.id, ...doc.data() } as BotConversation));
 }
 
+export async function getConversationHistory(clinicId: string, userPhone: string): Promise<BotConversationClient | null> {
+    if (!clinicId || !userPhone) return null;
+    const docId = `${clinicId}_${userPhone}`;
+    const docRef = doc(botConversationsCollection, docId);
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists()) {
+        return toBotConversationClient({ id: docSnap.id, ...docSnap.data() } as BotConversation);
+    }
+    return null;
+}
+
 // --- Manual Reply Service ---
 const manualRepliesCollection = collection(db, 'manualReplies');
 
