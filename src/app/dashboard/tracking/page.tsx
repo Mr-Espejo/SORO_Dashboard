@@ -3,15 +3,18 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
+import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2 } from 'lucide-react';
+import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from '@/contexts/AuthContext';
 import type { PatientClient, PatientStatus } from '@/types/firestore';
-import { getPatientsWithStatusAction } from '@/app/actions/patientActions';
+import { getPatientsWithStatusAction, updatePatientAction } from '@/app/actions/patientActions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useToast } from '@/hooks/use-toast';
 
 // --- Tipos de Datos y Configuración ---
 interface PatientWithTracking extends PatientClient {
@@ -27,7 +30,37 @@ const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode
 };
 
 // --- Componente de Tarjeta de Paciente ---
-function PatientCard({ patient }: { patient: PatientWithTracking }) {
+function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUpdate: () => void }) {
+    const { user } = useAuth();
+    const { toast } = useToast();
+    const [isUpdating, setIsUpdating] = useState(false);
+
+    const handleMarkAsCompleted = async () => {
+        if (!user?.uid) return;
+        
+        setIsUpdating(true);
+        try {
+            const result = await updatePatientAction(patient.id, { activeTreatment: { isActive: false } }, user.uid);
+            if (result.success) {
+                toast({ title: 'Paciente Actualizado', description: `${patient.firstName} ha sido marcado como completado.` });
+                onUpdate(); // Trigger a re-fetch of all patients
+            } else {
+                toast({ title: 'Error', description: result.error, variant: 'destructive' });
+            }
+        } catch (e) {
+            toast({ title: 'Error Inesperado', variant: 'destructive' });
+        } finally {
+            setIsUpdating(false);
+        }
+    };
+    
+    const getWhatsAppLink = (message?: string) => {
+        const phone = patient.contact?.phone?.replace(/\s+/g, '');
+        if (!phone) return '#';
+        const encodedMessage = encodeURIComponent(message || '');
+        return `https://wa.me/${phone}?text=${encodedMessage}`;
+    };
+
     return (
         <Card className="mb-4 shadow-sm hover:shadow-md transition-shadow">
             <CardHeader className="p-4">
@@ -42,9 +75,37 @@ function PatientCard({ patient }: { patient: PatientWithTracking }) {
                             <CardDescription className="text-xs">{patient.activeTreatment?.serviceName || 'N/A'}</CardDescription>
                         </div>
                     </div>
-                    <Button variant="ghost" size="icon" className="h-6 w-6">
-                        <MoreHorizontal className="h-4 w-4" />
-                    </Button>
+                     <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="icon" className="h-6 w-6">
+                                <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem asChild>
+                                <Link href="/dashboard/appointments/new">
+                                    <CalendarPlus className="mr-2 h-4 w-4" />
+                                    <span>Registrar Cita</span>
+                                </Link>
+                            </DropdownMenuItem>
+                             <DropdownMenuItem asChild>
+                                <a href={getWhatsAppLink(`¡Hola ${patient.firstName}! Te recordamos agendar tu próxima cita de control en nuestra clínica.`)} target="_blank" rel="noopener noreferrer">
+                                   <MessageSquare className="mr-2 h-4 w-4"/> 
+                                   <span>Enviar Recordatorio</span>
+                                </a>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem asChild>
+                                <a href={getWhatsAppLink()} target="_blank" rel="noopener noreferrer">
+                                    <Phone className="mr-2 h-4 w-4" />
+                                    <span>Contactar</span>
+                                </a>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={handleMarkAsCompleted} disabled={isUpdating}>
+                                {isUpdating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-4 w-4" />}
+                                <span>Marcar Completado</span>
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             </CardHeader>
             <CardContent className="p-4 space-y-3 text-sm">
@@ -66,20 +127,12 @@ function PatientCard({ patient }: { patient: PatientWithTracking }) {
                      <span className="font-medium">{patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}</span>
                 </div>
             </CardContent>
-            <CardFooter className="p-2 bg-muted/50 grid grid-cols-2 gap-1">
-                <Button variant="ghost" size="sm" className="h-8 text-xs w-full">
-                    <MessageSquare className="mr-1 h-3 w-3"/> Recordatorio
-                </Button>
-                 <Button variant="ghost" size="sm" className="h-8 text-xs w-full">
-                    <Phone className="mr-1 h-3 w-3"/> Contactar
-                </Button>
-            </CardFooter>
         </Card>
     );
 }
 
 // --- Componente de Columna del Tablero ---
-function BoardColumn({ status, patients }: { status: PatientStatus; patients: PatientWithTracking[] }) {
+function BoardColumn({ status, patients, onUpdate }: { status: PatientStatus; patients: PatientWithTracking[]; onUpdate: () => void; }) {
     const config = statusConfig[status];
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
@@ -88,7 +141,7 @@ function BoardColumn({ status, patients }: { status: PatientStatus; patients: Pa
             </h3>
             <div className="mt-4 space-y-4 overflow-y-auto h-[calc(100vh-250px)] p-1">
                 {patients.length > 0 ? (
-                    patients.map(p => <PatientCard key={p.id} patient={p} />)
+                    patients.map(p => <PatientCard key={p.id} patient={p} onUpdate={onUpdate} />)
                 ) : (
                     <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground p-4">
                         <ClipboardList className="h-8 w-8 mb-2" />
@@ -107,8 +160,7 @@ export default function PatientTrackingPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadPatients() {
+  const loadPatients = React.useCallback(async () => {
       if (!user?.uid) {
         setError("Usuario no autenticado.");
         setIsLoading(false);
@@ -128,9 +180,11 @@ export default function PatientTrackingPage() {
       } finally {
         setIsLoading(false);
       }
-    }
-    loadPatients();
   }, [user]);
+  
+  useEffect(() => {
+    loadPatients();
+  }, [loadPatients]);
 
   const classifiedPatients = useMemo(() => {
     const columns: Record<PatientStatus, PatientWithTracking[]> = {
@@ -175,6 +229,7 @@ export default function PatientTrackingPage() {
                       key={status} 
                       status={status} 
                       patients={classifiedPatients[status]}
+                      onUpdate={loadPatients}
                   />
               ))}
           </div>
