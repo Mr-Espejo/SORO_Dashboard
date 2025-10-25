@@ -9,8 +9,14 @@ export interface TimeSlot {
   end: string;   // "HH:mm"
 }
 
+export type RecurrenceType = 'weekly' | 'monthly';
+
 export interface DayHours {
   active: boolean;
+  recurrence: {
+    type: RecurrenceType;
+    weeksOfMonth?: number[]; // [1, 2, 3, 4, -1] for last week
+  };
   slots: TimeSlot[];
 }
 
@@ -386,3 +392,4 @@ export interface OutgoingMessage {
     createdAt: Timestamp;
     appointmentId: string;
 }
+
