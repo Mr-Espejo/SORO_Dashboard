@@ -5,7 +5,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, User, Calendar, MoreHorizontal, Clock, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle, Loader2 } from 'lucide-react';
+import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2 } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from '@/contexts/AuthContext';
@@ -34,7 +34,7 @@ function PatientCard({ patient }: { patient: PatientWithTracking }) {
                 <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
                          <Avatar className="h-10 w-10">
-                            <AvatarImage src={patient.photoURL || `https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}`} alt={patient.firstName} data-ai-hint="avatar perfil" />
+                            <AvatarImage src={'https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}'} alt={patient.firstName} data-ai-hint="avatar perfil" />
                             <AvatarFallback>{patient.firstName.substring(0, 2).toUpperCase()}</AvatarFallback>
                         </Avatar>
                         <div>
@@ -163,7 +163,7 @@ export default function PatientTrackingPage() {
         </div>
       ) : error ? (
         <Alert variant="destructive">
-            <AlertCircle className="h-4 w-4" />
+            <AlertCircleIcon className="h-4 w-4" />
             <AlertTitle>Error al Cargar el Tablero</AlertTitle>
             <AlertDescription>{error}</AlertDescription>
         </Alert>

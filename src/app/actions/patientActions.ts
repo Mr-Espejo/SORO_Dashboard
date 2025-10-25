@@ -379,12 +379,12 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 .sort((a, b) => new Date(a.startDateTime).getTime() - new Date(b.startDateTime).getTime())[0];
 
             let status: PatientStatus = 'en_ruta'; // Default status
-            let daysSinceLastAppointment = -1;
+            let daysSinceLastAppointment: number | null = null;
 
-            if (patient.activeTreatment?.isActive === false) {
-                 status = 'completado';
-            } else if (nextScheduledAppointment?.status === 'scheduled') {
+            if (nextScheduledAppointment?.status === 'scheduled' || nextScheduledAppointment?.status === 'confirmed') {
                 status = 'por_confirmar';
+            } else if (patient.activeTreatment?.isActive === false && !nextScheduledAppointment) {
+                 status = 'completado';
             } else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
                 if (daysSinceLastAppointment <= 45) {
@@ -395,8 +395,8 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                     status = 'en_riesgo';
                 }
             } else {
-                // Paciente nuevo sin citas completadas pero con tratamiento activo
-                 status = 'en_riesgo'; // O un nuevo estado 'nuevo'
+                // New patient with no completed appointments, but may have active treatment
+                 status = 'en_riesgo'; // A new patient without a scheduled appointment is at risk of being lost
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
             }
 
@@ -405,8 +405,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 status,
                 lastAppointmentDate: lastCompletedAppointment?.startDateTime || null,
                 nextAppointmentDate: nextScheduledAppointment?.startDateTime || null,
-                // Add a temporary field for display, not part of the core type
-                daysSinceLastAppointment: daysSinceLastAppointment >= 0 ? daysSinceLastAppointment : null
+                daysSinceLastAppointment, // Custom property, not in DB
             } as PatientClient & { daysSinceLastAppointment: number | null });
         }
 
