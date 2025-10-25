@@ -8,7 +8,10 @@ const geminiService = require('../services/geminiService');
 
 
 async function handleMessage(clinicId, msg) {
-    if (msg.fromMe) return;
+    // Ignorar mensajes de grupos y de sí mismo.
+    if (msg.from.endsWith('@g.us') || msg.fromMe) {
+        return;
+    }
 
     const userPhone = msg.from.split('@')[0];
     const userMessage = msg.body;
