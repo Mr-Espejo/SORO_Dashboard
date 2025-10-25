@@ -374,7 +374,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="clinical-history">
-            <TabsList className="grid w-full grid-cols-2 md:grid-cols-4 mb-4">
+            <TabsList className="grid w-full grid-cols-1 md:grid-cols-4 mb-4 gap-1 h-auto">
               <TabsTrigger value="clinical-history"><Stethoscope className="mr-2 h-4 w-4 inline-block" />Historial Clínico</TabsTrigger>
               <TabsTrigger value="active-treatment"><HeartPulse className="mr-2 h-4 w-4 inline-block" />Tratamiento Activo</TabsTrigger>
               <TabsTrigger value="appointments"><CalendarClock className="mr-2 h-4 w-4 inline-block" />Citas</TabsTrigger>
@@ -402,7 +402,7 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                             />
                         </div>
                         {activeTreatment.isActive && (
-                            <div className="grid md:grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                <div className="space-y-2">
                                 <Label htmlFor="service-select">Servicio del Tratamiento</Label>
                                 <Select
