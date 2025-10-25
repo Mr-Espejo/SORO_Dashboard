@@ -20,7 +20,7 @@ interface PatientWithTracking extends PatientClient {
 
 const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode; color: string; }> = {
     por_confirmar: { title: "Por Confirmar", icon: <Circle className="h-4 w-4 text-blue-500" />, color: "border-blue-500" },
-    en_ruta: { title: "En Ruta", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500" },
+    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500" },
     desfasado: { title: "Desfasado", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500" },
     en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500" },
     completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500" },
