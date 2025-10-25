@@ -430,20 +430,22 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
           <CardDescription>Fecha de Nacimiento: {patient.dateOfBirth}</CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="conversation-history">
+          <Tabs defaultValue="appointments">
             <TabsList className="grid w-full grid-cols-1 md:grid-cols-4 mb-4 gap-1 h-auto">
-              <TabsTrigger value="conversation-history"><MessageSquare className="mr-2 h-4 w-4 inline-block" />Historial de Conversación</TabsTrigger>
-              <TabsTrigger value="active-treatment"><HeartPulse className="mr-2 h-4 w-4 inline-block" />Tratamiento Activo</TabsTrigger>
               <TabsTrigger value="appointments"><CalendarClock className="mr-2 h-4 w-4 inline-block" />Citas</TabsTrigger>
+              <TabsTrigger value="active-treatment"><HeartPulse className="mr-2 h-4 w-4 inline-block" />Tratamiento Activo</TabsTrigger>
+              <TabsTrigger value="conversation-history"><MessageSquare className="mr-2 h-4 w-4 inline-block" />Historial de Conversación</TabsTrigger>
               <TabsTrigger value="notes"><FileText className="mr-2 h-4 w-4 inline-block" />Notas</TabsTrigger>
             </TabsList>
             
-            <TabsContent value="conversation-history">
-               {user && patient.id ? (
-                  <ConversationHistory patientId={patient.id} userId={user.uid} />
-                ) : (
-                  <p className="text-muted-foreground p-4 text-center">No se puede cargar el historial sin la información del paciente.</p>
-                )}
+            <TabsContent value="appointments">
+                 <PatientAppointments 
+                   patientId={patient.id} 
+                   onAppointmentChange={fetchAppointments} 
+                   appointments={appointments}
+                   isLoading={isAppointmentsLoading}
+                   error={appointmentsError}
+                 />
             </TabsContent>
             
             <TabsContent value="active-treatment">
@@ -509,15 +511,13 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
                     </CardFooter>
                 </Card>
             </TabsContent>
-
-            <TabsContent value="appointments">
-                 <PatientAppointments 
-                   patientId={patient.id} 
-                   onAppointmentChange={fetchAppointments} 
-                   appointments={appointments}
-                   isLoading={isAppointmentsLoading}
-                   error={appointmentsError}
-                 />
+            
+            <TabsContent value="conversation-history">
+               {user && patient.id ? (
+                  <ConversationHistory patientId={patient.id} userId={user.uid} />
+                ) : (
+                  <p className="text-muted-foreground p-4 text-center">No se puede cargar el historial sin la información del paciente.</p>
+                )}
             </TabsContent>
 
             <TabsContent value="notes">
