@@ -433,6 +433,36 @@ export default function NewAppointmentPage() {
                     )}
                   />
 
+              <FormField
+                control={form.control}
+                name="duration"
+                render={({ field }) => (
+                  <FormItem className="space-y-3">
+                    <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Duración de la Cita</FormLabel>
+                    <FormControl>
+                      <RadioGroup
+                        onValueChange={field.onChange}
+                        defaultValue={field.value}
+                        className="flex flex-wrap gap-4 pt-2"
+                        disabled={isSubmitting}
+                      >
+                        {[15, 30, 45, 60].map(minutes => (
+                           <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
+                            <FormControl>
+                              <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
+                            </FormControl>
+                            <FormLabel htmlFor={`duration-${minutes}`} className="font-normal cursor-pointer">
+                              {minutes} min
+                            </FormLabel>
+                          </FormItem>
+                        ))}
+                      </RadioGroup>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+
                <div className="grid md:grid-cols-2 gap-6 items-start">
                   <FormField
                     control={form.control}
@@ -486,39 +516,6 @@ export default function NewAppointmentPage() {
                     )}
                   />
                </div>
-
-
-              <div className="grid md:grid-cols-2 gap-6">
-                <FormField
-                  control={form.control}
-                  name="duration"
-                  render={({ field }) => (
-                    <FormItem className="space-y-3">
-                      <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Duración de la Cita</FormLabel>
-                      <FormControl>
-                        <RadioGroup
-                          onValueChange={field.onChange}
-                          defaultValue={field.value}
-                          className="flex flex-wrap gap-4 pt-2"
-                          disabled={isSubmitting}
-                        >
-                          {[15, 30, 45, 60].map(minutes => (
-                             <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
-                              <FormControl>
-                                <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
-                              </FormControl>
-                              <FormLabel htmlFor={`duration-${minutes}`} className="font-normal cursor-pointer">
-                                {minutes} min
-                              </FormLabel>
-                            </FormItem>
-                          ))}
-                        </RadioGroup>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
               
               {isTreatmentPatient && (
                 <FormField
