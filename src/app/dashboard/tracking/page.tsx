@@ -29,7 +29,7 @@ const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>
     en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días)." },
     por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes con inactividad de 31 a 60 días." },
     en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o con inactividad de más de 60 días." },
-    completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Tratamiento finalizado o pausado oficialmente por el equipo." },
+    completado: { title: "⚫ Inactivo / Perdido", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Paciente que se da de baja o se confirma que no continuará." },
 };
 
 const confirmationStatusConfig: Record<AppointmentConfirmationStatus, { label: string; icon: React.ReactNode; color: string; }> = {
@@ -49,8 +49,6 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
         
         setIsUpdating(true);
         try {
-            // When putting a patient in waiting, we also need to ensure their orthodontic info is set up correctly if needed.
-            // This is a simplified approach. A more complex one might involve a dialog.
             const result = await updatePatientAction(patient.id, update, user.uid);
 
             if (result.success) {
@@ -80,12 +78,6 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
             <CardHeader className="p-4">
                 <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
-                        <Link href={`/dashboard/patients/${patient.id}`}>
-                            <Avatar className="h-10 w-10">
-                               <AvatarImage src={patient.photoURL || `https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}`} alt={patient.firstName} data-ai-hint="placeholder"/>
-                               <AvatarFallback>{patient.firstName?.substring(0, 2).toUpperCase()}</AvatarFallback>
-                            </Avatar>
-                        </Link>
                         <div>
                             <Link href={`/dashboard/patients/${patient.id}`}>
                                 <CardTitle className="text-base hover:underline">{patient.firstName} {patient.lastName}</CardTitle>
@@ -286,3 +278,5 @@ export default function PatientTrackingPage() {
     </div>
   );
 }
+
+    

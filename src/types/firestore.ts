@@ -133,7 +133,7 @@ export interface Patient {
   medicalHistorySummary?: string | null;
   activeTreatment?: ActiveTreatment;
   status?: PatientStatus; // <-- Status for tracking board
-  isWaiting?: boolean; // <-- New field for manual "waiting" state
+  isWaiting?: boolean;
   lastAppointmentDate?: Timestamp | null;
   nextAppointmentDate?: Timestamp | null;
   createdAt: Timestamp;
@@ -144,7 +144,7 @@ export interface Patient {
 export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'createdAt' | 'updatedAt' | 'lastAppointmentDate' | 'nextAppointmentDate'> {
   id: string; 
   dateOfBirth: string; // YYYY-MM-DD string
-  isWaiting?: boolean; // <-- CORRECCIÓN: Añadir este campo
+  isWaiting?: boolean;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
   lastAppointmentDate?: string | null; // ISO string
@@ -404,5 +404,7 @@ export interface OutgoingMessage {
     createdAt: Timestamp;
     appointmentId: string;
 }
+
+    
 
     
