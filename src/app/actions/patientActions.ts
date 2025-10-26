@@ -366,19 +366,21 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 .filter(a => a.status === 'scheduled' || a.status === 'confirmed')
                 .sort((a, b) => new Date(a.startDateTime).getTime() - new Date(b.startDateTime).getTime())[0];
 
-            let columnStatus: PatientStatus = 'en_riesgo'; // Default
+            let columnStatus: PatientStatus;
             let confirmationStatus: AppointmentConfirmationStatus = 'sin-cita';
             let daysSinceLastAppointment: number | null = null;
             
-            // Priority 1: Check for manually set 'inactive' status
+            // --- Unified Classification Logic ---
+            // Priority 1: Check for manual 'inactive' status
             if (patient.status === 'inactivo') {
                 columnStatus = 'inactivo';
-            }
-            // Priority 2: Logic based on appointments
+            } 
+            // Priority 2: Check for upcoming appointments
             else if (nextScheduledAppointment) {
                 columnStatus = 'en_ruta'; 
                 confirmationStatus = nextScheduledAppointment.status === 'confirmed' ? 'confirmado' : 'pendiente';
             }
+            // Priority 3: Check based on last completed appointment
             else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
                 if (daysSinceLastAppointment <= 30) {
@@ -389,8 +391,8 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                     columnStatus = 'en_riesgo';
                 }
             }
+            // Priority 4: Default for new patients or those with no history
             else {
-                 // Patient is new or has no completed appointments, so they are in 'risk'
                  columnStatus = 'en_riesgo'; 
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
             }
