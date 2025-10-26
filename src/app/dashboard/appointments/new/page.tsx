@@ -161,7 +161,13 @@ export default function NewAppointmentPage() {
             getDoctorsAction(user.uid)
           ]);
 
-          if (patientsResult.success && patientsResult.patients) setPatientsList(patientsResult.patients);
+          if (patientsResult.success && patientsResult.patients) {
+            // Sort patients alphabetically by name
+            const sortedPatients = patientsResult.patients.sort((a, b) => 
+                a.firstName.localeCompare(b.firstName) || a.lastName.localeCompare(b.lastName)
+            );
+            setPatientsList(sortedPatients);
+          }
           if (servicesResult.success && servicesResult.services) setServicesList(servicesResult.services);
           if (doctorsResult.success && doctorsResult.doctors) setDoctorsList(doctorsResult.doctors);
 
