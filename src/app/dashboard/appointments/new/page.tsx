@@ -309,6 +309,16 @@ export default function NewAppointmentPage() {
     const [hours, minutes] = data.appointmentTime.split(':').map(Number);
     let startDate = setMinutes(setHours(startOfDay(data.appointmentDate), hours), minutes);
 
+    if (isNaN(startDate.getTime())) {
+        toast({
+          title: "Error en la Fecha",
+          description: "La fecha o la hora de la cita son inválidas.",
+          variant: "destructive",
+        });
+        setIsSubmitting(false);
+        return;
+    }
+
     const endDate = addMinutes(startDate, parseInt(data.duration, 10));
 
     const submissionData: AppointmentCreateInput & { repeatMonthly?: boolean } = {
@@ -580,6 +590,7 @@ export default function NewAppointmentPage() {
                         <Checkbox
                           checked={field.value}
                           onCheckedChange={field.onChange}
+                          disabled={!selectedDoctorId}
                         />
                       </FormControl>
                       <div className="space-y-1 leading-none">
@@ -619,5 +630,3 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
-
-    

@@ -85,26 +85,17 @@ export async function createAppointmentAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
     
-    let staffId = validation.data.staffId;
-    let staffName = validation.data.staffName;
-
-    if (validation.data.repeatMonthly) {
-        const patientProfile = await getPatientService(validation.data.patientId, userProfile.clinicId);
-        if (patientProfile?.activeTreatment?.isActive) {
-            staffId = patientProfile.activeTreatment.attendingDoctorId || undefined;
-            staffName = patientProfile.activeTreatment.attendingDoctorName || undefined;
-        }
-        if (!staffId) {
-            return { success: false, error: "El paciente con tratamiento activo no tiene un doctor asignado para citas recurrentes." };
-        }
-    }
-
-
-    const { startDateTime, endDateTime, repeatMonthly, ...restOfInput } = validation.data;
+    let { staffId, staffName, repeatMonthly } = input;
+    const { startDateTime, endDateTime, ...restOfInput } = validation.data;
     const initialStartDate = new Date(startDateTime);
     const initialEndDate = new Date(endDateTime);
-    
+
     if (repeatMonthly) {
+        // First, ensure a doctor is assigned for recurring appointments
+        if (!staffId) {
+            return { success: false, error: "El doctor es requerido para citas recurrentes." };
+        }
+        
         const appointmentPromises = [];
         const originalDayOfWeek = getDay(initialStartDate);
         const duration = initialEndDate.getTime() - initialStartDate.getTime();
@@ -117,7 +108,7 @@ export async function createAppointmentAction(
             monthStartDate.setHours(initialStartDate.getHours(), initialStartDate.getMinutes(), initialStartDate.getSeconds());
             const monthEndDate = new Date(monthStartDate.getTime() + duration);
 
-            const slotIsAvailable = await isSlotAvailableService(userProfile.clinicId, staffId!, monthStartDate, monthEndDate);
+            const slotIsAvailable = await isSlotAvailableService(userProfile.clinicId, staffId, monthStartDate, monthEndDate);
             if (!slotIsAvailable) {
                 return { success: false, error: `El doctor no está disponible para la fecha ${monthStartDate.toLocaleDateString()}. No se pudieron crear las citas recurrentes.` };
             }
@@ -143,6 +134,9 @@ export async function createAppointmentAction(
             type: 'appointment_created',
             message: `Agendadas 12 citas recurrentes para ${validation.data.patientName} iniciando el ${initialStartDate.toLocaleDateString()}.`,
         });
+
+        // Also update the patient to not be in waiting list anymore
+        await updatePatientService(validation.data.patientId, userProfile.clinicId, { isWaiting: false });
 
         return { success: true, message: "12 citas recurrentes creadas exitosamente." };
 
