@@ -15,7 +15,7 @@ import {
   isSlotAvailable as isSlotAvailableService,
   getPatient as getPatientService,
   updatePastAppointmentsToCompleted,
-  updatePatient as updatePatientService, // Import updatePatientService
+  updatePatient as updatePatientService, 
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -28,8 +28,8 @@ const AppointmentCreateInputSchema = z.object({
   startDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de inicio inválida."),
   endDateTime: z.string().refine(val => !isNaN(Date.parse(val)), "Fecha/hora de fin inválida."),
   notes: z.string().optional(),
-  staffId: z.string().optional(), // Added for doctor selection
-  staffName: z.string().optional(), // Added for doctor selection
+  staffId: z.string().optional(),
+  staffName: z.string().optional(),
 }).refine(data => new Date(data.endDateTime) > new Date(data.startDateTime), {
   message: "La fecha/hora de fin debe ser posterior a la fecha/hora de inicio.",
   path: ["endDateTime"],
@@ -117,7 +117,6 @@ export async function createAppointmentAction(
             monthStartDate.setHours(initialStartDate.getHours(), initialStartDate.getMinutes(), initialStartDate.getSeconds());
             const monthEndDate = new Date(monthStartDate.getTime() + duration);
 
-            // **Validación de disponibilidad**
             const slotIsAvailable = await isSlotAvailableService(userProfile.clinicId, staffId!, monthStartDate, monthEndDate);
             if (!slotIsAvailable) {
                 return { success: false, error: `El doctor no está disponible para la fecha ${monthStartDate.toLocaleDateString()}. No se pudieron crear las citas recurrentes.` };
@@ -159,7 +158,6 @@ export async function createAppointmentAction(
         };
         const createdAppointment = await createAppointmentService(appointmentToCreate);
 
-        // After creating the appointment, set isWaiting to false
         await updatePatientService(validation.data.patientId, userProfile.clinicId, { isWaiting: false });
 
         await createActivityLog({
@@ -205,7 +203,6 @@ export async function deleteAppointmentAction(
 
     await deleteAppointmentService(appointmentId, userProfile.clinicId);
     
-    // Opcional: Registrar la eliminación en el log de actividades
     await createActivityLog({
       clinicId: userProfile.clinicId,
       userId: callingUserId,
@@ -265,7 +262,7 @@ interface GetAppointmentsResult {
 }
 
 export async function getAppointmentsByDayAction(
-  dateString: string, // YYYY-MM-DD
+  dateString: string, 
   callingUserId: string
 ): Promise<GetAppointmentsResult> {
   if (!callingUserId) {
@@ -289,7 +286,6 @@ export async function getAppointmentsByDayAction(
 
     const allAppointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
     
-    // Reminder status logic removed as per new direction
     return { success: true, appointments: allAppointments };
 
   } catch (error) {

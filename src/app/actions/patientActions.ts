@@ -35,7 +35,6 @@ const PatientCreateInputSchemaClient = z.object({
   medicalHistorySummary: z.string().optional(),
 });
 
-// Schema for bulk creation, allowing an array of patients
 const PatientsBulkCreateSchema = z.array(PatientCreateInputSchemaClient);
 
 const PatientUpdateInputSchema = PatientCreateInputSchemaClient.partial().extend({
@@ -78,7 +77,6 @@ export async function createPatientAction(
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
 
-    // Check for duplicates by phone number before creating
     if (validation.data.contact?.phone) {
         const existingPatient = await getPatientByPhone(userProfile.clinicId, validation.data.contact.phone);
         if (existingPatient) {
@@ -94,13 +92,12 @@ export async function createPatientAction(
       createdBy: callingUserId,
       contact: validation.data.contact || {}, 
       address: validation.data.address || {},
-      activeTreatment: { isActive: false, serviceId: null, serviceName: null, attendingDoctorId: null, attendingDoctorName: null }, // Initialize active treatment
-      isWaiting: false, // Default to not waiting
+      activeTreatment: { isActive: false, serviceId: null, serviceName: null, attendingDoctorId: null, attendingDoctorName: null },
+      isWaiting: false, 
     };
 
     const createdPatient = await createPatientService(patientToCreate);
 
-    // Create an activity log
     await createActivityLog({
       clinicId: userProfile.clinicId,
       userId: callingUserId,
@@ -143,9 +140,6 @@ export async function getPatientsAction(callingUserId: string): Promise<GetPatie
   }
 }
 
-
-// --- BULK PATIENT CREATION ACTION ---
-
 interface BulkCreatePatientsResult {
     success: boolean;
     createdCount: number;
@@ -178,12 +172,11 @@ export async function createPatientsInBulkAction(
         let skippedCount = 0;
         
         for (const patientInput of validation.data) {
-             // VERIFY DUPLICATE BY PHONE
              if (patientInput.contact?.phone) {
                 const existingPatient = await getPatientByPhone(clinicId, patientInput.contact.phone);
                 if (existingPatient) {
                     skippedCount++;
-                    continue; // Skip this patient and move to the next one
+                    continue; 
                 }
              }
 
@@ -194,13 +187,12 @@ export async function createPatientsInBulkAction(
                 createdBy: callingUserId,
                 contact: patientInput.contact || {},
                 address: patientInput.address || {},
-                activeTreatment: { isActive: false, serviceId: null, serviceName: null, attendingDoctorId: null, attendingDoctorName: null }, // Initialize active treatment
+                activeTreatment: { isActive: false, serviceId: null, serviceName: null, attendingDoctorId: null, attendingDoctorName: null },
              };
             await createPatientService(patientToCreate);
             createdCount++;
         }
 
-        // Log the bulk activity
         if (createdCount > 0) {
             await createActivityLog({
                 clinicId: clinicId,
@@ -219,8 +211,6 @@ export async function createPatientsInBulkAction(
         return { success: false, createdCount: 0, skippedCount: 0, error: errorMessage };
     }
 }
-
-// --- GET & UPDATE SINGLE PATIENT ---
 
 interface GetPatientResult {
     success: boolean;
@@ -266,7 +256,6 @@ export async function updatePatientAction(
         return { success: false, error: "Usuario no autenticado." };
     }
     
-    // Determine which schema to use based on what data is present
     const validation = PatientUpdateInputSchema.safeParse(data);
     if(!validation.success){
         return { success: false, error: "Datos para actualizar inválidos.", errorDetails: validation.error.issues };
@@ -280,14 +269,13 @@ export async function updatePatientAction(
         
         let updateData: PatientUpdateInput = {};
 
-        // If it's a full profile update, dateOfBirth will be present.
         if (validation.data.dateOfBirth && typeof validation.data.dateOfBirth === 'string') {
             const { dateOfBirth, ...restData } = validation.data;
              updateData = {
                 ...restData,
                 dateOfBirth: Timestamp.fromDate(new Date(dateOfBirth)),
             };
-        } else { // It must be a partial update (e.g., just orthodontics).
+        } else { 
             updateData = validation.data;
         }
 
@@ -301,7 +289,6 @@ export async function updatePatientAction(
     }
 }
 
-// --- DELETE PATIENT ACTION ---
 interface DeletePatientResult {
   success: boolean;
   message?: string;
@@ -328,7 +315,6 @@ export async function deletePatientAction(
 
     await deletePatientService(patientId, userProfile.clinicId);
 
-    // Create an activity log
     await createActivityLog({
       clinicId: userProfile.clinicId,
       userId: callingUserId,
@@ -345,10 +331,9 @@ export async function deletePatientAction(
   }
 }
 
-// --- PATIENT STATUS ACTION ---
 interface GetPatientsWithStatusResult {
     success: boolean;
-    patients?: (PatientClient & { confirmationStatus: AppointmentConfirmationStatus })[];
+    patients?: (PatientClient & { confirmationStatus: AppointmentConfirmationStatus, columnStatus: PatientStatus, daysSinceLastAppointment: number | null })[];
     error?: string;
 }
 
@@ -385,36 +370,32 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             let confirmationStatus: AppointmentConfirmationStatus = 'sin-cita';
             let daysSinceLastAppointment: number | null = null;
             
-            // Manually marked states take precedence
             if (patient.status === 'completado') {
                  columnStatus = 'completado';
             }
-            // Has an upcoming appointment
             else if (nextScheduledAppointment) {
-                columnStatus = 'en_ruta'; // If there's a future appointment, they are on track.
+                columnStatus = 'en_ruta'; 
                 confirmationStatus = nextScheduledAppointment.status === 'confirmed' ? 'confirmado' : 'pendiente';
             }
-             // Has a last completed appointment to base calculations on
             else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
                 if (daysSinceLastAppointment <= 30) {
                     columnStatus = 'en_ruta';
                 } else if (daysSinceLastAppointment >= 31 && daysSinceLastAppointment <= 60) {
                     columnStatus = 'por_retomar';
-                } else { // > 60 days
+                } else { 
                     columnStatus = 'en_riesgo';
                 }
             }
-            // New patient with no completed appointments
             else {
-                 columnStatus = 'en_riesgo'; // A new patient with no appointments is at risk.
+                 columnStatus = 'en_riesgo'; 
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
             }
 
 
             patientsWithStatus.push({
                 ...patient,
-                status: columnStatus,
+                columnStatus,
                 confirmationStatus,
                 lastAppointmentDate: lastCompletedAppointment?.startDateTime || null,
                 nextAppointmentDate: nextScheduledAppointment?.startDateTime || null,

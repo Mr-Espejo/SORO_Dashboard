@@ -21,6 +21,7 @@ import { useToast } from '@/hooks/use-toast';
 interface PatientWithTracking extends PatientClient {
   daysSinceLastAppointment: number | null;
   confirmationStatus: AppointmentConfirmationStatus;
+  columnStatus: PatientStatus;
 }
 
 const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
@@ -126,7 +127,23 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <span className="font-medium">{patient.lastAppointmentDate ? new Date(patient.lastAppointmentDate).toLocaleDateString() : 'N/A'}</span>
                 </div>
                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">Días desde últ. cita:</span>
+                    <span className="text-muted-foreground flex items-center gap-2">
+                        Días desde últ. cita:
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger>
+                                {patient.isWaiting ? (
+                                    <Circle className="h-3 w-3 fill-purple-500 text-purple-500" />
+                                ) : (
+                                    <Circle className="h-3 w-3 text-gray-300" />
+                                )}
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    <p>{patient.isWaiting ? 'Paciente en espera' : 'Paciente no está en espera'}</p>
+                                </TooltipContent>
+                            </Tooltip>
+                        </TooltipProvider>
+                    </span>
                     {patient.daysSinceLastAppointment !== null ? (
                       <Badge variant={
                           patient.daysSinceLastAppointment > 60 ? "destructive" :
@@ -144,13 +161,6 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                         {confStatus.icon} {confStatus.label}
                     </span>
                 </div>
-                 {patient.isWaiting && (
-                    <div className="flex items-center justify-center text-xs pt-2 border-t mt-2">
-                        <span className="font-semibold flex items-center gap-1.5 text-purple-500">
-                           <PauseCircle className="h-4 w-4 text-purple-500" /> En Espera
-                        </span>
-                    </div>
-                 )}
             </CardContent>
         </Card>
     );
@@ -225,8 +235,8 @@ export default function PatientTrackingPage() {
       en_ruta: [], por_retomar: [], en_riesgo: [], completado: []
     };
     patients.forEach(p => {
-      if (p.status && p.status !== 'en_espera' && p.status !== 'por_confirmar' && columns[p.status]) {
-        columns[p.status].push(p);
+      if (p.columnStatus && p.columnStatus !== 'en_espera' && p.columnStatus !== 'por_confirmar' && columns[p.columnStatus]) {
+        columns[p.columnStatus].push(p);
       }
     });
     return columns;
