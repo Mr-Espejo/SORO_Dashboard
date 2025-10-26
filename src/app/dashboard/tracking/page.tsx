@@ -23,9 +23,8 @@ interface PatientWithTracking extends PatientClient {
   confirmationStatus: AppointmentConfirmationStatus;
 }
 
-const statusConfig: Record<Exclude<PatientStatus, 'por_confirmar'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
+const statusConfig: Record<Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
     en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días)." },
-    en_espera: { title: "En Espera", icon: <PauseCircle className="h-4 w-4 text-violet-500" />, color: "border-violet-500", description: "Pacientes en cola de agenda por falta de cupo o espera de programación." },
     por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes con inactividad de 31 a 60 días." },
     en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o con inactividad de más de 60 días." },
     completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Tratamiento finalizado o pausado oficialmente por el equipo." },
@@ -43,17 +42,13 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
     const { toast } = useToast();
     const [isUpdating, setIsUpdating] = useState(false);
 
-    const handleUpdateStatus = async (status: PatientStatus, note?: string) => {
+    const handleUpdateStatus = async (status: PatientStatus) => {
         if (!user?.uid) return;
         
         setIsUpdating(true);
         try {
-            const updateData: { status: PatientStatus, patientStatusNote?: string | null, activeTreatment?: any } = { status };
-            if (status === 'en_espera') {
-                updateData.patientStatusNote = note || "En espera de agendamiento.";
-            } else {
-                 updateData.patientStatusNote = null;
-            }
+            const updateData: { status: PatientStatus, activeTreatment?: any } = { status };
+
             if (status === 'completado') {
                 updateData.activeTreatment = { ...patient.activeTreatment, isActive: false };
             }
@@ -61,7 +56,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
             const result = await updatePatientAction(patient.id, updateData, user.uid);
 
             if (result.success) {
-                toast({ title: 'Paciente Actualizado', description: `${patient.firstName} ha sido movido a ${statusConfig[status].title}.` });
+                toast({ title: 'Paciente Actualizado', description: `${patient.firstName} ha sido movido a un nuevo estado.` });
                 onUpdate();
             } else {
                 toast({ title: 'Error', description: result.error, variant: 'destructive' });
@@ -111,10 +106,6 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                    <span>Enviar Recordatorio</span>
                                 </a>
                             </DropdownMenuItem>
-                             <DropdownMenuItem onClick={() => handleUpdateStatus('en_espera')}>
-                                <PauseCircle className="mr-2 h-4 w-4" />
-                                <span>Poner en Espera</span>
-                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleUpdateStatus('completado')}>
                                 <CheckCircle className="mr-2 h-4 w-4" />
                                 <span>Marcar Completado</span>
@@ -124,11 +115,6 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                 </div>
             </CardHeader>
             <CardContent className="p-4 space-y-3 text-sm">
-                 {patient.status === 'en_espera' && patient.patientStatusNote && (
-                    <p className="text-xs text-violet-600 dark:text-violet-400 p-2 bg-violet-500/10 rounded-md">
-                        Nota: {patient.patientStatusNote}
-                    </p>
-                )}
                 <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Última cita:</span>
                     <span className="font-medium">{patient.lastAppointmentDate ? new Date(patient.lastAppointmentDate).toLocaleDateString() : 'N/A'}</span>
@@ -158,7 +144,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
 }
 
 // --- Componente de Columna del Tablero ---
-function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'por_confirmar'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
+function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
     const config = statusConfig[status];
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
@@ -222,12 +208,12 @@ export default function PatientTrackingPage() {
   }, [loadPatients]);
 
   const classifiedPatients = useMemo(() => {
-    const columns: Record<Exclude<PatientStatus, 'por_confirmar'>, PatientWithTracking[]> = {
-      en_ruta: [], en_espera: [], por_retomar: [], en_riesgo: [], completado: []
+    const columns: Record<Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>, PatientWithTracking[]> = {
+      en_ruta: [], por_retomar: [], en_riesgo: [], completado: []
     };
     patients.forEach(p => {
-      if (p.status && p.status !== 'por_confirmar' && columns[p.status as Exclude<PatientStatus, 'por_confirmar'>]) {
-        columns[p.status as Exclude<PatientStatus, 'por_confirmar'>].push(p);
+      if (p.status && p.status !== 'por_confirmar' && p.status !== 'en_espera' && columns[p.status]) {
+        columns[p.status].push(p);
       }
     });
     return columns;
@@ -259,7 +245,7 @@ export default function PatientTrackingPage() {
       ) : (
         <div className="flex-grow overflow-x-auto pb-4">
           <div className="flex gap-6">
-              {(Object.keys(statusConfig) as Exclude<PatientStatus, 'por_confirmar'>[]).map(status => (
+              {(Object.keys(statusConfig) as Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>[]).map(status => (
                   <BoardColumn 
                       key={status} 
                       status={status} 

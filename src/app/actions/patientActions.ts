@@ -46,8 +46,7 @@ const PatientUpdateInputSchema = PatientCreateInputSchemaClient.partial().extend
         attendingDoctorId: z.string().optional().nullable(),
         attendingDoctorName: z.string().optional().nullable(),
     }).optional(),
-    status: z.enum(['en_ruta', 'en_espera', 'por_retomar', 'en_riesgo', 'completado']).optional(),
-    patientStatusNote: z.string().optional().nullable(),
+    status: z.enum(['en_ruta', 'por_retomar', 'en_riesgo', 'completado']).optional(),
 });
 
 
@@ -384,19 +383,16 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             let confirmationStatus: AppointmentConfirmationStatus = 'sin-cita';
             let daysSinceLastAppointment: number | null = null;
             
-            // 1. Manually marked states take precedence
-            if (patient.status === 'en_espera') {
-                status = 'en_espera';
-            }
-            else if (patient.status === 'completado') {
+            // Manually marked states take precedence
+            if (patient.status === 'completado') {
                  status = 'completado';
             }
-            // 2. Has an upcoming appointment
+            // Has an upcoming appointment
             else if (nextScheduledAppointment) {
                 status = 'en_ruta'; // If there's a future appointment, they are on track.
                 confirmationStatus = nextScheduledAppointment.status === 'confirmed' ? 'confirmado' : 'pendiente';
             }
-             // 3. Has a last completed appointment to base calculations on
+             // Has a last completed appointment to base calculations on
             else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
                 if (daysSinceLastAppointment <= 30) {
@@ -407,7 +403,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                     status = 'en_riesgo';
                 }
             }
-            // 4. New patient with no completed appointments
+            // New patient with no completed appointments
             else {
                  status = 'en_riesgo'; // A new patient with no appointments is at risk.
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
