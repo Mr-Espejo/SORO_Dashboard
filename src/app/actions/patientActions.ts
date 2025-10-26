@@ -14,7 +14,7 @@ import {
     deletePatient as deletePatientService,
     getAppointmentsByPatient,
 } from '@/services/firestoreService';
-import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus } from '@/types/firestore';
+import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus, AppointmentConfirmationStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { differenceInDays } from 'date-fns';
 
@@ -46,7 +46,7 @@ const PatientUpdateInputSchema = PatientCreateInputSchemaClient.partial().extend
         attendingDoctorId: z.string().optional().nullable(),
         attendingDoctorName: z.string().optional().nullable(),
     }).optional(),
-    status: z.enum(['por_confirmar', 'en_ruta', 'en_espera', 'por_retomar', 'en_riesgo', 'completado']).optional(),
+    status: z.enum(['en_ruta', 'en_espera', 'por_retomar', 'en_riesgo', 'completado']).optional(),
     patientStatusNote: z.string().optional().nullable(),
 });
 
@@ -347,7 +347,7 @@ export async function deletePatientAction(
 // --- PATIENT STATUS ACTION ---
 interface GetPatientsWithStatusResult {
     success: boolean;
-    patients?: PatientClient[];
+    patients?: (PatientClient & { confirmationStatus: AppointmentConfirmationStatus })[];
     error?: string;
 }
 
@@ -363,7 +363,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
         }
 
         const allPatients = await getPatientsByClinicService(userProfile.clinicId);
-        const patientsWithStatus: PatientClient[] = [];
+        const patientsWithStatus = [];
 
         for (const patient of allPatients) {
             const appointments = await getAppointmentsByPatient(userProfile.clinicId, patient.id);
@@ -380,35 +380,36 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 .filter(a => a.status === 'scheduled' || a.status === 'confirmed')
                 .sort((a, b) => new Date(a.startDateTime).getTime() - new Date(b.startDateTime).getTime())[0];
 
-            let status: PatientStatus = 'en_ruta'; // Default status
+            let status: PatientStatus = 'en_ruta';
+            let confirmationStatus: AppointmentConfirmationStatus = 'sin-cita';
             let daysSinceLastAppointment: number | null = null;
             
-            // 1. Manually marked as "en_espera"
+            // 1. Manually marked states take precedence
             if (patient.status === 'en_espera') {
                 status = 'en_espera';
             }
-            // 2. Manually marked as "completado"
-            else if (patient.activeTreatment?.isActive === false && !nextScheduledAppointment && patient.status === 'completado') {
+            else if (patient.status === 'completado') {
                  status = 'completado';
             }
-            // 3. Has an upcoming appointment
-            else if (nextScheduledAppointment?.status === 'scheduled' || nextScheduledAppointment?.status === 'confirmed') {
-                status = 'por_confirmar';
+            // 2. Has an upcoming appointment
+            else if (nextScheduledAppointment) {
+                status = 'en_ruta'; // If there's a future appointment, they are on track.
+                confirmationStatus = nextScheduledAppointment.status === 'confirmed' ? 'confirmado' : 'pendiente';
             }
-             // 4. Has a last completed appointment to base calculations on
+             // 3. Has a last completed appointment to base calculations on
             else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
-                if (daysSinceLastAppointment <= 30) {
+                if (daysSinceLastAppointment <= 45) {
                     status = 'en_ruta';
-                } else if (daysSinceLastAppointment > 30 && daysSinceLastAppointment <= 60) {
+                } else if (daysSinceLastAppointment > 45 && daysSinceLastAppointment <= 90) {
                     status = 'por_retomar';
-                } else { // > 60 days
+                } else { // > 90 days
                     status = 'en_riesgo';
                 }
             }
-            // 5. New patient with no completed appointments
+            // 4. New patient with no completed appointments
             else {
-                 status = 'en_riesgo';
+                 status = 'en_riesgo'; // A new patient with no appointments is at risk.
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
             }
 
@@ -416,10 +417,11 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             patientsWithStatus.push({
                 ...patient,
                 status,
+                confirmationStatus,
                 lastAppointmentDate: lastCompletedAppointment?.startDateTime || null,
                 nextAppointmentDate: nextScheduledAppointment?.startDateTime || null,
-                daysSinceLastAppointment, // Custom property, not in DB
-            } as PatientClient & { daysSinceLastAppointment: number | null });
+                daysSinceLastAppointment,
+            });
         }
 
         return { success: true, patients: patientsWithStatus };

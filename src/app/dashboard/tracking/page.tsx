@@ -6,11 +6,11 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle } from 'lucide-react';
+import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle, Bell } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from '@/contexts/AuthContext';
-import type { PatientClient, PatientStatus } from '@/types/firestore';
+import type { PatientClient, PatientStatus, AppointmentConfirmationStatus } from '@/types/firestore';
 import { getPatientsWithStatusAction, updatePatientAction } from '@/app/actions/patientActions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -20,15 +20,21 @@ import { useToast } from '@/hooks/use-toast';
 // --- Tipos de Datos y Configuración ---
 interface PatientWithTracking extends PatientClient {
   daysSinceLastAppointment: number | null;
+  confirmationStatus: AppointmentConfirmationStatus;
 }
 
-const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
-    por_confirmar: { title: "Por Confirmar", icon: <Circle className="h-4 w-4 text-blue-500" />, color: "border-blue-500", description: "Pacientes con una cita futura que aún no ha sido confirmada." },
-    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes cumpliendo con su frecuencia ideal (última cita ≤ 30 días)." },
-    en_espera: { title: "En Espera", icon: <PauseCircle className="h-4 w-4 text-violet-500" />, color: "border-violet-500", description: "Tratamiento activo, en cola por falta de cupo o esperando programación." },
-    por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Superó la frecuencia ideal (>30 días) y no tiene cita agendada." },
-    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o inactivos por más de 60 días." },
+const statusConfig: Record<Exclude<PatientStatus, 'por_confirmar'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
+    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes cumpliendo con su frecuencia ideal (última cita ≤ 45 días)." },
+    en_espera: { title: "En Espera", icon: <PauseCircle className="h-4 w-4 text-violet-500" />, color: "border-violet-500", description: "Tratamiento activo, sin cita por falta de cupo o espera de programación." },
+    por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Superó la frecuencia ideal (>45 días) y no tiene cita agendada." },
+    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o inactivos por más de 90 días." },
     completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Tratamiento finalizado o pausado oficialmente por el equipo." },
+};
+
+const confirmationStatusConfig: Record<AppointmentConfirmationStatus, { label: string; icon: React.ReactNode; color: string; }> = {
+    confirmado: { label: 'Confirmado', icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: 'text-green-500' },
+    pendiente: { label: 'Pendiente', icon: <Bell className="h-4 w-4 text-orange-500" />, color: 'text-orange-500' },
+    'sin-cita': { label: 'Sin Cita', icon: <Circle className="h-4 w-4 text-gray-400" />, color: 'text-gray-400' },
 };
 
 // --- Componente de Tarjeta de Paciente ---
@@ -74,15 +80,13 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
         return `https://wa.me/${phone}?text=${encodedMessage}`;
     };
 
+    const confStatus = confirmationStatusConfig[patient.confirmationStatus];
+
     return (
         <Card className="mb-4 shadow-sm hover:shadow-md transition-shadow">
             <CardHeader className="p-4">
                 <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
-                         <Avatar className="h-10 w-10">
-                            <AvatarImage src={'https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}'} alt={patient.firstName} data-ai-hint="avatar perfil" />
-                            <AvatarFallback>{patient.firstName.substring(0, 2).toUpperCase()}</AvatarFallback>
-                        </Avatar>
                         <div>
                             <CardTitle className="text-base">{patient.firstName} {patient.lastName}</CardTitle>
                             <CardDescription className="text-xs">{patient.activeTreatment?.serviceName || 'N/A'}</CardDescription>
@@ -133,14 +137,20 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <span className="text-muted-foreground">Días desde últ. cita:</span>
                     {patient.daysSinceLastAppointment !== null ? (
                       <Badge variant={
-                          patient.daysSinceLastAppointment > 60 ? "destructive" :
-                          patient.daysSinceLastAppointment > 30 ? "secondary" : "default"
+                          patient.daysSinceLastAppointment > 90 ? "destructive" :
+                          patient.daysSinceLastAppointment > 45 ? "secondary" : "default"
                       }>{patient.daysSinceLastAppointment} días</Badge>
                     ) : <Badge variant="outline">N/A</Badge>}
                 </div>
-                <div className="flex items-center justify-between text-xs">
+                 <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Próxima cita:</span>
                      <span className="font-medium">{patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}</span>
+                </div>
+                 <div className="flex items-center justify-between text-xs pt-2 border-t mt-2">
+                    <span className="text-muted-foreground">Confirmación:</span>
+                     <span className={`font-semibold flex items-center gap-1.5 ${confStatus.color}`}>
+                        {confStatus.icon} {confStatus.label}
+                    </span>
                 </div>
             </CardContent>
         </Card>
@@ -148,7 +158,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
 }
 
 // --- Componente de Columna del Tablero ---
-function BoardColumn({ status, patients, onUpdate }: { status: PatientStatus; patients: PatientWithTracking[]; onUpdate: () => void; }) {
+function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'por_confirmar'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
     const config = statusConfig[status];
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
@@ -212,12 +222,12 @@ export default function PatientTrackingPage() {
   }, [loadPatients]);
 
   const classifiedPatients = useMemo(() => {
-    const columns: Record<PatientStatus, PatientWithTracking[]> = {
-      por_confirmar: [], en_ruta: [], en_espera: [], por_retomar: [], en_riesgo: [], completado: []
+    const columns: Record<Exclude<PatientStatus, 'por_confirmar'>, PatientWithTracking[]> = {
+      en_ruta: [], en_espera: [], por_retomar: [], en_riesgo: [], completado: []
     };
     patients.forEach(p => {
-      if (p.status && columns[p.status]) {
-        columns[p.status].push(p);
+      if (p.status && p.status !== 'por_confirmar' && columns[p.status as Exclude<PatientStatus, 'por_confirmar'>]) {
+        columns[p.status as Exclude<PatientStatus, 'por_confirmar'>].push(p);
       }
     });
     return columns;
@@ -249,7 +259,7 @@ export default function PatientTrackingPage() {
       ) : (
         <div className="flex-grow overflow-x-auto pb-4">
           <div className="flex gap-6">
-              {(Object.keys(statusConfig) as PatientStatus[]).map(status => (
+              {(Object.keys(statusConfig) as Exclude<PatientStatus, 'por_confirmar'>[]).map(status => (
                   <BoardColumn 
                       key={status} 
                       status={status} 
