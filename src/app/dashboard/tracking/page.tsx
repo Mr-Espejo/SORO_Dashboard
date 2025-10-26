@@ -14,6 +14,7 @@ import type { PatientClient, PatientStatus } from '@/types/firestore';
 import { getPatientsWithStatusAction, updatePatientAction } from '@/app/actions/patientActions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from '@/hooks/use-toast';
 
 // --- Tipos de Datos y Configuración ---
@@ -21,12 +22,12 @@ interface PatientWithTracking extends PatientClient {
   daysSinceLastAppointment: number | null;
 }
 
-const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode; color: string; }> = {
-    por_confirmar: { title: "Por Confirmar", icon: <Circle className="h-4 w-4 text-blue-500" />, color: "border-blue-500" },
-    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500" },
-    desfasado: { title: "Pendiente", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500" },
-    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500" },
-    completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500" },
+const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
+    por_confirmar: { title: "Por Confirmar", icon: <Circle className="h-4 w-4 text-blue-500" />, color: "border-blue-500", description: "Pacientes con una cita futura que aún no ha sido confirmada." },
+    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con tratamiento activo y una cita reciente (últimos 45 días)." },
+    desfasado: { title: "Pendiente", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes cuya última cita fue hace más de 45 días. Se recomienda contactar." },
+    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin cita o pacientes inactivos por más de 90 días." },
+    completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Pacientes que finalizaron su tratamiento y no tienen citas futuras." },
 };
 
 // --- Componente de Tarjeta de Paciente ---
@@ -83,7 +84,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem asChild>
-                                <Link href="/dashboard/appointments/new">
+                                <Link href={`/dashboard/appointments/new?patientId=${patient.id}`}>
                                     <CalendarPlus className="mr-2 h-4 w-4" />
                                     <span>Registrar Cita</span>
                                 </Link>
@@ -136,9 +137,18 @@ function BoardColumn({ status, patients, onUpdate }: { status: PatientStatus; pa
     const config = statusConfig[status];
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
-            <h3 className={`font-semibold flex items-center gap-2 p-2 border-l-4 ${config.color}`}>
-                {config.icon} {config.title} <Badge variant="secondary">{patients.length}</Badge>
-            </h3>
+            <TooltipProvider>
+                <Tooltip>
+                    <TooltipTrigger asChild>
+                         <h3 className={`font-semibold flex items-center gap-2 p-2 border-l-4 ${config.color} cursor-help`}>
+                            {config.icon} {config.title} <Badge variant="secondary">{patients.length}</Badge>
+                        </h3>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                        <p>{config.description}</p>
+                    </TooltipContent>
+                </Tooltip>
+            </TooltipProvider>
             <div className="mt-4 space-y-4 overflow-y-auto h-[calc(100vh-250px)] p-1">
                 {patients.length > 0 ? (
                     patients.map(p => <PatientCard key={p.id} patient={p} onUpdate={onUpdate} />)
