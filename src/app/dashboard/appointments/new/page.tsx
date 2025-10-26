@@ -220,7 +220,7 @@ export default function NewAppointmentPage() {
       const bookingStart = parseISO(booking.startDateTime);
       const bookingEnd = parseISO(booking.endDateTime);
       
-      // Check for overlap: (StartA < EndB) and (EndA > StartB)
+      // Correct overlap check: (StartA < EndB) and (EndA > StartB)
       if (proposedStart < bookingEnd && proposedEnd > bookingStart) {
         return true;
       }
