@@ -26,8 +26,8 @@ const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode
     por_confirmar: { title: "Por Confirmar", icon: <Circle className="h-4 w-4 text-blue-500" />, color: "border-blue-500", description: "Pacientes con una cita futura que aún no ha sido confirmada." },
     en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con tratamiento activo y una cita reciente (últimos 45 días)." },
     desfasado: { title: "Pendiente", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes cuya última cita fue hace más de 45 días. Se recomienda contactar." },
-    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin cita o pacientes inactivos por más de 90 días." },
-    completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Pacientes que finalizaron su tratamiento y no tienen citas futuras." },
+    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas agendadas o pacientes inactivos por más de 90 días." },
+    completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Pacientes que finalizaron su tratamiento activo y no tienen citas futuras programadas." },
 };
 
 // --- Componente de Tarjeta de Paciente ---
