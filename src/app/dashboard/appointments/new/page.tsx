@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -211,12 +210,12 @@ export default function NewAppointmentPage() {
     const proposedEnd = addMinutes(proposedStart, parseInt(selectedDuration, 10));
 
     // Consider only active appointments for blocking slots
-    const doctorAppointments = bookedAppointments.filter(apt => 
+    const activeDoctorAppointments = bookedAppointments.filter(apt => 
         apt.staffId === selectedDoctorId && 
         (apt.status === 'scheduled' || apt.status === 'confirmed')
     );
     
-    for (const booking of doctorAppointments) {
+    for (const booking of activeDoctorAppointments) {
       const bookingStart = parseISO(booking.startDateTime);
       const bookingEnd = parseISO(booking.endDateTime);
       
@@ -569,3 +568,5 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
+
+    
