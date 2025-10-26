@@ -109,8 +109,8 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                 </a>
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'completado' })}>
-                                <CheckCircle className="mr-2 h-4 w-4" />
-                                <span>Marcar Completado</span>
+                                <XCircle className="mr-2 h-4 w-4" />
+                                <span>Marcar como Inactivo</span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -124,20 +124,6 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                  <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground flex items-center gap-2">
                         Días desde últ. cita:
-                        <TooltipProvider>
-                            <Tooltip>
-                                <TooltipTrigger>
-                                {patient.isWaiting ? (
-                                    <Circle className="h-3 w-3 fill-purple-500 text-purple-500" />
-                                ) : (
-                                    <Circle className="h-3 w-3 text-gray-300" />
-                                )}
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                    <p>{patient.isWaiting ? 'En espera: Paciente marcado para contacto y agendamiento manual.' : 'Este paciente no está en la lista de espera manual.'}</p>
-                                </TooltipContent>
-                            </Tooltip>
-                        </TooltipProvider>
                     </span>
                     {patient.daysSinceLastAppointment !== null ? (
                       <Badge variant={
@@ -156,6 +142,22 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                         {confStatus.icon} {confStatus.label}
                     </span>
                 </div>
+                 <div className="pt-2 border-t mt-2">
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger className="w-full text-left">
+                                {patient.isWaiting ? (
+                                    <Badge className="bg-purple-200 text-purple-800 hover:bg-purple-300 w-full justify-center">🟣 En Espera</Badge>
+                                ) : (
+                                    <div className="h-6"></div> 
+                                )}
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                <p>{patient.isWaiting ? 'En espera: Paciente marcado para contacto y agendamiento manual.' : 'Este paciente no está en la lista de espera manual.'}</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+                 </div>
             </CardContent>
         </Card>
     );
@@ -278,5 +280,3 @@ export default function PatientTrackingPage() {
     </div>
   );
 }
-
-    
