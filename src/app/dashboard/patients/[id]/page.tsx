@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban, HeartPulse, MessageSquare } from "lucide-react";
+import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban, HeartPulse, MessageSquare, CalendarPlus } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -129,7 +129,17 @@ function PatientAppointments({ patientId, onAppointmentChange, appointments, isL
   }
 
   if (appointments.length === 0) {
-    return <p className="text-muted-foreground p-4 text-center">No hay citas registradas para este paciente.</p>;
+    return (
+        <div className="text-center p-4">
+            <p className="text-muted-foreground mb-4">No hay citas registradas para este paciente.</p>
+            <Button asChild>
+                <Link href="/dashboard/appointments/new">
+                    <CalendarPlus className="mr-2 h-4 w-4" />
+                    Agendar Nueva Cita
+                </Link>
+            </Button>
+        </div>
+    );
   }
 
   return (
@@ -549,5 +559,3 @@ export default function PatientDetailPage({ params }: { params: Promise<{ id: st
     </div>
   );
 }
-
-    
