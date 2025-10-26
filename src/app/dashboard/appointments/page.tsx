@@ -2,7 +2,7 @@
 
 "use client";
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Calendar as CalendarIcon, PlusCircle, Loader2, ListChecks, AlertCircle, Trash2, CheckCircle, XCircle, Clock, Ban, MoreHorizontal, HelpCircle, ChevronLeft, ChevronRight } from "lucide-react";
@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { format, isValid, isBefore, startOfTomorrow, isSameDay, addDays, startOfWeek, endOfWeek, eachDayOfInterval, getDay } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { useAuth } from '@/contexts/AuthContext';
-import { getAppointmentsByDayAction, deleteAppointmentAction, updateAppointmentStatusAction } from '@/app/actions/appointmentActions';
+import { getAppointmentsByDayAction, deleteAppointmentAction, updateAppointmentStatusAction, getAppointmentsByDateRangeAction } from '@/app/actions/appointmentActions';
 import type { AppointmentClient, AppointmentStatus, ReminderStatus } from '@/types/firestore';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
@@ -40,22 +40,38 @@ const reminderStatusConfig: Record<Exclude<ReminderStatus, 'none'>, { label: str
 const statusOptions: AppointmentStatus[] = ['scheduled', 'confirmed', 'completed', 'cancelled_patient', 'cancelled_clinic', 'no_show'];
 
 // --- Weekly Calendar Component ---
-function WeeklyCalendar({ selected, onSelect }: { selected: Date | undefined, onSelect: (date: Date | undefined) => void }) {
-    const [currentDate, setCurrentDate] = useState(selected || new Date());
-
-    const start = startOfWeek(currentDate, { weekStartsOn: 1 });
-    const end = endOfWeek(currentDate, { weekStartsOn: 1 });
+function WeeklyCalendar({ 
+    selected, 
+    onSelect, 
+    currentWeek, 
+    onWeekChange, 
+    appointmentsForWeek 
+}: { 
+    selected: Date | undefined, 
+    onSelect: (date: Date | undefined) => void,
+    currentWeek: Date,
+    onWeekChange: (newDate: Date) => void,
+    appointmentsForWeek: AppointmentClient[],
+}) {
+    const start = startOfWeek(currentWeek, { weekStartsOn: 1 });
+    const end = endOfWeek(currentWeek, { weekStartsOn: 1 });
     const weekDays = eachDayOfInterval({ start, end });
 
     const dayLabels = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
-    const handlePrevWeek = () => {
-        setCurrentDate(addDays(currentDate, -7));
-    };
+    const handlePrevWeek = () => onWeekChange(addDays(currentWeek, -7));
+    const handleNextWeek = () => onWeekChange(addDays(currentWeek, 7));
 
-    const handleNextWeek = () => {
-        setCurrentDate(addDays(currentDate, 7));
-    };
+    const appointmentsByDay = useMemo(() => {
+        const counts: Record<string, number> = {};
+        for (const apt of appointmentsForWeek) {
+            if (apt.status === 'scheduled' || apt.status === 'confirmed') {
+                const dayKey = format(new Date(apt.startDateTime), 'yyyy-MM-dd');
+                counts[dayKey] = (counts[dayKey] || 0) + 1;
+            }
+        }
+        return counts;
+    }, [appointmentsForWeek]);
     
     return (
         <div className="w-full">
@@ -76,20 +92,29 @@ function WeeklyCalendar({ selected, onSelect }: { selected: Date | undefined, on
                 {dayLabels.map(label => (
                     <div key={label} className="text-center text-xs font-bold text-muted-foreground">{label}</div>
                 ))}
-                {weekDays.map(day => (
-                    <button
-                        key={day.toString()}
-                        onClick={() => onSelect(day)}
-                        className={cn(
-                            "flex flex-col items-center justify-center p-2 rounded-md transition-colors h-16 w-full",
-                            isSameDay(day, new Date()) && "text-primary font-bold",
-                            selected && isSameDay(day, selected) ? "bg-primary text-primary-foreground" : "hover:bg-accent",
-                        )}
-                    >
-                        <span className="text-sm">{format(day, 'd')}</span>
-                        <span className="text-xs capitalize">{format(day, 'MMM', { locale: es })}</span>
-                    </button>
-                ))}
+                {weekDays.map(day => {
+                    const dayKey = format(day, 'yyyy-MM-dd');
+                    const appointmentCount = appointmentsByDay[dayKey] || 0;
+                    return (
+                        <button
+                            key={day.toString()}
+                            onClick={() => onSelect(day)}
+                            className={cn(
+                                "relative flex flex-col items-center justify-center p-2 rounded-md transition-colors h-16 w-full",
+                                isSameDay(day, new Date()) && "text-primary font-bold",
+                                selected && isSameDay(day, selected) ? "bg-primary text-primary-foreground" : "hover:bg-accent",
+                            )}
+                        >
+                            <span className="text-sm">{format(day, 'd')}</span>
+                            <span className="text-xs capitalize">{format(day, 'MMM', { locale: es })}</span>
+                            {appointmentCount > 0 && (
+                                <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-xs font-medium text-destructive-foreground">
+                                    {appointmentCount}
+                                </span>
+                            )}
+                        </button>
+                    );
+                })}
             </div>
         </div>
     );
@@ -99,46 +124,45 @@ export default function AppointmentsPage() {
   const { user } = useAuth();
   const { toast } = useToast();
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date());
+  const [currentWeek, setCurrentWeek] = useState(new Date());
   const [appointments, setAppointments] = useState<AppointmentClient[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState<string | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
-  const fetchAppointments = useCallback(() => {
-    if (user && user.uid && selectedDate && isValid(selectedDate)) {
+  const fetchAppointmentsForWeek = useCallback(async (weekDate: Date) => {
+      if (!user || !user.uid) {
+          setFetchError("Usuario no autenticado. No se pueden cargar citas.");
+          setIsLoading(false);
+          return;
+      }
       setIsLoading(true);
       setFetchError(null);
-      const dateString = format(selectedDate, 'yyyy-MM-dd');
       
-      getAppointmentsByDayAction(dateString, user.uid)
-        .then(result => {
+      const startDate = startOfWeek(weekDate, { weekStartsOn: 1 });
+      const endDate = endOfWeek(weekDate, { weekStartsOn: 1 });
+
+      try {
+          const result = await getAppointmentsByDateRangeAction(user.uid, startDate, endDate);
           if (result.success && result.appointments) {
-            setAppointments(result.appointments);
+              setAppointments(result.appointments);
           } else {
-            setFetchError(result.error || "Error desconocido al cargar citas.");
-            setAppointments([]);
+              setFetchError(result.error || "Error desconocido al cargar citas.");
+              setAppointments([]);
           }
-        })
-        .catch(err => {
-          console.error("Error en getAppointmentsByDayAction:", err);
+      } catch (err) {
+          console.error("Error en getAppointmentsByDateRangeAction:", err);
           setFetchError("Ocurrió un error al conectar con el servidor.");
           setAppointments([]);
-        })
-        .finally(() => {
+      } finally {
           setIsLoading(false);
-        });
-    } else if (!user) {
-      setFetchError("Usuario no autenticado. No se pueden cargar citas.");
-      setAppointments([]);
-      setIsLoading(false);
-    }
-  }, [user, selectedDate]);
-
+      }
+  }, [user]);
 
   useEffect(() => {
-    fetchAppointments();
-  }, [fetchAppointments]);
+    fetchAppointmentsForWeek(currentWeek);
+  }, [currentWeek, fetchAppointmentsForWeek]);
 
   const handleDelete = async (appointmentId: string) => {
     if (!user?.uid) return;
@@ -147,7 +171,7 @@ export default function AppointmentsPage() {
         const result = await deleteAppointmentAction(appointmentId, user.uid);
         if (result.success) {
             toast({ title: "Éxito", description: result.message });
-            setAppointments(prev => prev.filter(apt => apt.id !== appointmentId));
+            fetchAppointmentsForWeek(currentWeek); // Refetch
         } else {
             toast({ title: "Error al Eliminar", description: result.error, variant: "destructive" });
         }
@@ -179,7 +203,14 @@ export default function AppointmentsPage() {
 
   const handleDateSelect = (date: Date | undefined) => {
     setSelectedDate(date);
+    if(date && !isSameDay(startOfWeek(date, {weekStartsOn: 1}), startOfWeek(currentWeek, {weekStartsOn: 1}))) {
+        setCurrentWeek(date);
+    }
   };
+  
+  const handleWeekChange = (newWeekDate: Date) => {
+      setCurrentWeek(newWeekDate);
+  }
 
   const formatTime = (isoString: string) => {
     try {
@@ -189,17 +220,20 @@ export default function AppointmentsPage() {
     }
   };
   
+  const selectedDayAppointments = useMemo(() => {
+    if (!selectedDate) return [];
+    return appointments.filter(apt => isSameDay(new Date(apt.startDateTime), selectedDate));
+  }, [appointments, selectedDate]);
+  
+  
   const ReminderStatusIndicator = ({ appointment }: { appointment: AppointmentClient }) => {
     const appointmentDate = new Date(appointment.startDateTime);
     const tomorrow = startOfTomorrow();
 
-    // The reminder job runs at 9 AM for appointments of the NEXT day.
-    // So we only care about statuses for appointments on or after tomorrow.
     if (isBefore(appointmentDate, tomorrow)) {
-        return null; // Don't show for past or today's appointments.
+        return null;
     }
     
-    // If status is 'none' or undefined, it means no reminder has been processed yet, so we show nothing.
     if (!appointment.reminderStatus || appointment.reminderStatus === 'none') {
         return null;
     }
@@ -243,6 +277,9 @@ export default function AppointmentsPage() {
               <WeeklyCalendar 
                 selected={selectedDate}
                 onSelect={handleDateSelect}
+                currentWeek={currentWeek}
+                onWeekChange={handleWeekChange}
+                appointmentsForWeek={appointments}
               />
             </CardContent>
           </Card>
@@ -273,14 +310,14 @@ export default function AppointmentsPage() {
                   <AlertDescription>{fetchError}</AlertDescription>
                 </Alert>
               )}
-              {!isLoading && !fetchError && appointments.length === 0 && (
+              {!isLoading && !fetchError && selectedDayAppointments.length === 0 && (
                 <p className="text-center text-muted-foreground py-8">
                   No hay citas programadas para este día.
                 </p>
               )}
-              {!isLoading && !fetchError && appointments.length > 0 && (
+              {!isLoading && !fetchError && selectedDayAppointments.length > 0 && (
                 <ul className="space-y-3">
-                  {appointments.map(apt => (
+                  {selectedDayAppointments.map(apt => (
                     <li key={apt.id} className="p-4 border rounded-md hover:bg-muted/50 transition-colors">
                       <div className="flex justify-between items-start">
                         <div className="flex items-center">

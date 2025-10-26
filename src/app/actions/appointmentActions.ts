@@ -255,7 +255,7 @@ export async function updateAppointmentStatusAction(
 }
 
 
-interface GetAppointmentsByDayResult {
+interface GetAppointmentsResult {
   success: boolean;
   appointments?: AppointmentClient[];
   error?: string;
@@ -264,7 +264,7 @@ interface GetAppointmentsByDayResult {
 export async function getAppointmentsByDayAction(
   dateString: string, // YYYY-MM-DD
   callingUserId: string
-): Promise<GetAppointmentsByDayResult> {
+): Promise<GetAppointmentsResult> {
   if (!callingUserId) {
     return { success: false, error: "Usuario no autenticado." };
   }
@@ -305,6 +305,31 @@ export async function getAppointmentsByDayAction(
     return { success: false, error: errorMessage };
   }
 }
+
+export async function getAppointmentsByDateRangeAction(
+  callingUserId: string,
+  startDate: Date,
+  endDate: Date
+): Promise<GetAppointmentsResult> {
+  if (!callingUserId) {
+    return { success: false, error: "Usuario no autenticado." };
+  }
+  
+  try {
+    const userProfile = await getUserProfile(callingUserId);
+    if (!userProfile || !userProfile.clinicId) {
+      return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+    }
+
+    const appointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
+    return { success: true, appointments };
+  } catch (error) {
+    console.error("Error en getAppointmentsByDateRangeAction:", error);
+    const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener las citas.";
+    return { success: false, error: errorMessage };
+  }
+}
+
 
 interface GetUpcomingAppointmentsCountResult {
     success: boolean;
