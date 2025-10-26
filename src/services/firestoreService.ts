@@ -106,6 +106,7 @@ function toPatientClient(patient: Patient): PatientClient {
     address: patient.address,
     medicalHistorySummary: patient.medicalHistorySummary,
     activeTreatment: patient.activeTreatment,
+    isWaiting: patient.isWaiting, // <-- CORRECCIÓN: Añadir este campo
     createdBy: patient.createdBy,
     createdAt: patient.createdAt.toDate().toISOString(),
     updatedAt: patient.updatedAt.toDate().toISOString(),

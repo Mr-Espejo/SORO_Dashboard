@@ -144,6 +144,7 @@ export interface Patient {
 export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'createdAt' | 'updatedAt' | 'lastAppointmentDate' | 'nextAppointmentDate'> {
   id: string; 
   dateOfBirth: string; // YYYY-MM-DD string
+  isWaiting?: boolean; // <-- CORRECCIÓN: Añadir este campo
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
   lastAppointmentDate?: string | null; // ISO string
