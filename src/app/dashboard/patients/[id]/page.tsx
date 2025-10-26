@@ -115,88 +115,83 @@ function PatientAppointments({ patientId, onAppointmentChange, appointments, isL
   };
 
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center p-4">
-        <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        <p className="ml-2">Cargando citas...</p>
-      </div>
-    );
-  }
-  
-  if (error) {
-     return <p className="text-destructive p-4 text-center">{error}</p>;
-  }
-
-  if (appointments.length === 0) {
-    return (
-        <div className="text-center p-4">
-            <p className="text-muted-foreground mb-4">No hay citas registradas para este paciente.</p>
-            <Button asChild>
+  return (
+    <div className="space-y-4">
+        <div className="flex justify-end">
+            <Button asChild size="sm">
                 <Link href="/dashboard/appointments/new">
                     <CalendarPlus className="mr-2 h-4 w-4" />
                     Agendar Nueva Cita
                 </Link>
             </Button>
         </div>
-    );
-  }
 
-  return (
-    <ul className="space-y-3 max-h-96 overflow-y-auto p-1">
-      {appointments.map(apt => (
-        <li key={apt.id} className="p-3 border rounded-md hover:bg-muted/50">
-          <div className="flex justify-between items-start">
-            <div>
-              <p className="font-semibold text-primary flex items-center">{apt.service} <ReminderStatusIndicator appointment={apt} /></p>
-              <p className="text-sm">{format(new Date(apt.startDateTime), "PPP 'a las' p", { locale: es })}</p>
-              <p className="text-xs text-muted-foreground">Doctor: {apt.staffName || 'No asignado'}</p>
+        {isLoading ? (
+            <div className="flex items-center justify-center p-4">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                <p className="ml-2">Cargando citas...</p>
             </div>
-            <div className="text-right flex items-center gap-2">
-              <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm" className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full h-auto", statusConfig[apt.status].color)} disabled={isUpdatingStatus === apt.id}>
-                          {isUpdatingStatus === apt.id ? <Loader2 className="h-3 w-3 animate-spin"/> : statusConfig[apt.status].icon}
-                          {statusConfig[apt.status].label}
-                      </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                      {statusOptions.map(statusOpt => (
-                          <DropdownMenuItem key={statusOpt} onSelect={() => handleStatusChange(apt.id, statusOpt)} disabled={apt.status === statusOpt}>
-                              {statusConfig[statusOpt].icon}
-                              <span className="ml-2">{statusConfig[statusOpt].label}</span>
-                          </DropdownMenuItem>
-                      ))}
-                  </DropdownMenuContent>
-              </DropdownMenu>
+        ) : error ? (
+            <p className="text-destructive p-4 text-center">{error}</p>
+        ) : appointments.length === 0 ? (
+            <p className="text-muted-foreground p-4 text-center">No hay citas registradas para este paciente.</p>
+        ) : (
+            <ul className="space-y-3 max-h-96 overflow-y-auto p-1">
+                {appointments.map(apt => (
+                    <li key={apt.id} className="p-3 border rounded-md hover:bg-muted/50">
+                        <div className="flex justify-between items-start">
+                            <div>
+                                <p className="font-semibold text-primary flex items-center">{apt.service} <ReminderStatusIndicator appointment={apt} /></p>
+                                <p className="text-sm">{format(new Date(apt.startDateTime), "PPP 'a las' p", { locale: es })}</p>
+                                <p className="text-xs text-muted-foreground">Doctor: {apt.staffName || 'No asignado'}</p>
+                            </div>
+                            <div className="text-right flex items-center gap-2">
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="ghost" size="sm" className={cn("flex items-center gap-1 text-xs px-2 py-0.5 rounded-full h-auto", statusConfig[apt.status].color)} disabled={isUpdatingStatus === apt.id}>
+                                            {isUpdatingStatus === apt.id ? <Loader2 className="h-3 w-3 animate-spin"/> : statusConfig[apt.status].icon}
+                                            {statusConfig[apt.status].label}
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end">
+                                        {statusOptions.map(statusOpt => (
+                                            <DropdownMenuItem key={statusOpt} onSelect={() => handleStatusChange(apt.id, statusOpt)} disabled={apt.status === statusOpt}>
+                                                {statusConfig[statusOpt].icon}
+                                                <span className="ml-2">{statusConfig[statusOpt].label}</span>
+                                            </DropdownMenuItem>
+                                        ))}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
 
-               <AlertDialog>
-                    <AlertDialogTrigger asChild>
-                        <Button variant="ghost" size="icon" disabled={isDeleting === apt.id}>
-                            {isDeleting === apt.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4 text-destructive" />}
-                        </Button>
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>¿Estás seguro de eliminar esta cita?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                                Esta acción no se puede deshacer. Se eliminará la cita para <strong>{apt.service}</strong> el día <strong>{format(new Date(apt.startDateTime), "PPP", { locale: es })}</strong>.
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => handleDelete(apt.id, apt.patientName)} className="bg-destructive hover:bg-destructive/90">
-                                Sí, eliminar cita
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
-            </div>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
+                                <AlertDialog>
+                                    <AlertDialogTrigger asChild>
+                                        <Button variant="ghost" size="icon" disabled={isDeleting === apt.id}>
+                                            {isDeleting === apt.id ? <Loader2 className="h-4 w-4 animate-spin"/> : <Trash2 className="h-4 w-4 text-destructive" />}
+                                        </Button>
+                                    </AlertDialogTrigger>
+                                    <AlertDialogContent>
+                                        <AlertDialogHeader>
+                                            <AlertDialogTitle>¿Estás seguro de eliminar esta cita?</AlertDialogTitle>
+                                            <AlertDialogDescription>
+                                                Esta acción no se puede deshacer. Se eliminará la cita para <strong>{apt.service}</strong> el día <strong>{format(new Date(apt.startDateTime), "PPP", { locale: es })}</strong>.
+                                            </AlertDialogDescription>
+                                        </AlertDialogHeader>
+                                        <AlertDialogFooter>
+                                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                            <AlertDialogAction onClick={() => handleDelete(apt.id, apt.patientName)} className="bg-destructive hover:bg-destructive/90">
+                                                Sí, eliminar cita
+                                            </AlertDialogAction>
+                                        </AlertDialogFooter>
+                                    </AlertDialogContent>
+                                </AlertDialog>
+                            </div>
+                        </div>
+                    </li>
+                ))}
+            </ul>
+        )}
+    </div>
+);
 }
 
 function ConversationHistory({ patientId, userId }: { patientId: string, userId: string }) {
