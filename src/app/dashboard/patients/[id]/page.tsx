@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban, HeartPulse, MessageSquare, CalendarPlus } from "lucide-react";
+import { FileText, CalendarClock, Stethoscope, Pencil, User, Loader2, AlertCircle, Save, ArrowLeft, Trash2, Clock, CheckCircle, XCircle, Ban, HeartPulse, MessageSquare, CalendarPlus, PauseCircle } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";

@@ -45,7 +45,9 @@ const PatientUpdateInputSchema = PatientCreateInputSchemaClient.partial().extend
         serviceName: z.string().optional().nullable(),
         attendingDoctorId: z.string().optional().nullable(),
         attendingDoctorName: z.string().optional().nullable(),
-    }).optional()
+    }).optional(),
+    status: z.enum(['por_confirmar', 'en_ruta', 'en_espera', 'por_retomar', 'en_riesgo', 'completado']).optional(),
+    patientStatusNote: z.string().optional().nullable(),
 });
 
 
@@ -380,25 +382,36 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
 
             let status: PatientStatus = 'en_ruta'; // Default status
             let daysSinceLastAppointment: number | null = null;
-
-            if (nextScheduledAppointment?.status === 'scheduled' || nextScheduledAppointment?.status === 'confirmed') {
-                status = 'por_confirmar';
-            } else if (patient.activeTreatment?.isActive === false && !nextScheduledAppointment) {
+            
+            // 1. Manually marked as "en_espera"
+            if (patient.status === 'en_espera') {
+                status = 'en_espera';
+            }
+            // 2. Manually marked as "completado"
+            else if (patient.activeTreatment?.isActive === false && !nextScheduledAppointment && patient.status === 'completado') {
                  status = 'completado';
-            } else if (lastCompletedAppointment) {
+            }
+            // 3. Has an upcoming appointment
+            else if (nextScheduledAppointment?.status === 'scheduled' || nextScheduledAppointment?.status === 'confirmed') {
+                status = 'por_confirmar';
+            }
+             // 4. Has a last completed appointment to base calculations on
+            else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
-                if (daysSinceLastAppointment <= 45) {
+                if (daysSinceLastAppointment <= 30) {
                     status = 'en_ruta';
-                } else if (daysSinceLastAppointment > 45 && daysSinceLastAppointment <= 90) {
-                    status = 'desfasado';
-                } else {
+                } else if (daysSinceLastAppointment > 30 && daysSinceLastAppointment <= 60) {
+                    status = 'por_retomar';
+                } else { // > 60 days
                     status = 'en_riesgo';
                 }
-            } else {
-                // New patient with no completed appointments, but may have active treatment
-                 status = 'en_riesgo'; // A new patient without a scheduled appointment is at risk of being lost
+            }
+            // 5. New patient with no completed appointments
+            else {
+                 status = 'en_riesgo';
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
             }
+
 
             patientsWithStatus.push({
                 ...patient,

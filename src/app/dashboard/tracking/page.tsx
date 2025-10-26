@@ -6,7 +6,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus } from 'lucide-react';
+import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from '@/contexts/AuthContext';
@@ -24,10 +24,11 @@ interface PatientWithTracking extends PatientClient {
 
 const statusConfig: Record<PatientStatus, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
     por_confirmar: { title: "Por Confirmar", icon: <Circle className="h-4 w-4 text-blue-500" />, color: "border-blue-500", description: "Pacientes con una cita futura que aún no ha sido confirmada." },
-    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con tratamiento activo y una cita reciente (últimos 45 días)." },
-    desfasado: { title: "Pendiente", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes cuya última cita fue hace más de 45 días. Se recomienda contactar." },
-    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas agendadas o pacientes inactivos por más de 90 días." },
-    completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Pacientes que finalizaron su tratamiento activo y no tienen citas futuras programadas." },
+    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes cumpliendo con su frecuencia ideal (última cita ≤ 30 días)." },
+    en_espera: { title: "En Espera", icon: <PauseCircle className="h-4 w-4 text-violet-500" />, color: "border-violet-500", description: "Tratamiento activo, en cola por falta de cupo o esperando programación." },
+    por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Superó la frecuencia ideal (>30 días) y no tiene cita agendada." },
+    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o inactivos por más de 60 días." },
+    completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Tratamiento finalizado o pausado oficialmente por el equipo." },
 };
 
 // --- Componente de Tarjeta de Paciente ---
@@ -36,15 +37,26 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
     const { toast } = useToast();
     const [isUpdating, setIsUpdating] = useState(false);
 
-    const handleMarkAsCompleted = async () => {
+    const handleUpdateStatus = async (status: PatientStatus, note?: string) => {
         if (!user?.uid) return;
         
         setIsUpdating(true);
         try {
-            const result = await updatePatientAction(patient.id, { activeTreatment: { isActive: false } }, user.uid);
+            const updateData: { status: PatientStatus, patientStatusNote?: string | null, activeTreatment?: any } = { status };
+            if (status === 'en_espera') {
+                updateData.patientStatusNote = note || "En espera de agendamiento.";
+            } else {
+                 updateData.patientStatusNote = null;
+            }
+            if (status === 'completado') {
+                updateData.activeTreatment = { ...patient.activeTreatment, isActive: false };
+            }
+
+            const result = await updatePatientAction(patient.id, updateData, user.uid);
+
             if (result.success) {
-                toast({ title: 'Paciente Actualizado', description: `${patient.firstName} ha sido marcado como completado.` });
-                onUpdate(); // Trigger a re-fetch of all patients
+                toast({ title: 'Paciente Actualizado', description: `${patient.firstName} ha sido movido a ${statusConfig[status].title}.` });
+                onUpdate();
             } else {
                 toast({ title: 'Error', description: result.error, variant: 'destructive' });
             }
@@ -78,15 +90,15 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     </div>
                      <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-6 w-6">
-                                <MoreHorizontal className="h-4 w-4" />
+                            <Button variant="ghost" size="icon" className="h-6 w-6" disabled={isUpdating}>
+                                {isUpdating ? <Loader2 className="h-4 w-4 animate-spin"/> : <MoreHorizontal className="h-4 w-4" />}
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             <DropdownMenuItem asChild>
                                 <Link href={`/dashboard/appointments/new?patientId=${patient.id}`}>
                                     <CalendarPlus className="mr-2 h-4 w-4" />
-                                    <span>Registrar Cita</span>
+                                    <span>Agendar Cita</span>
                                 </Link>
                             </DropdownMenuItem>
                              <DropdownMenuItem asChild>
@@ -95,14 +107,12 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                    <span>Enviar Recordatorio</span>
                                 </a>
                             </DropdownMenuItem>
-                            <DropdownMenuItem asChild>
-                                <a href={getWhatsAppLink()} target="_blank" rel="noopener noreferrer">
-                                    <Phone className="mr-2 h-4 w-4" />
-                                    <span>Contactar</span>
-                                </a>
+                             <DropdownMenuItem onClick={() => handleUpdateStatus('en_espera')}>
+                                <PauseCircle className="mr-2 h-4 w-4" />
+                                <span>Poner en Espera</span>
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={handleMarkAsCompleted} disabled={isUpdating}>
-                                {isUpdating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-4 w-4" />}
+                            <DropdownMenuItem onClick={() => handleUpdateStatus('completado')}>
+                                <CheckCircle className="mr-2 h-4 w-4" />
                                 <span>Marcar Completado</span>
                             </DropdownMenuItem>
                         </DropdownMenuContent>
@@ -110,6 +120,11 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                 </div>
             </CardHeader>
             <CardContent className="p-4 space-y-3 text-sm">
+                 {patient.status === 'en_espera' && patient.patientStatusNote && (
+                    <p className="text-xs text-violet-600 dark:text-violet-400 p-2 bg-violet-500/10 rounded-md">
+                        Nota: {patient.patientStatusNote}
+                    </p>
+                )}
                 <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Última cita:</span>
                     <span className="font-medium">{patient.lastAppointmentDate ? new Date(patient.lastAppointmentDate).toLocaleDateString() : 'N/A'}</span>
@@ -118,8 +133,8 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <span className="text-muted-foreground">Días desde últ. cita:</span>
                     {patient.daysSinceLastAppointment !== null ? (
                       <Badge variant={
-                          patient.daysSinceLastAppointment > 90 ? "destructive" :
-                          patient.daysSinceLastAppointment > 45 ? "secondary" : "default"
+                          patient.daysSinceLastAppointment > 60 ? "destructive" :
+                          patient.daysSinceLastAppointment > 30 ? "secondary" : "default"
                       }>{patient.daysSinceLastAppointment} días</Badge>
                     ) : <Badge variant="outline">N/A</Badge>}
                 </div>
@@ -198,7 +213,7 @@ export default function PatientTrackingPage() {
 
   const classifiedPatients = useMemo(() => {
     const columns: Record<PatientStatus, PatientWithTracking[]> = {
-      por_confirmar: [], en_ruta: [], desfasado: [], en_riesgo: [], completado: []
+      por_confirmar: [], en_ruta: [], en_espera: [], por_retomar: [], en_riesgo: [], completado: []
     };
     patients.forEach(p => {
       if (p.status && columns[p.status]) {

@@ -3,8 +3,8 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
 
-// --- NEW: Patient Status for Tracking Board ---
-export type PatientStatus = 'por_confirmar' | 'en_ruta' | 'desfasado' | 'en_riesgo' | 'completado';
+// --- UPDATED: Patient Status for Tracking Board ---
+export type PatientStatus = 'por_confirmar' | 'en_ruta' | 'en_espera' | 'por_retomar' | 'en_riesgo' | 'completado';
 
 
 export interface TimeSlot {
@@ -130,9 +130,10 @@ export interface Patient {
   };
   medicalHistorySummary?: string | null;
   activeTreatment?: ActiveTreatment;
-  status?: PatientStatus; // <-- NEW
-  lastAppointmentDate?: Timestamp | null; // <-- NEW
-  nextAppointmentDate?: Timestamp | null; // <-- NEW
+  status?: PatientStatus; // <-- Status for tracking board
+  patientStatusNote?: string | null; // <-- Note for 'en_espera' status
+  lastAppointmentDate?: Timestamp | null;
+  nextAppointmentDate?: Timestamp | null;
   createdAt: Timestamp;
   updatedAt: Timestamp;
   createdBy: string; // UID del usuario que creó/registró al paciente
@@ -147,7 +148,7 @@ export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'cre
   nextAppointmentDate?: string | null; // ISO string
 }
 
-export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'activeTreatment' | 'status' | 'lastAppointmentDate' | 'nextAppointmentDate'> & {
+export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'activeTreatment' | 'status' | 'patientStatusNote' | 'lastAppointmentDate' | 'nextAppointmentDate'> & {
   dateOfBirth: string; 
 };
 
