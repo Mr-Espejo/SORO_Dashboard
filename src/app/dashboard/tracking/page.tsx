@@ -29,7 +29,7 @@ const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>
     en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días)." },
     por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes con inactividad de 31 a 60 días." },
     en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o con inactividad de más de 60 días." },
-    completado: { title: "⚫ Inactivo / Perdido", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Paciente que se da de baja o se confirma que no continuará." },
+    inactivo: { title: "⚫ Inactivo / Perdido", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Paciente que se da de baja o se confirma que no continuará." },
 };
 
 const confirmationStatusConfig: Record<AppointmentConfirmationStatus, { label: string; icon: React.ReactNode; color: string; }> = {
@@ -108,7 +108,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                    <span>Enviar Recordatorio</span>
                                 </a>
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'completado' })}>
+                            <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'inactivo' })}>
                                 <XCircle className="mr-2 h-4 w-4" />
                                 <span>Marcar como Inactivo</span>
                             </DropdownMenuItem>
@@ -229,7 +229,7 @@ export default function PatientTrackingPage() {
 
   const classifiedPatients = useMemo(() => {
     const columns: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>, PatientWithTracking[]> = {
-      en_ruta: [], por_retomar: [], en_riesgo: [], completado: []
+      en_ruta: [], por_retomar: [], en_riesgo: [], inactivo: []
     };
     patients.forEach(p => {
       if (p.columnStatus && p.columnStatus !== 'en_espera' && p.columnStatus !== 'por_confirmar' && columns[p.columnStatus]) {

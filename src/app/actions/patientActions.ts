@@ -45,7 +45,7 @@ const PatientUpdateInputSchema = PatientCreateInputSchemaClient.partial().extend
         attendingDoctorId: z.string().optional().nullable(),
         attendingDoctorName: z.string().optional().nullable(),
     }).optional(),
-    status: z.enum(['en_ruta', 'por_retomar', 'en_riesgo', 'completado']).optional(),
+    status: z.enum(['en_ruta', 'por_retomar', 'en_riesgo', 'inactivo']).optional(),
     isWaiting: z.boolean().optional(),
 });
 
@@ -366,13 +366,15 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 .filter(a => a.status === 'scheduled' || a.status === 'confirmed')
                 .sort((a, b) => new Date(a.startDateTime).getTime() - new Date(b.startDateTime).getTime())[0];
 
-            let columnStatus: PatientStatus = 'en_ruta';
+            let columnStatus: PatientStatus = 'en_riesgo'; // Default
             let confirmationStatus: AppointmentConfirmationStatus = 'sin-cita';
             let daysSinceLastAppointment: number | null = null;
             
-            if (patient.status === 'completado') {
-                 columnStatus = 'completado';
+            // Priority 1: Check for manually set 'inactive' status
+            if (patient.status === 'inactivo') {
+                columnStatus = 'inactivo';
             }
+            // Priority 2: Logic based on appointments
             else if (nextScheduledAppointment) {
                 columnStatus = 'en_ruta'; 
                 confirmationStatus = nextScheduledAppointment.status === 'confirmed' ? 'confirmado' : 'pendiente';
@@ -388,6 +390,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 }
             }
             else {
+                 // Patient is new or has no completed appointments, so they are in 'risk'
                  columnStatus = 'en_riesgo'; 
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
             }

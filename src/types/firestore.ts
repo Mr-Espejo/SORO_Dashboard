@@ -5,7 +5,7 @@ import type { Timestamp } from 'firebase/firestore';
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
 
 // --- UPDATED: Patient Status for Tracking Board ---
-export type PatientStatus = 'en_ruta' | 'por_retomar' | 'en_riesgo' | 'completado';
+export type PatientStatus = 'en_ruta' | 'por_retomar' | 'en_riesgo' | 'inactivo';
 export type AppointmentConfirmationStatus = 'confirmado' | 'pendiente' | 'sin-cita';
 
 
