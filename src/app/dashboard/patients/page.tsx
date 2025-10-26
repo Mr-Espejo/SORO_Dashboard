@@ -76,22 +76,28 @@ export default function PatientsPage() {
   };
 
   const filteredPatients = useMemo(() => {
-    if (!searchTerm) {
-      return allPatients;
-    }
-    return allPatients.filter(patient => {
-      const fullName = `${patient.firstName} ${patient.lastName}`.toLowerCase();
-      const email = patient.contact?.email?.toLowerCase() || '';
-      const phone = patient.contact?.phone?.toLowerCase() || '';
-      const dob = patient.dateOfBirth?.toLowerCase() || '';
-      const lowerCaseSearchTerm = searchTerm.toLowerCase();
+    const filtered = searchTerm
+      ? allPatients.filter(patient => {
+          const fullName = `${patient.firstName} ${patient.lastName}`.toLowerCase();
+          const email = patient.contact?.email?.toLowerCase() || '';
+          const phone = patient.contact?.phone?.toLowerCase() || '';
+          const dob = patient.dateOfBirth?.toLowerCase() || '';
+          const lowerCaseSearchTerm = searchTerm.toLowerCase();
 
-      return (
-        fullName.includes(lowerCaseSearchTerm) ||
-        email.includes(lowerCaseSearchTerm) ||
-        phone.includes(lowerCaseSearchTerm) ||
-        dob.includes(lowerCaseSearchTerm)
-      );
+          return (
+            fullName.includes(lowerCaseSearchTerm) ||
+            email.includes(lowerCaseSearchTerm) ||
+            phone.includes(lowerCaseSearchTerm) ||
+            dob.includes(lowerCaseSearchTerm)
+          );
+        })
+      : allPatients;
+
+    // Sort alphabetically by first name, then last name
+    return filtered.sort((a, b) => {
+      const nameA = `${a.firstName} ${a.lastName}`.toLowerCase();
+      const nameB = `${b.firstName} ${b.lastName}`.toLowerCase();
+      return nameA.localeCompare(nameB);
     });
   }, [allPatients, searchTerm]);
   
@@ -293,4 +299,3 @@ export default function PatientsPage() {
     </div>
   );
 }
-
