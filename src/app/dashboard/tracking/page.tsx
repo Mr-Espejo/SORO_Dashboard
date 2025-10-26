@@ -16,6 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from '@/hooks/use-toast';
+import { createAppointmentAction } from '@/app/actions/appointmentActions';
 
 // --- Tipos de Datos y Configuración ---
 interface PatientWithTracking extends PatientClient {
@@ -48,6 +49,8 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
         
         setIsUpdating(true);
         try {
+            // When putting a patient in waiting, we also need to ensure their orthodontic info is set up correctly if needed.
+            // This is a simplified approach. A more complex one might involve a dialog.
             const result = await updatePatientAction(patient.id, update, user.uid);
 
             if (result.success) {
@@ -79,7 +82,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <div className="flex items-center gap-3">
                         <Link href={`/dashboard/patients/${patient.id}`}>
                             <Avatar className="h-10 w-10">
-                               <AvatarImage src={patient.photoURL || `https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}`} alt={patient.firstName} />
+                               <AvatarImage src={patient.photoURL || `https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}`} alt={patient.firstName} data-ai-hint="placeholder"/>
                                <AvatarFallback>{patient.firstName?.substring(0, 2).toUpperCase()}</AvatarFallback>
                             </Avatar>
                         </Link>
@@ -139,7 +142,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                 )}
                                 </TooltipTrigger>
                                 <TooltipContent>
-                                    <p>{patient.isWaiting ? 'Paciente en espera' : 'Paciente no está en espera'}</p>
+                                    <p>{patient.isWaiting ? 'En espera: Paciente marcado para contacto y agendamiento manual.' : 'Este paciente no está en la lista de espera manual.'}</p>
                                 </TooltipContent>
                             </Tooltip>
                         </TooltipProvider>
