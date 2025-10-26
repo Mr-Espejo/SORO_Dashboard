@@ -1,4 +1,5 @@
 
+
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -239,7 +240,8 @@ export default function NewAppointmentPage() {
     }
     setIsSubmitting(true);
 
-    if (!selectedPatient) {
+    const patientForName = patientsList.find(p => p.id === data.patientId);
+    if (!patientForName) {
       toast({
         title: "Error de Paciente",
         description: "El paciente seleccionado no es válido.",
@@ -258,7 +260,7 @@ export default function NewAppointmentPage() {
 
     const submissionData: AppointmentCreateInput & { repeatMonthly?: boolean } = {
       patientId: data.patientId,
-      patientName: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
+      patientName: `${patientForName.firstName} ${patientForName.lastName}`,
       service: data.service,
       staffId: data.staffId,
       staffName: selectedDoctor?.name || '',
@@ -568,5 +570,6 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
+
 
     
