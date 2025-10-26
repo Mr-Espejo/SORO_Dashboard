@@ -60,6 +60,7 @@ import {
   limit,
   writeBatch,
 } from 'firebase/firestore';
+import { startOfDay, endOfDay } from 'date-fns';
 
 
 // --- Serialization Helpers ---
@@ -493,23 +494,38 @@ export async function getAppointmentsByPatient(clinicId: string, patientId: stri
  * Checks if a specific time slot is available for a given doctor.
  */
 export async function isSlotAvailable(clinicId: string, staffId: string, startDate: Date, endDate: Date): Promise<boolean> {
-  const startTimestamp = Timestamp.fromDate(startDate);
-  const endTimestamp = Timestamp.fromDate(endDate);
+  const dayStart = startOfDay(startDate);
+  const dayEnd = endOfDay(startDate);
 
+  // Query for all appointments of a doctor on a given day.
   const q = query(
     appointmentsCollection,
     where('clinicId', '==', clinicId),
     where('staffId', '==', staffId),
-    // Check for any appointment that starts before the new one ends
-    where('startDateTime', '<', endTimestamp), 
-    // And ends after the new one starts
-    where('endDateTime', '>', startTimestamp),
-    limit(1)
+    where('startDateTime', '>=', Timestamp.fromDate(dayStart)),
+    where('startDateTime', '<=', Timestamp.fromDate(dayEnd)),
+    where('status', 'in', ['scheduled', 'confirmed'])
   );
-
+  
   const snapshot = await getDocs(q);
-  // If the query returns any documents, the slot is NOT available.
-  return snapshot.empty;
+  if (snapshot.empty) {
+    return true; // No appointments for the doctor that day, so the slot is available.
+  }
+
+  // Check for overlaps in the retrieved appointments.
+  for (const doc of snapshot.docs) {
+    const existingAppointment = doc.data() as Appointment;
+    const existingStart = existingAppointment.startDateTime.toDate();
+    const existingEnd = existingAppointment.endDateTime.toDate();
+
+    // The classic overlap check: (StartA < EndB) and (EndA > StartB)
+    if (startDate < existingEnd && endDate > existingStart) {
+      return false; // Found an overlapping appointment.
+    }
+  }
+
+  // If no overlaps are found after checking all appointments, the slot is available.
+  return true;
 }
 
 /**
