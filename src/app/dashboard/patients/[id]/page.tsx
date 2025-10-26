@@ -119,7 +119,7 @@ function PatientAppointments({ patientId, onAppointmentChange, appointments, isL
     <div className="space-y-4">
         <div className="flex justify-end">
             <Button asChild size="sm">
-                <Link href="/dashboard/appointments/new">
+                <Link href={`/dashboard/appointments/new?patientId=${patientId}`}>
                     <CalendarPlus className="mr-2 h-4 w-4" />
                     Agendar Nueva Cita
                 </Link>
