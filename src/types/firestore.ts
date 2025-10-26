@@ -133,7 +133,7 @@ export interface Patient {
   medicalHistorySummary?: string | null;
   activeTreatment?: ActiveTreatment;
   status?: PatientStatus; // <-- Status for tracking board
-  patientStatusNote?: string | null; // <-- Note for 'en_espera' status
+  isWaiting?: boolean; // <-- New field for manual "waiting" state
   lastAppointmentDate?: Timestamp | null;
   nextAppointmentDate?: Timestamp | null;
   createdAt: Timestamp;
@@ -150,7 +150,7 @@ export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'cre
   nextAppointmentDate?: string | null; // ISO string
 }
 
-export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'activeTreatment' | 'status' | 'patientStatusNote' | 'lastAppointmentDate' | 'nextAppointmentDate'> & {
+export type PatientCreateInput = Omit<Patient, 'id' | 'clinicId' | 'createdAt' | 'updatedAt' | 'createdBy' | 'dateOfBirth' | 'activeTreatment' | 'status' | 'isWaiting' | 'lastAppointmentDate' | 'nextAppointmentDate'> & {
   dateOfBirth: string; 
 };
 

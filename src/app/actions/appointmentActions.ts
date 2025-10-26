@@ -15,7 +15,7 @@ import {
   isSlotAvailable as isSlotAvailableService,
   getPatient as getPatientService,
   updatePastAppointmentsToCompleted,
-  getOutgoingMessagesForAppointments, // Import new service function
+  updatePatient as updatePatientService, // Import updatePatientService
 } from '@/services/firestoreService';
 import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -159,6 +159,9 @@ export async function createAppointmentAction(
         };
         const createdAppointment = await createAppointmentService(appointmentToCreate);
 
+        // After creating the appointment, set isWaiting to false
+        await updatePatientService(validation.data.patientId, userProfile.clinicId, { isWaiting: false });
+
         await createActivityLog({
             clinicId: userProfile.clinicId,
             userId: callingUserId,
@@ -286,19 +289,9 @@ export async function getAppointmentsByDayAction(
 
     const allAppointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
     
-    if (allAppointments.length === 0) {
-        return { success: true, appointments: [] };
-    }
+    // Reminder status logic removed as per new direction
+    return { success: true, appointments: allAppointments };
 
-    const appointmentIds = allAppointments.map(a => a.id);
-    const reminderStatuses = await getOutgoingMessagesForAppointments(userProfile.clinicId, appointmentIds);
-
-    const appointmentsWithStatus: AppointmentClient[] = allAppointments.map(apt => ({
-        ...apt,
-        reminderStatus: reminderStatuses[apt.id] || 'none'
-    }));
-
-    return { success: true, appointments: appointmentsWithStatus };
   } catch (error) {
     console.error("Error en getAppointmentsByDayAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener las citas.";

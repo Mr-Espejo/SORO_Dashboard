@@ -6,7 +6,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle, Bell } from 'lucide-react';
+import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle, Bell, User } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,7 +23,7 @@ interface PatientWithTracking extends PatientClient {
   confirmationStatus: AppointmentConfirmationStatus;
 }
 
-const statusConfig: Record<Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
+const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
     en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días)." },
     por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes con inactividad de 31 a 60 días." },
     en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o con inactividad de más de 60 días." },
@@ -42,21 +42,15 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
     const { toast } = useToast();
     const [isUpdating, setIsUpdating] = useState(false);
 
-    const handleUpdateStatus = async (status: PatientStatus) => {
+    const handleUpdateStatus = async (update: { status?: PatientStatus, isWaiting?: boolean }) => {
         if (!user?.uid) return;
         
         setIsUpdating(true);
         try {
-            const updateData: { status: PatientStatus, activeTreatment?: any } = { status };
-
-            if (status === 'completado') {
-                updateData.activeTreatment = { ...patient.activeTreatment, isActive: false };
-            }
-
-            const result = await updatePatientAction(patient.id, updateData, user.uid);
+            const result = await updatePatientAction(patient.id, update, user.uid);
 
             if (result.success) {
-                toast({ title: 'Paciente Actualizado', description: `${patient.firstName} ha sido movido a un nuevo estado.` });
+                toast({ title: 'Paciente Actualizado', description: `${patient.firstName} ha sido actualizado.` });
                 onUpdate();
             } else {
                 toast({ title: 'Error', description: result.error, variant: 'destructive' });
@@ -82,8 +76,16 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
             <CardHeader className="p-4">
                 <div className="flex justify-between items-start">
                     <div className="flex items-center gap-3">
+                        <Link href={`/dashboard/patients/${patient.id}`}>
+                            <Avatar className="h-10 w-10">
+                               <AvatarImage src={patient.photoURL || `https://placehold.co/40x40.png?text=${patient.firstName.substring(0,1)}`} alt={patient.firstName} />
+                               <AvatarFallback>{patient.firstName?.substring(0, 2).toUpperCase()}</AvatarFallback>
+                            </Avatar>
+                        </Link>
                         <div>
-                            <CardTitle className="text-base">{patient.firstName} {patient.lastName}</CardTitle>
+                            <Link href={`/dashboard/patients/${patient.id}`}>
+                                <CardTitle className="text-base hover:underline">{patient.firstName} {patient.lastName}</CardTitle>
+                            </Link>
                             <CardDescription className="text-xs">{patient.activeTreatment?.serviceName || 'N/A'}</CardDescription>
                         </div>
                     </div>
@@ -94,6 +96,10 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                             <DropdownMenuItem onClick={() => handleUpdateStatus({ isWaiting: true })}>
+                                <PauseCircle className="mr-2 h-4 w-4" />
+                                <span>Poner en Espera</span>
+                            </DropdownMenuItem>
                             <DropdownMenuItem asChild>
                                 <Link href={`/dashboard/appointments/new?patientId=${patient.id}`}>
                                     <CalendarPlus className="mr-2 h-4 w-4" />
@@ -106,7 +112,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                    <span>Enviar Recordatorio</span>
                                 </a>
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleUpdateStatus('completado')}>
+                            <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'completado' })}>
                                 <CheckCircle className="mr-2 h-4 w-4" />
                                 <span>Marcar Completado</span>
                             </DropdownMenuItem>
@@ -114,7 +120,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     </DropdownMenu>
                 </div>
             </CardHeader>
-            <CardContent className="p-4 space-y-3 text-sm">
+            <CardContent className="p-4 pt-0 space-y-3 text-sm">
                 <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Última cita:</span>
                     <span className="font-medium">{patient.lastAppointmentDate ? new Date(patient.lastAppointmentDate).toLocaleDateString() : 'N/A'}</span>
@@ -138,13 +144,20 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                         {confStatus.icon} {confStatus.label}
                     </span>
                 </div>
+                 {patient.isWaiting && (
+                    <div className="flex items-center justify-center text-xs pt-2 border-t mt-2">
+                        <span className="font-semibold flex items-center gap-1.5 text-purple-500">
+                           <PauseCircle className="h-4 w-4 text-purple-500" /> En Espera
+                        </span>
+                    </div>
+                 )}
             </CardContent>
         </Card>
     );
 }
 
 // --- Componente de Columna del Tablero ---
-function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
+function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
     const config = statusConfig[status];
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
@@ -165,7 +178,7 @@ function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientSt
                     patients.map(p => <PatientCard key={p.id} patient={p} onUpdate={onUpdate} />)
                 ) : (
                     <div className="flex flex-col items-center justify-center h-full text-center text-muted-foreground p-4">
-                        <ClipboardList className="h-8 w-8 mb-2" />
+                        <User className="h-8 w-8 mb-2" />
                         <p className="text-sm">No hay pacientes en este estado.</p>
                     </div>
                 )}
@@ -208,11 +221,11 @@ export default function PatientTrackingPage() {
   }, [loadPatients]);
 
   const classifiedPatients = useMemo(() => {
-    const columns: Record<Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>, PatientWithTracking[]> = {
+    const columns: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>, PatientWithTracking[]> = {
       en_ruta: [], por_retomar: [], en_riesgo: [], completado: []
     };
     patients.forEach(p => {
-      if (p.status && p.status !== 'por_confirmar' && p.status !== 'en_espera' && columns[p.status]) {
+      if (p.status && p.status !== 'en_espera' && p.status !== 'por_confirmar' && columns[p.status]) {
         columns[p.status].push(p);
       }
     });
@@ -245,7 +258,7 @@ export default function PatientTrackingPage() {
       ) : (
         <div className="flex-grow overflow-x-auto pb-4">
           <div className="flex gap-6">
-              {(Object.keys(statusConfig) as Exclude<PatientStatus, 'por_confirmar' | 'en_espera'>[]).map(status => (
+              {(Object.keys(statusConfig) as Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>[]).map(status => (
                   <BoardColumn 
                       key={status} 
                       status={status} 
