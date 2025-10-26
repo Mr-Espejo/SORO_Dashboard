@@ -1,5 +1,4 @@
 
-
 import type { Timestamp } from 'firebase/firestore';
 
 export type UserRole = 'admin' | 'staff' | 'patient_manager';
@@ -401,3 +400,5 @@ export interface OutgoingMessage {
     createdAt: Timestamp;
     appointmentId: string;
 }
+
+    

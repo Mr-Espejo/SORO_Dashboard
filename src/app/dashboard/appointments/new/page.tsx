@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -48,6 +47,54 @@ const AppointmentCreateInputSchemaClient = z.object({
 
 
 type AppointmentFormValues = z.infer<typeof AppointmentCreateInputSchemaClient>;
+
+// --- Helper functions for date logic ---
+
+/**
+ * Calculates the week of the month for a given date.
+ * Week 1 is the first week containing a Thursday. A common standard.
+ * More simply, calculates how many 7-day chunks have passed.
+ * Returns 5 for the last week if it falls into the 5th or 6th week chunk.
+ */
+function getWeekOfMonth(date: Date): number {
+    const d = new Date(date);
+    const day = d.getDate();
+    const week = Math.ceil(day / 7);
+    return week > 4 ? 5 : week;
+}
+
+/**
+ * Checks if a given date falls within the recurrence rules of a doctor's schedule for that day.
+ * @param date The date to check.
+ * @param dayInfo The doctor's working hours and recurrence rules for that day of the week.
+ * @returns {boolean} True if the date is valid according to the recurrence rules.
+ */
+function isDateInRecurrence(date: Date, dayInfo: DayHours | undefined): boolean {
+    if (!dayInfo || !dayInfo.active) return false;
+
+    const recurrence = dayInfo.recurrence;
+    if (!recurrence || recurrence.type === 'weekly') {
+        return true; // Weekly recurrence is always valid if the day is active.
+    }
+
+    if (recurrence.type === 'monthly' && recurrence.weeksOfMonth && recurrence.weeksOfMonth.length > 0) {
+        const weekOfMonth = getWeekOfMonth(date);
+        
+        // Check for the "last week of the month" case, where weeksOfMonth includes -1
+        if (recurrence.weeksOfMonth.includes(-1)) {
+            const lastDayOfMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+            // If the date is in the last 7 days of the month, it's considered the last week.
+            if (date.getDate() > lastDayOfMonth - 7) {
+                return true;
+            }
+        }
+        
+        return recurrence.weeksOfMonth.includes(weekOfMonth);
+    }
+
+    return false; // Default to not valid if rules are incomplete
+}
+
 
 // Generate time slots based on clinic hours
 const generateAvailableTimeSlots = (dayInfo: DayHours | undefined, interval: number): string[] => {
@@ -126,7 +173,7 @@ export default function NewAppointmentPage() {
     [selectedDoctorId, doctorsList]
   );
 
-  // Dynamic Time Slots
+  // Dynamic Time Slots based on full recurrence logic
   const timeSlots = useMemo(() => {
     if (!selectedDate || !selectedDoctor?.workingHours) {
         return [];
@@ -135,6 +182,12 @@ export default function NewAppointmentPage() {
     const dayName = dayIndexToName[dayOfWeek];
     const dayInfo = selectedDoctor.workingHours[dayName];
     
+    // First, check if the selected date is valid based on recurrence rules
+    if (!isDateInRecurrence(selectedDate, dayInfo)) {
+        return [];
+    }
+
+    // If the date is valid, generate the time slots
     return generateAvailableTimeSlots(dayInfo, 15);
   }, [selectedDate, selectedDoctor]);
 
@@ -432,36 +485,35 @@ export default function NewAppointmentPage() {
                       </FormItem>
                     )}
                   />
-
-              <FormField
-                control={form.control}
-                name="duration"
-                render={({ field }) => (
-                  <FormItem className="space-y-3">
-                    <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Duración de la Cita</FormLabel>
-                    <FormControl>
-                      <RadioGroup
-                        onValueChange={field.onChange}
-                        defaultValue={field.value}
-                        className="flex flex-wrap gap-4 pt-2"
-                        disabled={isSubmitting}
-                      >
-                        {[15, 30, 45, 60].map(minutes => (
-                           <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
-                            <FormControl>
-                              <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
-                            </FormControl>
-                            <FormLabel htmlFor={`duration-${minutes}`} className="font-normal cursor-pointer">
-                              {minutes} min
-                            </FormLabel>
-                          </FormItem>
-                        ))}
-                      </RadioGroup>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+                <FormField
+                  control={form.control}
+                  name="duration"
+                  render={({ field }) => (
+                    <FormItem className="space-y-3">
+                      <FormLabel className="flex items-center"><Clock className="mr-2 h-4 w-4 text-muted-foreground" />Duración de la Cita</FormLabel>
+                      <FormControl>
+                        <RadioGroup
+                          onValueChange={field.onChange}
+                          defaultValue={field.value}
+                          className="flex flex-wrap gap-4 pt-2"
+                          disabled={isSubmitting}
+                        >
+                          {[15, 30, 45, 60].map(minutes => (
+                             <FormItem key={minutes} className="flex items-center space-x-2 space-y-0">
+                              <FormControl>
+                                <RadioGroupItem value={String(minutes)} id={`duration-${minutes}`} />
+                              </FormControl>
+                              <FormLabel htmlFor={`duration-${minutes}`} className="font-normal cursor-pointer">
+                                {minutes} min
+                              </FormLabel>
+                            </FormItem>
+                          ))}
+                        </RadioGroup>
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
                <div className="grid md:grid-cols-2 gap-6 items-start">
                   <FormField
@@ -567,6 +619,5 @@ export default function NewAppointmentPage() {
     </div>
   );
 }
-
 
     

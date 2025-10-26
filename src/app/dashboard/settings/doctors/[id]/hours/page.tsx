@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useEffect, use } from 'react';
@@ -67,8 +66,8 @@ const defaultHours: ClinicHours = {
   wednesday: { active: true, recurrence: { type: 'weekly' }, slots: [{ start: '09:00', end: '18:00' }] },
   thursday: { active: true, recurrence: { type: 'weekly' }, slots: [{ start: '09:00', end: '18:00' }] },
   friday: { active: true, recurrence: { type: 'weekly' }, slots: [{ start: '09:00', end: '18:00' }] },
-  saturday: { active: false, recurrence: { type: 'weekly' }, slots: [] },
-  sunday: { active: false, recurrence: { type: 'weekly' }, slots: [] },
+  saturday: createDefaultDay(),
+  sunday: createDefaultDay(),
 };
 
 type DayName = keyof ClinicHours;
@@ -318,3 +317,4 @@ export default function EditDoctorHoursPage({ params }: { params: Promise<{ id: 
   );
 }
 
+    
