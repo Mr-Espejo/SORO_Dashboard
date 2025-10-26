@@ -399,11 +399,11 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
              // 3. Has a last completed appointment to base calculations on
             else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
-                if (daysSinceLastAppointment <= 45) {
+                if (daysSinceLastAppointment <= 30) {
                     status = 'en_ruta';
-                } else if (daysSinceLastAppointment > 45 && daysSinceLastAppointment <= 90) {
+                } else if (daysSinceLastAppointment >= 31 && daysSinceLastAppointment <= 60) {
                     status = 'por_retomar';
-                } else { // > 90 days
+                } else { // > 60 days
                     status = 'en_riesgo';
                 }
             }

@@ -24,10 +24,10 @@ interface PatientWithTracking extends PatientClient {
 }
 
 const statusConfig: Record<Exclude<PatientStatus, 'por_confirmar'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
-    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes cumpliendo con su frecuencia ideal (última cita ≤ 45 días)." },
-    en_espera: { title: "En Espera", icon: <PauseCircle className="h-4 w-4 text-violet-500" />, color: "border-violet-500", description: "Tratamiento activo, sin cita por falta de cupo o espera de programación." },
-    por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Superó la frecuencia ideal (>45 días) y no tiene cita agendada." },
-    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o inactivos por más de 90 días." },
+    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días)." },
+    en_espera: { title: "En Espera", icon: <PauseCircle className="h-4 w-4 text-violet-500" />, color: "border-violet-500", description: "Pacientes en cola de agenda por falta de cupo o espera de programación." },
+    por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes con inactividad de 31 a 60 días." },
+    en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o con inactividad de más de 60 días." },
     completado: { title: "Completado", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Tratamiento finalizado o pausado oficialmente por el equipo." },
 };
 
@@ -137,8 +137,8 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <span className="text-muted-foreground">Días desde últ. cita:</span>
                     {patient.daysSinceLastAppointment !== null ? (
                       <Badge variant={
-                          patient.daysSinceLastAppointment > 90 ? "destructive" :
-                          patient.daysSinceLastAppointment > 45 ? "secondary" : "default"
+                          patient.daysSinceLastAppointment > 60 ? "destructive" :
+                          patient.daysSinceLastAppointment >= 31 ? "secondary" : "default"
                       }>{patient.daysSinceLastAppointment} días</Badge>
                     ) : <Badge variant="outline">N/A</Badge>}
                 </div>
