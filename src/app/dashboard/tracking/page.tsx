@@ -108,10 +108,17 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                    <span>Enviar Recordatorio</span>
                                 </a>
                             </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'inactivo' })}>
-                                <XCircle className="mr-2 h-4 w-4" />
-                                <span>Marcar como Inactivo</span>
-                            </DropdownMenuItem>
+                             {patient.status === 'inactivo' ? (
+                                <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'en_riesgo' })}>
+                                    <CheckCircle className="mr-2 h-4 w-4 text-green-500" />
+                                    <span>Reactivar Paciente</span>
+                                </DropdownMenuItem>
+                            ) : (
+                                <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'inactivo' })}>
+                                    <XCircle className="mr-2 h-4 w-4 text-red-500" />
+                                    <span>Marcar como Inactivo</span>
+                                </DropdownMenuItem>
+                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>
                 </div>
@@ -122,9 +129,20 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <span className="font-medium">{patient.lastAppointmentDate ? new Date(patient.lastAppointmentDate).toLocaleDateString() : 'N/A'}</span>
                 </div>
                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground flex items-center gap-2">
-                        Días desde últ. cita:
-                    </span>
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span className="text-muted-foreground flex items-center gap-2 cursor-help">
+                                    Días desde últ. cita:
+                                    {patient.isWaiting && <div className="w-3 h-3 rounded-full bg-purple-500"></div>}
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                                <p>{patient.isWaiting ? "En espera: Paciente marcado para contacto y agendamiento manual." : "Este paciente no está en la lista de espera manual."}</p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+
                     {patient.daysSinceLastAppointment !== null ? (
                       <Badge variant={
                           patient.daysSinceLastAppointment > 60 ? "destructive" :
@@ -142,22 +160,6 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                         {confStatus.icon} {confStatus.label}
                     </span>
                 </div>
-                 <div className="pt-2 border-t mt-2">
-                    <TooltipProvider>
-                        <Tooltip>
-                            <TooltipTrigger className="w-full text-left">
-                                {patient.isWaiting ? (
-                                    <Badge className="bg-purple-200 text-purple-800 hover:bg-purple-300 w-full justify-center">🟣 En Espera</Badge>
-                                ) : (
-                                    <div className="h-6"></div> 
-                                )}
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                <p>{patient.isWaiting ? 'En espera: Paciente marcado para contacto y agendamiento manual.' : 'Este paciente no está en la lista de espera manual.'}</p>
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
-                 </div>
             </CardContent>
         </Card>
     );
