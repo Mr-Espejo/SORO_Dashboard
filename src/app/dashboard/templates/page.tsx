@@ -4,20 +4,20 @@ import React, { useState, useEffect, useTransition } from 'react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { getMessageTemplatesAction, saveMessageTemplateAction } from '@/app/actions/messageTemplateActions';
 import { Loader2, Save, Bot, BookOpen, MessageSquare, CalendarCheck, Star, Sparkles } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
 import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService';
-import type { MessageTemplate, MessageTemplateType } from '@/types/firestore';
+import { saveKnowledgeBaseAction } from '@/app/actions/knowledgeBaseActions';
+import type { MessageTemplateType } from '@/types/firestore';
 
 type TemplateState = {
   [key in MessageTemplateType]?: string;
 };
 
-export default function MessageEditorPage() {
+export default function TemplatesPage() {
   const { user, userProfile } = useAuth();
   const { toast } = useToast();
   
@@ -45,13 +45,13 @@ export default function MessageEditorPage() {
     },
     reminder: {
       title: "Recordatorio de Cita",
-      description: "Mensaje enviado 24 horas antes de la cita programada. (Funcionalidad de envío próximamente).",
+      description: "Mensaje enviado 24 horas antes de la cita programada.",
       icon: <MessageSquare className="h-6 w-6 text-primary" />,
       placeholder: `¡Hola, {paciente}! Te recordamos tu cita para {servicio} en ${clinicName} mañana a las {hora} con {doctor}. ¡No faltes!`
     },
     review: {
       title: "Solicitud de Reseña",
-      description: "Se envía 24 horas después de una cita completada para solicitar una reseña. (Funcionalidad de envío próximamente).",
+      description: "Se envía 24 horas después de una cita completada para solicitar una reseña.",
       icon: <Star className="h-6 w-6 text-primary" />,
       placeholder: `¡Hola, {paciente}! Esperamos que tu visita a ${clinicName} haya sido excelente. ¿Podrías dejarnos una reseña en este enlace? {enlace_reseña}. ¡Gracias!`
     }
@@ -149,8 +149,33 @@ export default function MessageEditorPage() {
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-semibold font-headline">Editor de Mensajes Automáticos</h2>
+      <h2 className="text-2xl font-semibold font-headline">Editor de Mensajes del Bot</h2>
       
+        <Card className="shadow-lg">
+        <CardHeader>
+          <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
+          <CardDescription>
+            La IA usará esta información para responder preguntas generales de tus pacientes (FAQs).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Textarea
+            placeholder="Ingrese aquí la información de FAQ de su clínica..."
+            value={knowledgeBase}
+            onChange={(e) => setKnowledgeBase(e.target.value)}
+            rows={10}
+            className="min-h-[200px] bg-card/50"
+            disabled={isSavingKB}
+          />
+        </CardContent>
+        <CardFooter>
+          <Button onClick={handleSaveKnowledgeBase} disabled={isSavingKB}>
+            {isSavingKB ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+            Guardar Base de Conocimientos
+          </Button>
+        </CardFooter>
+      </Card>
+
       <div className="grid md:grid-cols-2 gap-6">
         {(Object.keys(templateInfo) as MessageTemplateType[]).map(type => (
           <Card key={type}>
@@ -183,31 +208,6 @@ export default function MessageEditorPage() {
           </Card>
         ))}
       </div>
-
-      <Card className="shadow-lg">
-        <CardHeader>
-          <CardTitle className="flex items-center"><BookOpen className="mr-2 h-6 w-6 text-primary" /> Base de Conocimientos de la Clínica</CardTitle>
-          <CardDescription>
-            La IA usará esta información para responder preguntas generales de tus pacientes.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Textarea
-            placeholder="Ingrese aquí la información de FAQ de su clínica..."
-            value={knowledgeBase}
-            onChange={(e) => setKnowledgeBase(e.target.value)}
-            rows={10}
-            className="min-h-[200px] bg-card/50"
-            disabled={isSavingKB}
-          />
-        </CardContent>
-        <CardFooter>
-          <Button onClick={handleSaveKnowledgeBase} disabled={isSavingKB}>
-            {isSavingKB ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-            Guardar Base de Conocimientos
-          </Button>
-        </CardFooter>
-      </Card>
     </div>
   );
 }

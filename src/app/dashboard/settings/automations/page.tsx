@@ -1,11 +1,9 @@
-
 "use client";
 
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -13,19 +11,13 @@ import { Loader2, Save, ArrowLeft, Bell, Star, Sparkles } from 'lucide-react';
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/use-toast';
-import { getMessageTemplatesAction, saveMessageTemplateAction } from '@/app/actions/messageTemplateActions';
 import { updateClinicProfileInfoAction } from '@/app/actions/userActions';
-import type { MessageTemplateType, AutomationsConfig } from '@/types/firestore';
-
-type TemplateState = {
-  [key in 'reminder' | 'review']?: string;
-};
+import type { AutomationsConfig } from '@/types/firestore';
 
 export default function AutomationsPage() {
   const { user, userProfile, loading: authLoading } = useAuth();
   const { toast } = useToast();
   
-  const [templates, setTemplates] = useState<TemplateState>({});
   const [automationsConfig, setAutomationsConfig] = useState<AutomationsConfig>({
     remindersEnabled: false,
     reviewsEnabled: false,
@@ -35,49 +27,12 @@ export default function AutomationsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, startSavingTransition] = useTransition();
 
-  const clinicName = userProfile?.clinicProfile?.name || "tu clínica";
-
-  const templateInfo: Record<'reminder' | 'review', { title: string; description: string; placeholder: string; }> = {
-    reminder: {
-      title: "Recordatorio de Cita (24h antes)",
-      description: "Envía un recordatorio automático a los pacientes 24 horas antes de su cita.",
-      placeholder: `¡Hola, {paciente}! Te recordamos tu cita para {servicio} mañana a las {hora} con {doctor} en ${clinicName}. ¡No faltes!`
-    },
-    review: {
-      title: "Solicitud de Reseña (24h después)",
-      description: "Pide a tus pacientes que dejen una reseña en Google 24 horas después de haber completado su cita.",
-      placeholder: `¡Hola, {paciente}! Gracias por tu visita a ${clinicName}. ¿Podrías dejarnos una reseña en Google? Significaría mucho para nosotros: {enlace_reseña}`
-    }
-  };
-
   useEffect(() => {
-    async function fetchData() {
-      if (!user?.uid) return;
-      
-      setIsLoading(true);
-      // Fetch templates
-      const templatesResult = await getMessageTemplatesAction(user.uid);
-      const initialTemplates: TemplateState = {};
-      if (templatesResult.success && templatesResult.templates) {
-        initialTemplates.reminder = templatesResult.templates.find(t => t.type === 'reminder')?.content || templateInfo.reminder.placeholder;
-        initialTemplates.review = templatesResult.templates.find(t => t.type === 'review')?.content || templateInfo.review.placeholder;
-      } else {
-        initialTemplates.reminder = templateInfo.reminder.placeholder;
-        initialTemplates.review = templateInfo.review.placeholder;
-      }
-      setTemplates(initialTemplates);
-
-      // Fetch automations config from userProfile
-      if (userProfile?.clinicProfile?.automations) {
+    if (userProfile?.clinicProfile?.automations) {
         setAutomationsConfig(userProfile.clinicProfile.automations);
-      }
-      setIsLoading(false);
     }
-
-    if(user && userProfile) {
-        fetchData();
-    }
-  }, [user, userProfile, clinicName]); // Rerun when userProfile is available
+    setIsLoading(false); // Data is loaded (or not present)
+  }, [userProfile]);
 
   const handleReviewSwitchChange = (checked: boolean) => {
     if (checked && (!automationsConfig.googleReviewLink || automationsConfig.googleReviewLink.trim() === '')) {
@@ -98,13 +53,6 @@ export default function AutomationsPage() {
     }
     
     startSavingTransition(async () => {
-      // Save templates
-      const reminderContent = templates.reminder;
-      const reviewContent = templates.review;
-      if(reminderContent) await saveMessageTemplateAction({ type: 'reminder', content: reminderContent }, user.uid);
-      if(reviewContent) await saveMessageTemplateAction({ type: 'review', content: reviewContent }, user.uid);
-
-      // Save automations config
       const result = await updateClinicProfileInfoAction({ automations: automationsConfig }, user.uid);
       
       if(result.success) {
@@ -139,16 +87,16 @@ export default function AutomationsPage() {
       
       <Alert>
           <Sparkles className="h-4 w-4" />
-          <AlertTitle>Configura tus Mensajes Automáticos</AlertTitle>
+          <AlertTitle>Configura tus Envíos Automáticos</AlertTitle>
           <AlertDescription>
-              Activa y personaliza los mensajes de recordatorio de citas y solicitud de reseñas. El sistema buscará citas para procesar cada día a las 9 AM.
+              Activa o desactiva el envío de recordatorios de citas y solicitudes de reseñas. El sistema buscará citas para procesar cada día a las 9 AM. Las plantillas de estos mensajes se editan en la sección "Plantillas".
           </AlertDescription>
       </Alert>
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center"><Bell className="mr-2 text-primary" /> {templateInfo.reminder.title}</CardTitle>
-          <CardDescription>{templateInfo.reminder.description}</CardDescription>
+          <CardTitle className="flex items-center"><Bell className="mr-2 text-primary" /> Recordatorios de Cita (24h antes)</CardTitle>
+          <CardDescription>Envía un recordatorio automático a los pacientes un día antes de su cita.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center space-x-2">
@@ -157,26 +105,13 @@ export default function AutomationsPage() {
               {automationsConfig.remindersEnabled ? "Recordatorios Activados" : "Recordatorios Desactivados"}
             </Label>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="reminder-template">Plantilla del Mensaje de Recordatorio</Label>
-            <Textarea
-              id="reminder-template"
-              value={templates.reminder || ''}
-              onChange={(e) => setTemplates(p => ({...p, reminder: e.target.value}))}
-              rows={4}
-              disabled={isSaving || !automationsConfig.remindersEnabled}
-            />
-            <p className="text-xs text-muted-foreground">
-              Variables disponibles: {`{paciente}, {servicio}, {fecha}, {hora}, {doctor}`}
-            </p>
-          </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center"><Star className="mr-2 text-primary" /> {templateInfo.review.title}</CardTitle>
-          <CardDescription>{templateInfo.review.description}</CardDescription>
+          <CardTitle className="flex items-center"><Star className="mr-2 text-primary" /> Solicitudes de Reseña (24h después)</CardTitle>
+          <CardDescription>Pide a tus pacientes que dejen una reseña 24 horas después de su cita completada.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center space-x-2">
@@ -194,19 +129,6 @@ export default function AutomationsPage() {
               onChange={(e) => setAutomationsConfig(p => ({...p, googleReviewLink: e.target.value}))}
               disabled={isSaving}
             />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="review-template">Plantilla del Mensaje de Solicitud</Label>
-            <Textarea
-              id="review-template"
-              value={templates.review || ''}
-              onChange={(e) => setTemplates(p => ({...p, review: e.target.value}))}
-              rows={4}
-              disabled={isSaving || !automationsConfig.reviewsEnabled}
-            />
-            <p className="text-xs text-muted-foreground">
-              Variables disponibles: {`{paciente}, {clinica}, {enlace_reseña}`}
-            </p>
           </div>
         </CardContent>
       </Card>

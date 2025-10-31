@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { ReactNode } from 'react';
@@ -47,7 +46,7 @@ const navItems = [
   { href: "/dashboard/tracking", label: "Seguimiento", icon: <ClipboardList />, tooltip: "Seguimiento de Pacientes" },
   { href: "/dashboard/pending", label: "Pendientes", icon: <MessageSquare />, tooltip: "Conversaciones Pendientes" },
   { href: "/dashboard/chatbot", label: "Whatsapp IA", icon: <Bot />, tooltip: "Whatsapp IA" },
-  { href: "/dashboard/faq", label: "Plantillas", icon: <FileText />, tooltip: "Plantillas de Mensajes" },
+  { href: "/dashboard/templates", label: "Plantillas", icon: <FileText />, tooltip: "Plantillas de Mensajes" },
 ];
 
 const settingsNavItems = [
@@ -168,5 +167,3 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
     </SidebarProvider>
   );
 }
-
-    

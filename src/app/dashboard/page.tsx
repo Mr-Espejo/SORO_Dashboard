@@ -1,4 +1,3 @@
-
 "use client";
 
 import React, { useEffect, useState } from 'react';
@@ -98,7 +97,7 @@ export default function DashboardPage() {
     { title: "Citas Próximas", value: upcomingAppointmentsCount, icon: <CalendarDays className="h-6 w-6 text-primary" />, link: "/dashboard/appointments" },
     { title: "Pacientes Activos", value: patientCount, icon: <Users className="h-6 w-6 text-primary" />, link: "/dashboard/patients" },
     { title: "Mensajes del Bot (Hoy)", value: chatbotStats?.messagesHandled ?? null, icon: <Bot className="h-6 w-6 text-primary" />, link: "/dashboard/chatbot" },
-    { title: "FAQs Respondidas (Hoy)", value: chatbotStats?.faqsAnswered ?? null, icon: <HelpCircle className="h-6 w-6 text-primary" />, link: "/dashboard/faq" },
+    { title: "FAQs Respondidas (Hoy)", value: chatbotStats?.faqsAnswered ?? null, icon: <HelpCircle className="h-6 w-6 text-primary" />, link: "/dashboard/templates" },
   ];
 
   return (
