@@ -15,6 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from '@/hooks/use-toast';
+import { cn } from '@/lib/utils';
 
 // --- Tipos de Datos y Configuración ---
 interface PatientWithTracking extends PatientClient {
@@ -139,7 +140,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                             <TooltipTrigger asChild>
                                 <span className="text-muted-foreground flex items-center gap-2 cursor-help">
                                     Días desde últ. cita:
-                                    <div className={`w-3 h-3 rounded-full ${patient.isWaiting ? "bg-purple-500" : "border bg-transparent"}`}></div>
+                                    <div className={cn("w-3 h-3 rounded-full", patient.isWaiting ? "bg-purple-500" : "border bg-transparent")}></div>
                                 </span>
                             </TooltipTrigger>
                             <TooltipContent>
@@ -156,7 +157,12 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     ) : <Badge variant="outline">N/A</Badge>}
                 </div>
                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-muted-foreground">Próxima cita:</span>
+                    <span className="text-muted-foreground flex items-center gap-2">
+                        Próxima cita:
+                         {patient.isWaiting && (
+                            <Badge variant="secondary" className="bg-purple-200 text-purple-800 hover:bg-purple-200">EN ESPERA</Badge>
+                        )}
+                    </span>
                      <span className="font-medium">{patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}</span>
                 </div>
                  <div className="flex items-center justify-between text-xs pt-2 border-t mt-2">
@@ -287,4 +293,3 @@ export default function PatientTrackingPage() {
     </div>
   );
 }
-
