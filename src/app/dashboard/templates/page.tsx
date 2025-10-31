@@ -1,3 +1,4 @@
+
 "use client";
 
 import React, { useState, useEffect, useTransition } from 'react';
@@ -6,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
 import { getMessageTemplatesAction, saveMessageTemplateAction } from '@/app/actions/messageTemplateActions';
-import { Loader2, Save, Bot, BookOpen, MessageSquare, CalendarCheck, Star, Sparkles } from 'lucide-react';
+import { Loader2, Save, Bot, BookOpen, MessageSquare, CalendarCheck, Star, Sparkles, ListChecks } from 'lucide-react';
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from '@/contexts/AuthContext';
 import { getKnowledgeBase as getKnowledgeBaseService } from '@/services/firestoreService';
@@ -54,6 +55,12 @@ export default function TemplatesPage() {
       description: "Se envía 24 horas después de una cita completada para solicitar una reseña.",
       icon: <Star className="h-6 w-6 text-primary" />,
       placeholder: `¡Hola, {paciente}! Esperamos que tu visita a ${clinicName} haya sido excelente. ¿Podrías dejarnos una reseña en este enlace? {enlace_reseña}. ¡Gracias!`
+    },
+    waiting_list: {
+        title: "Notificación de Lista de Espera",
+        description: "Mensaje para notificar a pacientes en espera que se han liberado cupos.",
+        icon: <ListChecks className="h-6 w-6 text-primary" />,
+        placeholder: `¡Hola, {paciente}! Te informamos que hemos liberado nuevos espacios en nuestra agenda. Puedes agendar tu cita para continuar tu tratamiento directamente aquí: {enlace_agendamiento}. ¡No dejes pasar la oportunidad!`
     }
   };
 
@@ -196,7 +203,7 @@ export default function TemplatesPage() {
                 disabled={isSavingTemplate === type}
               />
               <p className="text-xs text-muted-foreground mt-2">
-                Variables disponibles: {`{paciente}, {clinica}, {doctor}, {fecha}, {hora}, {servicio}, {enlace_reseña}`}
+                Variables disponibles: {`{paciente}, {clinica}, {doctor}, {fecha}, {hora}, {servicio}, {enlace_reseña}, {enlace_agendamiento}`}
               </p>
             </CardContent>
             <CardFooter>

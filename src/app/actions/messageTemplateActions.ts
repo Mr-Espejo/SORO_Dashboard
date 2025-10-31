@@ -5,7 +5,7 @@ import { getUserProfile, getMessageTemplates as getMessageTemplatesService, save
 import type { MessageTemplate, MessageTemplateType, MessageTemplateClient } from '@/types/firestore';
 
 const MessageTemplateSchema = z.object({
-  type: z.enum(['greeting', 'confirmation', 'reminder', 'review']),
+  type: z.enum(['greeting', 'confirmation', 'reminder', 'review', 'waiting_list']),
   content: z.string().min(10, "El contenido debe tener al menos 10 caracteres."),
 });
 

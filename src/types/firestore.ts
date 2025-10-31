@@ -229,7 +229,7 @@ export interface KnowledgeBaseClient extends Omit<KnowledgeBase, 'lastUpdatedAt'
   lastUpdatedAt: string;
 }
 
-export type MessageTemplateType = 'greeting' | 'confirmation' | 'reminder' | 'review';
+export type MessageTemplateType = 'greeting' | 'confirmation' | 'reminder' | 'review' | 'waiting_list';
 
 export interface MessageTemplate {
     id?: string;
