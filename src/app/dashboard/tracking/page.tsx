@@ -160,7 +160,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <span className="text-muted-foreground flex items-center gap-2">
                         Próxima cita:
                          {patient.isWaiting && (
-                            <Badge variant="secondary" className="bg-purple-200 text-purple-800 hover:bg-purple-200">EN ESPERA</Badge>
+                            <Badge variant="secondary" className="bg-purple-200 text-purple-800 hover:bg-purple-200">En espera</Badge>
                         )}
                     </span>
                      <span className="font-medium">{patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}</span>
@@ -293,3 +293,6 @@ export default function PatientTrackingPage() {
     </div>
   );
 }
+
+
+    
