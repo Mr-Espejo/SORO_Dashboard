@@ -6,9 +6,8 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle, Bell, User } from 'lucide-react';
+import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle, Bell, User, PlayCircle } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from '@/contexts/AuthContext';
 import type { PatientClient, PatientStatus, AppointmentConfirmationStatus } from '@/types/firestore';
 import { getPatientsWithStatusAction, updatePatientAction } from '@/app/actions/patientActions';
@@ -16,7 +15,6 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from '@/hooks/use-toast';
-import { createAppointmentAction } from '@/app/actions/appointmentActions';
 
 // --- Tipos de Datos y Configuración ---
 interface PatientWithTracking extends PatientClient {
@@ -25,7 +23,7 @@ interface PatientWithTracking extends PatientClient {
   columnStatus: PatientStatus;
 }
 
-const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
+const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
     en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días)." },
     por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes con inactividad de 31 a 60 días." },
     en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o con inactividad de más de 60 días." },
@@ -92,10 +90,17 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                             <DropdownMenuItem onClick={() => handleUpdateStatus({ isWaiting: true })}>
-                                <PauseCircle className="mr-2 h-4 w-4" />
-                                <span>Poner en Espera</span>
-                            </DropdownMenuItem>
+                            {patient.isWaiting ? (
+                                <DropdownMenuItem onClick={() => handleUpdateStatus({ isWaiting: false })}>
+                                    <PlayCircle className="mr-2 h-4 w-4 text-green-500" />
+                                    <span>Quitar de Lista de Espera</span>
+                                </DropdownMenuItem>
+                            ) : (
+                                <DropdownMenuItem onClick={() => handleUpdateStatus({ isWaiting: true })}>
+                                    <PauseCircle className="mr-2 h-4 w-4" />
+                                    <span>Poner en Espera</span>
+                                </DropdownMenuItem>
+                            )}
                             <DropdownMenuItem asChild>
                                 <Link href={`/dashboard/appointments/new?patientId=${patient.id}`}>
                                     <CalendarPlus className="mr-2 h-4 w-4" />
@@ -134,7 +139,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                             <TooltipTrigger asChild>
                                 <span className="text-muted-foreground flex items-center gap-2 cursor-help">
                                     Días desde últ. cita:
-                                    {patient.isWaiting && <div className="w-3 h-3 rounded-full bg-purple-500"></div>}
+                                    <div className={`w-3 h-3 rounded-full ${patient.isWaiting ? "bg-purple-500" : "border bg-transparent"}`}></div>
                                 </span>
                             </TooltipTrigger>
                             <TooltipContent>
@@ -166,7 +171,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
 }
 
 // --- Componente de Columna del Tablero ---
-function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
+function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
     const config = statusConfig[status];
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
@@ -230,13 +235,13 @@ export default function PatientTrackingPage() {
   }, [loadPatients]);
 
   const classifiedPatients = useMemo(() => {
-    const columns: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>, PatientWithTracking[]> = {
+    const columns: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'| 'completado'>, PatientWithTracking[]> = {
       en_ruta: [], por_retomar: [], en_riesgo: [], inactivo: []
     };
     patients.forEach(p => {
-      if (p.columnStatus && p.columnStatus !== 'en_espera' && p.columnStatus !== 'por_confirmar' && columns[p.columnStatus]) {
-        columns[p.columnStatus].push(p);
-      }
+        if (p.columnStatus && p.columnStatus !== 'en_espera' && p.columnStatus !== 'por_confirmar' && p.columnStatus !== 'completado' && columns[p.columnStatus]) {
+            columns[p.columnStatus].push(p);
+        }
     });
     return columns;
   }, [patients]);
@@ -267,7 +272,7 @@ export default function PatientTrackingPage() {
       ) : (
         <div className="flex-grow overflow-x-auto pb-4">
           <div className="flex gap-6">
-              {(Object.keys(statusConfig) as Exclude<PatientStatus, 'en_espera' | 'por_confirmar'>[]).map(status => (
+              {(Object.keys(statusConfig) as Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>[]).map(status => (
                   <BoardColumn 
                       key={status} 
                       status={status} 
@@ -282,3 +287,4 @@ export default function PatientTrackingPage() {
     </div>
   );
 }
+
