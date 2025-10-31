@@ -132,7 +132,7 @@ export interface Patient {
   };
   medicalHistorySummary?: string | null;
   activeTreatment?: ActiveTreatment;
-  status?: PatientStatus; // <-- Status for tracking board
+  status?: PatientStatus; 
   isWaiting?: boolean;
   lastAppointmentDate?: Timestamp | null;
   nextAppointmentDate?: Timestamp | null;
@@ -144,7 +144,7 @@ export interface Patient {
 export interface PatientClient extends Omit<Patient, 'id' | 'dateOfBirth' | 'createdAt' | 'updatedAt' | 'lastAppointmentDate' | 'nextAppointmentDate'> {
   id: string; 
   dateOfBirth: string; // YYYY-MM-DD string
-  status?: PatientStatus; // <-- CORRECCIÓN: Añadir este campo
+  status?: PatientStatus;
   isWaiting?: boolean;
   createdAt: string; // ISO string
   updatedAt: string; // ISO string
@@ -297,7 +297,7 @@ export interface ChatbotDailyStatsClient extends Omit<ChatbotDailyStats, 'id' | 
     lastUpdatedAt: string; // ISO String
 }
 
-export type ActivityLogType = 'patient_created' | 'patient_deleted' | 'appointment_created' | 'appointment_deleted' | 'faq_added' | 'kb_updated' | 'bot_connected' | 'bot_disconnected' | 'user_invited';
+export type ActivityLogType = 'patient_created' | 'patient_deleted' | 'appointment_created' | 'appointment_deleted' | 'faq_added' | 'kb_updated' | 'bot_connected' | 'bot_disconnected' | 'user_invited' | 'waiting_list_notified';
 
 export interface ActivityLog {
   id?: string;
@@ -400,10 +400,10 @@ export interface OutgoingMessage {
     patientName: string;
     patientPhone: string;
     message: string;
-    type: 'reminder' | 'review_request';
+    type: 'reminder' | 'review_request' | 'waiting_list';
     status: 'pending' | 'sent' | 'failed';
     createdAt: Timestamp;
-    appointmentId: string;
+    appointmentId?: string; // Made optional
 }
 
     

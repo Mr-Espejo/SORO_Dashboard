@@ -1,5 +1,4 @@
 
-
 "use client";
 
 import React, { useEffect, useState, useMemo } from 'react';
@@ -10,7 +9,7 @@ import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, Alert
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from '@/contexts/AuthContext';
 import type { PatientClient, PatientStatus, AppointmentConfirmationStatus } from '@/types/firestore';
-import { getPatientsWithStatusAction, updatePatientAction } from '@/app/actions/patientActions';
+import { getPatientsWithStatusAction, updatePatientAction, notifyWaitingListAction } from '@/app/actions/patientActions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -210,7 +209,9 @@ export default function PatientTrackingPage() {
   const { user } = useAuth();
   const [patients, setPatients] = useState<PatientWithTracking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isNotifying, setIsNotifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const loadPatients = React.useCallback(async () => {
       if (!user?.uid) {
@@ -250,16 +251,48 @@ export default function PatientTrackingPage() {
     return columns;
   }, [patients]);
   
+  const waitingPatientsCount = useMemo(() => patients.filter(p => p.isWaiting).length, [patients]);
+  
+  const handleNotifyWaitingList = async () => {
+      if (!user?.uid) return;
+      setIsNotifying(true);
+      const result = await notifyWaitingListAction(user.uid);
+      if(result.success) {
+          toast({
+              title: "Notificaciones Enviadas",
+              description: `Se ha iniciado el proceso de envío de mensajes a ${result.notifiedCount} paciente(s) en espera.`
+          });
+      } else {
+          toast({
+              title: "Error al Notificar",
+              description: result.error,
+              variant: "destructive"
+          });
+      }
+      setIsNotifying(false);
+  }
+
   return (
     <div className="space-y-6 h-full flex flex-col">
       <div className="flex-shrink-0">
-        <h2 className="text-2xl font-semibold font-headline flex items-center">
-          <ClipboardList className="mr-3 h-7 w-7 text-primary" />
-          Seguimiento de Pacientes
-        </h2>
-        <p className="text-muted-foreground">
-          Visualiza el estado de tus pacientes y prioriza acciones de seguimiento.
-        </p>
+         <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                 <h2 className="text-2xl font-semibold font-headline flex items-center">
+                  <ClipboardList className="mr-3 h-7 w-7 text-primary" />
+                  Seguimiento de Pacientes
+                </h2>
+                <p className="text-muted-foreground">
+                  Visualiza el estado de tus pacientes y prioriza acciones de seguimiento.
+                </p>
+            </div>
+            <Button 
+                onClick={handleNotifyWaitingList}
+                disabled={isNotifying || isLoading || waitingPatientsCount === 0}
+            >
+                {isNotifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <MessageSquare className="mr-2 h-4 w-4"/>}
+                Notificar a Pacientes en Espera ({waitingPatientsCount})
+            </Button>
+         </div>
       </div>
 
       {isLoading ? (
@@ -291,6 +324,3 @@ export default function PatientTrackingPage() {
     </div>
   );
 }
-
-
-    

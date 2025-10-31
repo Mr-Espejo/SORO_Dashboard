@@ -13,6 +13,8 @@ import {
     updatePatient as updatePatientService,
     deletePatient as deletePatientService,
     getAppointmentsByPatient,
+    getMessageTemplates,
+    createOutgoingMessage,
 } from '@/services/firestoreService';
 import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus, AppointmentConfirmationStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -370,18 +372,12 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             let confirmationStatus: AppointmentConfirmationStatus = 'sin-cita';
             let daysSinceLastAppointment: number | null = null;
             
-            // --- Unified Classification Logic ---
-            // Priority 1: Check for manual 'inactive' status
             if (patient.status === 'inactivo') {
                 columnStatus = 'inactivo';
-            } 
-            // Priority 2: Check for upcoming appointments
-            else if (nextScheduledAppointment) {
+            } else if (nextScheduledAppointment) {
                 columnStatus = 'en_ruta'; 
                 confirmationStatus = nextScheduledAppointment.status === 'confirmed' ? 'confirmado' : 'pendiente';
-            }
-            // Priority 3: Check based on last completed appointment
-            else if (lastCompletedAppointment) {
+            } else if (lastCompletedAppointment) {
                 daysSinceLastAppointment = differenceInDays(now, new Date(lastCompletedAppointment.startDateTime));
                 if (daysSinceLastAppointment <= 30) {
                     columnStatus = 'en_ruta';
@@ -390,9 +386,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 } else { 
                     columnStatus = 'en_riesgo';
                 }
-            }
-            // Priority 4: Default for new patients or those with no history
-            else {
+            } else {
                  columnStatus = 'en_riesgo'; 
                  daysSinceLastAppointment = differenceInDays(now, new Date(patient.createdAt));
             }
@@ -413,6 +407,76 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
     } catch (error) {
         console.error("Error en getPatientsWithStatusAction:", error);
         const errorMessage = error instanceof Error ? error.message : "Error desconocido al clasificar pacientes.";
+        return { success: false, error: errorMessage };
+    }
+}
+
+interface NotifyWaitingListResult {
+    success: boolean;
+    notifiedCount?: number;
+    error?: string;
+}
+
+export async function notifyWaitingListAction(callingUserId: string): Promise<NotifyWaitingListResult> {
+    if (!callingUserId) {
+        return { success: false, error: "Usuario no autenticado." };
+    }
+
+    try {
+        const userProfile = await getUserProfile(callingUserId);
+        if (!userProfile || !userProfile.clinicId) {
+            return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
+        }
+
+        const clinicId = userProfile.clinicId;
+        const allPatients = await getPatientsByClinicService(clinicId);
+        const waitingPatients = allPatients.filter(p => p.isWaiting && p.contact?.phone);
+        
+        if (waitingPatients.length === 0) {
+            return { success: true, notifiedCount: 0 };
+        }
+        
+        const templates = await getMessageTemplates(clinicId);
+        const waitingListTemplate = templates.find(t => t.type === 'waiting_list')?.content;
+
+        if (!waitingListTemplate) {
+            return { success: false, error: "No se encontró la plantilla de 'Lista de Espera'. Por favor, configúrala en la página de Plantillas." };
+        }
+        
+        let notifiedCount = 0;
+        for (const patient of waitingPatients) {
+            const messageContent = waitingListTemplate
+                .replace('{paciente}', patient.firstName)
+                // Usamos un enlace genérico que el bot puede interpretar
+                .replace('{enlace_agendamiento}', 'soro://agendar');
+
+            await createOutgoingMessage({
+                clinicId: clinicId,
+                patientId: patient.id,
+                patientName: `${patient.firstName} ${patient.lastName}`,
+                patientPhone: patient.contact!.phone!,
+                message: messageContent,
+                type: 'waiting_list'
+            });
+            notifiedCount++;
+        }
+        
+        if (notifiedCount > 0) {
+             await createActivityLog({
+                clinicId: clinicId,
+                userId: callingUserId,
+                userDisplayName: userProfile.displayName || userProfile.email,
+                type: 'waiting_list_notified',
+                message: `Notificó a ${notifiedCount} paciente(s) en la lista de espera.`,
+            });
+        }
+
+
+        return { success: true, notifiedCount };
+
+    } catch (error) {
+        console.error("Error en notifyWaitingListAction:", error);
+        const errorMessage = error instanceof Error ? error.message : "Error desconocido al notificar a la lista de espera.";
         return { success: false, error: errorMessage };
     }
 }
