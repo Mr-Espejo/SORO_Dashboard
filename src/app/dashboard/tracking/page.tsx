@@ -25,7 +25,7 @@ interface PatientWithTracking extends PatientClient {
 }
 
 const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
-    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días)." },
+    en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días) o próxima cita agendada." },
     por_retomar: { title: "Por Retomar", icon: <AlertTriangle className="h-4 w-4 text-yellow-500" />, color: "border-yellow-500", description: "Pacientes con inactividad de 31 a 60 días." },
     en_riesgo: { title: "En Riesgo", icon: <XCircle className="h-4 w-4 text-red-500" />, color: "border-red-500", description: "Pacientes nuevos sin citas o con inactividad de más de 60 días." },
     inactivo: { title: "⚫ Inactivo / Perdido", icon: <Star className="h-4 w-4 text-gray-500" />, color: "border-gray-500", description: "Paciente que se da de baja o se confirma que no continuará." },
@@ -114,7 +114,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                                    <span>Enviar Recordatorio</span>
                                 </a>
                             </DropdownMenuItem>
-                             {patient.status === 'inactivo' ? (
+                            {patient.status === 'inactivo' ? (
                                 <DropdownMenuItem onClick={() => handleUpdateStatus({ status: 'en_riesgo' })}>
                                     <CheckCircle className="mr-2 h-4 w-4 text-green-500" />
                                     <span>Reactivar Paciente</span>
@@ -152,7 +152,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                              <TooltipProvider>
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                         <Badge variant="secondary" className="bg-purple-200 text-purple-800 hover:bg-purple-200 cursor-help">En espera</Badge>
+                                         <Badge variant="outline" className="border-purple-500 text-purple-700 dark:text-purple-400 cursor-help">En espera</Badge>
                                     </TooltipTrigger>
                                     <TooltipContent>
                                         <p>En espera: Paciente marcado para contacto y agendamiento manual.</p>
