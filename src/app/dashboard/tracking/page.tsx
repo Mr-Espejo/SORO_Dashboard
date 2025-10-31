@@ -135,20 +135,9 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                     <span className="font-medium">{patient.lastAppointmentDate ? new Date(patient.lastAppointmentDate).toLocaleDateString() : 'N/A'}</span>
                 </div>
                  <div className="flex items-center justify-between text-xs">
-                    <TooltipProvider>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <span className="text-muted-foreground flex items-center gap-2 cursor-help">
-                                    Días desde últ. cita:
-                                    <div className={cn("w-3 h-3 rounded-full", patient.isWaiting ? "bg-purple-500" : "border bg-transparent")}></div>
-                                </span>
-                            </TooltipTrigger>
-                            <TooltipContent>
-                                <p>{patient.isWaiting ? "En espera: Paciente marcado para contacto y agendamiento manual." : "Este paciente no está en la lista de espera manual."}</p>
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
-
+                    <span className="text-muted-foreground">
+                        Días desde últ. cita:
+                    </span>
                     {patient.daysSinceLastAppointment !== null ? (
                       <Badge variant={
                           patient.daysSinceLastAppointment > 60 ? "destructive" :
@@ -159,8 +148,17 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                  <div className="flex items-center justify-between text-xs">
                     <span className="text-muted-foreground flex items-center gap-2">
                         Próxima cita:
-                         {patient.isWaiting && (
-                            <Badge variant="secondary" className="bg-purple-200 text-purple-800 hover:bg-purple-200">En espera</Badge>
+                        {patient.isWaiting && (
+                             <TooltipProvider>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                         <Badge variant="secondary" className="bg-purple-200 text-purple-800 hover:bg-purple-200 cursor-help">En espera</Badge>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                        <p>En espera: Paciente marcado para contacto y agendamiento manual.</p>
+                                    </TooltipContent>
+                                </Tooltip>
+                             </TooltipProvider>
                         )}
                     </span>
                      <span className="font-medium">{patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}</span>
