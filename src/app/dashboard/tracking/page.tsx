@@ -275,24 +275,25 @@ export default function PatientTrackingPage() {
   return (
     <div className="space-y-6 h-full flex flex-col">
       <div className="flex-shrink-0">
-         <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-                 <h2 className="text-2xl font-semibold font-headline flex items-center">
-                  <ClipboardList className="mr-3 h-7 w-7 text-primary" />
-                  Seguimiento de Pacientes
-                </h2>
-                <p className="text-muted-foreground">
-                  Visualiza el estado de tus pacientes y prioriza acciones de seguimiento.
-                </p>
-            </div>
-            <Button 
-                onClick={handleNotifyWaitingList}
-                disabled={isNotifying || isLoading || waitingPatientsCount === 0}
-            >
-                {isNotifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <MessageSquare className="mr-2 h-4 w-4"/>}
-                Notificar a Pacientes en Espera ({waitingPatientsCount})
-            </Button>
-         </div>
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            <h2 className="text-2xl font-semibold font-headline flex items-center">
+              <ClipboardList className="mr-3 h-7 w-7 text-primary" />
+              Seguimiento de Pacientes
+            </h2>
+            <p className="text-muted-foreground mt-1">
+              Visualiza el estado de tus pacientes y prioriza acciones de seguimiento.
+            </p>
+          </div>
+          <Button 
+            onClick={handleNotifyWaitingList}
+            disabled={isNotifying || isLoading || waitingPatientsCount === 0}
+            className="ml-auto"
+          >
+            {isNotifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <MessageSquare className="mr-2 h-4 w-4"/>}
+            Notificar a Pacientes en Espera ({waitingPatientsCount})
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
