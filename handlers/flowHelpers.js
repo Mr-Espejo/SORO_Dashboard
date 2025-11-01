@@ -2,6 +2,7 @@
 const appointmentService = require('../services/appointmentService');
 const { updateChatbotStats } = require('../utils/statsUpdater');
 const responses = require('../utils/responses');
+const { db } = require('../config/firebase');
 
 
 /**
@@ -93,6 +94,10 @@ async function bookAppointment(clinicId, userPhone, appointmentData, templates, 
     };
 
     const createdAppointment = await appointmentService.createAppointment(clinicId, appointmentDetails);
+    
+    // After successful booking, update the patient's waiting status to false
+    const patientRef = db.collection('patients').doc(appointmentData.patientId);
+    await patientRef.update({ isWaiting: false });
     
     const responseMessage = responses.scheduling.confirmation(
         templates,
