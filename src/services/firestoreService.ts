@@ -39,6 +39,7 @@ import type {
   BotConversationClient,
   ManualReply,
   OutgoingMessage,
+  OutgoingMessageStatus,
   ActiveTreatment,
   ReminderStatus,
   UserInvitation,
@@ -827,6 +828,31 @@ export async function getOutgoingMessagesForAppointments(clinicId: string, appoi
     
     return statuses;
 }
+
+export async function getOutgoingWaitingListMessagesForPatients(clinicId: string, patientIds: string[]): Promise<{[key: string]: OutgoingMessageStatus}> {
+    if (patientIds.length === 0) {
+        return {};
+    }
+    const q = query(
+        outgoingMessagesCollection,
+        where('clinicId', '==', clinicId),
+        where('patientId', 'in', patientIds),
+        where('type', '==', 'waiting_list')
+    );
+
+    const snapshot = await getDocs(q);
+    const statuses: {[key: string]: OutgoingMessageStatus} = {};
+
+    snapshot.forEach(doc => {
+        const data = doc.data() as OutgoingMessage;
+        if (!statuses[data.patientId] || doc.data().createdAt > getDocs(q).then(s => s.docs.find(d => d.id === statuses[data.patientId])!.data().createdAt)) {
+             statuses[data.patientId] = data.status;
+        }
+    });
+    
+    return statuses;
+}
+
 
 // --- Invitation Service ---
 const userInvitationsCollection = collection(db, 'userInvitations');

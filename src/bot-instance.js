@@ -126,20 +126,21 @@ function listenForScheduledMessages() {
                 
                 if (msgData.type === 'reminder') {
                     finalMessage += responses.managing.reminderConfirmationPrompt();
+                } else if (msgData.type === 'waiting_list') {
+                    finalMessage += responses.managing.waitingListPrompt();
                 }
                 
                 try {
                     await client.sendMessage(userChatId, finalMessage);
                     await db.collection('outgoingMessages').doc(msgId).update({ status: 'sent' });
                     
+                    const messageEntry = { sender: 'bot', message: finalMessage };
                     if (msgData.type === 'reminder') {
-                        const messageEntry = { sender: 'bot', message: finalMessage };
                         await updateConversationState(clinicId, msgData.patientPhone, 'awaiting_reminder_confirmation', messageEntry, msgData.patientId, msgData.patientName, { appointmentId: msgData.appointmentId });
                         console.log(`✅ Recordatorio enviado. Bot en espera de confirmación para ${msgData.patientPhone}.`);
                     } else if (msgData.type === 'waiting_list') {
-                        const messageEntry = { sender: 'bot', message: finalMessage };
-                        await updateConversationState(clinicId, msgData.patientPhone, 'awaiting_service_choice', messageEntry, msgData.patientId, msgData.patientName, {});
-                        console.log(`✅ Notificación de lista de espera enviada a ${msgData.patientPhone}. Estado de conversación establecido a 'awaiting_service_choice'.`);
+                        await updateConversationState(clinicId, msgData.patientPhone, 'awaiting_waiting_list_response', messageEntry, msgData.patientId, msgData.patientName, {});
+                        console.log(`✅ Notificación de lista de espera enviada a ${msgData.patientPhone}.`);
                     }
 
                 } catch (err) {

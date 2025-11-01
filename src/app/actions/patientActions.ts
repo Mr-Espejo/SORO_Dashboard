@@ -13,12 +13,13 @@ import {
     updatePatient as updatePatientService,
     deletePatient as deletePatientService,
     getAppointmentsByPatient,
-    getAppointmentsByDateRange as getAppointmentsByDateRangeService, // Importar con alias para evitar conflictos si es necesario
+    getAppointmentsByDateRange as getAppointmentsByDateRangeService,
     getMessageTemplates,
     createOutgoingMessage,
     getOutgoingMessagesForAppointments,
+    getOutgoingWaitingListMessagesForPatients,
 } from '@/services/firestoreService';
-import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus, AppointmentConfirmationStatus, ReminderStatus } from '@/types/firestore';
+import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus, AppointmentConfirmationStatus, ReminderStatus, OutgoingMessageStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { differenceInDays, isAfter } from 'date-fns';
 
@@ -341,7 +342,8 @@ interface GetPatientsWithStatusResult {
         confirmationStatus: AppointmentConfirmationStatus,
         columnStatus: PatientStatus,
         daysSinceLastAppointment: number | null,
-        reminderStatus?: ReminderStatus
+        reminderStatus?: ReminderStatus,
+        waitingListNotificationStatus?: OutgoingMessageStatus | 'none';
     })[];
     error?: string;
 }
@@ -360,7 +362,6 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
         const clinicId = userProfile.clinicId;
         const allPatients = await getPatientsByClinicService(clinicId);
         
-        // Batch fetch appointment and reminder data
         const allAppointments = await getAppointmentsByDateRangeService(clinicId, new Date(2020, 0, 1), new Date(2030, 0, 1));
         const appointmentsByPatientId: Record<string, any[]> = {};
         allAppointments.forEach(apt => {
@@ -375,6 +376,9 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             .map(apt => apt.id);
         const reminderStatuses = await getOutgoingMessagesForAppointments(clinicId, upcomingAppointmentIds);
         
+        const waitingPatientIds = allPatients.filter(p => p.isWaiting).map(p => p.id);
+        const waitingListStatuses = await getOutgoingWaitingListMessagesForPatients(clinicId, waitingPatientIds);
+
         const patientsWithStatus = [];
 
         for (const patient of allPatients) {
@@ -424,6 +428,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 nextAppointmentDate: nextScheduledAppointment?.startDateTime || null,
                 daysSinceLastAppointment,
                 reminderStatus: nextScheduledAppointment ? (reminderStatuses[nextScheduledAppointment.id] || 'pending') : undefined,
+                waitingListNotificationStatus: patient.isWaiting ? (waitingListStatuses[patient.id] || 'none') : undefined,
             });
         }
 
@@ -470,11 +475,8 @@ export async function notifyWaitingListAction(callingUserId: string): Promise<No
         
         let notifiedCount = 0;
         for (const patient of waitingPatients) {
-            const messageContent = waitingListTemplate
-                .replace('{paciente}', patient.firstName)
-                // Usamos un enlace genérico que el bot puede interpretar
-                .replace('{enlace_agendamiento}', 'soro://agendar');
-
+            const messageContent = waitingListTemplate.replace('{paciente}', patient.firstName);
+            
             await createOutgoingMessage({
                 clinicId: clinicId,
                 patientId: patient.id,
@@ -505,5 +507,3 @@ export async function notifyWaitingListAction(callingUserId: string): Promise<No
         return { success: false, error: errorMessage };
     }
 }
-
-    

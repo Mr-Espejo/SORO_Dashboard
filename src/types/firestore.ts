@@ -347,6 +347,7 @@ export type ConversationState =
   | 'awaiting_reschedule_choice'
   | 'awaiting_service_follow_up'
   | 'awaiting_reminder_confirmation'
+  | 'awaiting_waiting_list_response'
   | 'awaiting_agent'
   | 'agent_chat'
   | 'idle';
@@ -393,6 +394,8 @@ export interface ManualReply {
     patientName: string;
 }
 
+export type OutgoingMessageStatus = 'pending' | 'sent' | 'failed';
+
 export interface OutgoingMessage {
     id?: string;
     clinicId: string;
@@ -401,7 +404,7 @@ export interface OutgoingMessage {
     patientPhone: string;
     message: string;
     type: 'reminder' | 'review_request' | 'waiting_list';
-    status: 'pending' | 'sent' | 'failed';
+    status: OutgoingMessageStatus;
     createdAt: Timestamp;
     appointmentId?: string; // Made optional
 }
