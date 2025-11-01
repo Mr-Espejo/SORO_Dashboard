@@ -280,9 +280,9 @@ export async function getAppointmentsByDayAction(
 
     await updatePastAppointmentsToCompleted(userProfile.clinicId);
 
-    const targetDate = toDate(dateString, { timeZone: effectiveTimeZone });
-    const startDate = startOfDay(targetDate);
-    const endDate = endOfDay(targetDate);
+    // Correctly create start and end dates in the target timezone
+    const startDate = toDate(`${dateString}T00:00:00`, { timeZone: effectiveTimeZone });
+    const endDate = toDate(`${dateString}T23:59:59`, { timeZone: effectiveTimeZone });
     
     const allAppointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
     
