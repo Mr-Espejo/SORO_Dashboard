@@ -16,8 +16,9 @@ import {
   getPatient as getPatientService,
   updatePastAppointmentsToCompleted,
   updatePatient as updatePatientService, 
+  getOutgoingMessagesForAppointments,
 } from '@/services/firestoreService';
-import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus } from '@/types/firestore';
+import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus, ReminderStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { addMonths, getDay, setDate, differenceInDays } from 'date-fns';
 
@@ -305,7 +306,17 @@ export async function getAppointmentsByDateRangeAction(
     }
 
     const appointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
-    return { success: true, appointments };
+    
+    // Enrich with reminder status
+    const appointmentIds = appointments.map(a => a.id);
+    const reminderStatuses = await getOutgoingMessagesForAppointments(userProfile.clinicId, appointmentIds);
+    
+    const enrichedAppointments = appointments.map(apt => ({
+      ...apt,
+      reminderStatus: reminderStatuses[apt.id] || 'none',
+    }));
+
+    return { success: true, appointments: enrichedAppointments };
   } catch (error) {
     console.error("Error en getAppointmentsByDateRangeAction:", error);
     const errorMessage = error instanceof Error ? error.message : "Error desconocido al obtener las citas.";
