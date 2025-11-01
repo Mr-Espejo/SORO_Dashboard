@@ -8,8 +8,9 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/contexts/AuthContext';
 import { createPatientsInBulkAction } from '@/app/actions/patientActions';
 import type { PatientCreateInput } from '@/types/firestore';
-import { Loader2, Upload, FileText, XCircle, CheckCircle } from 'lucide-react';
+import { Loader2, Upload, FileText, XCircle, CheckCircle, Download } from 'lucide-react';
 import { useDropzone } from 'react-dropzone';
+import Link from 'next/link';
 
 interface BulkPatientUploadDialogProps {
   isOpen: boolean;
@@ -136,7 +137,13 @@ export function BulkPatientUploadDialog({ isOpen, onOpenChange, onUploadSuccess 
         <DialogHeader>
           <DialogTitle>Importar Pacientes desde CSV</DialogTitle>
           <DialogDescription>
-            Sube un archivo CSV para añadir múltiples pacientes. Las columnas requeridas son: `firstName`, `lastName`, `dateOfBirth` (YYYY-MM-DD), y `phone`. La columna `email` es opcional. Los pacientes con un número de teléfono ya existente serán omitidos.
+            Sube un archivo CSV para añadir múltiples pacientes. Las columnas requeridas son: `firstName`, `lastName`, `dateOfBirth` (YYYY-MM-DD), y `phone`. La columna `email` es opcional.
+            <Button variant="link" asChild className="p-0 h-auto -ml-1 mt-1">
+              <Link href="/ejemplo-pacientes.csv" download>
+                <Download className="mr-1 h-4 w-4" />
+                Descargar archivo de ejemplo
+              </Link>
+            </Button>
           </DialogDescription>
         </DialogHeader>
         
