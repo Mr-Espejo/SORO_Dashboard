@@ -13,6 +13,7 @@ import {
     updatePatient as updatePatientService,
     deletePatient as deletePatientService,
     getAppointmentsByPatient,
+    getAppointmentsByDateRange as getAppointmentsByDateRangeService, // Importar con alias para evitar conflictos si es necesario
     getMessageTemplates,
     createOutgoingMessage,
     getOutgoingMessagesForAppointments,
@@ -360,7 +361,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
         const allPatients = await getPatientsByClinicService(clinicId);
         
         // Batch fetch appointment and reminder data
-        const allAppointments = await getAppointmentsByDateRange(clinicId, new Date(2020, 0, 1), new Date(2030, 0, 1));
+        const allAppointments = await getAppointmentsByDateRangeService(clinicId, new Date(2020, 0, 1), new Date(2030, 0, 1));
         const appointmentsByPatientId: Record<string, any[]> = {};
         allAppointments.forEach(apt => {
             if (!appointmentsByPatientId[apt.patientId]) {
@@ -504,3 +505,5 @@ export async function notifyWaitingListAction(callingUserId: string): Promise<No
         return { success: false, error: errorMessage };
     }
 }
+
+    
