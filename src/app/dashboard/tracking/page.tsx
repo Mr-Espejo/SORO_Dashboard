@@ -275,8 +275,8 @@ export default function PatientTrackingPage() {
   return (
     <div className="space-y-6 h-full flex flex-col">
       <div className="flex-shrink-0">
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex-1 min-w-0">
+        <div className="space-y-4">
+          <div>
             <h2 className="text-2xl font-semibold font-headline flex items-center">
               <ClipboardList className="mr-3 h-7 w-7 text-primary" />
               Seguimiento de Pacientes
@@ -288,7 +288,6 @@ export default function PatientTrackingPage() {
           <Button 
             onClick={handleNotifyWaitingList}
             disabled={isNotifying || isLoading || waitingPatientsCount === 0}
-            className="ml-auto"
           >
             {isNotifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <MessageSquare className="mr-2 h-4 w-4"/>}
             Notificar a Pacientes en Espera ({waitingPatientsCount})
