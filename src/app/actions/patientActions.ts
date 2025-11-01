@@ -15,10 +15,11 @@ import {
     getAppointmentsByPatient,
     getMessageTemplates,
     createOutgoingMessage,
+    getOutgoingMessagesForAppointments,
 } from '@/services/firestoreService';
-import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus, AppointmentConfirmationStatus } from '@/types/firestore';
+import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus, AppointmentConfirmationStatus, ReminderStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
-import { differenceInDays } from 'date-fns';
+import { differenceInDays, isAfter } from 'date-fns';
 
 const PatientCreateInputSchemaClient = z.object({
   firstName: z.string().min(1, "El nombre es requerido."),
@@ -335,7 +336,12 @@ export async function deletePatientAction(
 
 interface GetPatientsWithStatusResult {
     success: boolean;
-    patients?: (PatientClient & { confirmationStatus: AppointmentConfirmationStatus, columnStatus: PatientStatus, daysSinceLastAppointment: number | null })[];
+    patients?: (PatientClient & { 
+        confirmationStatus: AppointmentConfirmationStatus,
+        columnStatus: PatientStatus,
+        daysSinceLastAppointment: number | null,
+        reminderStatus?: ReminderStatus
+    })[];
     error?: string;
 }
 
@@ -350,15 +356,32 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
         }
 
-        const allPatients = await getPatientsByClinicService(userProfile.clinicId);
+        const clinicId = userProfile.clinicId;
+        const allPatients = await getPatientsByClinicService(clinicId);
+        
+        // Batch fetch appointment and reminder data
+        const allAppointments = await getAppointmentsByDateRange(clinicId, new Date(2020, 0, 1), new Date(2030, 0, 1));
+        const appointmentsByPatientId: Record<string, any[]> = {};
+        allAppointments.forEach(apt => {
+            if (!appointmentsByPatientId[apt.patientId]) {
+                appointmentsByPatientId[apt.patientId] = [];
+            }
+            appointmentsByPatientId[apt.patientId].push(apt);
+        });
+
+        const upcomingAppointmentIds = allAppointments
+            .filter(apt => isAfter(new Date(apt.startDateTime), new Date()))
+            .map(apt => apt.id);
+        const reminderStatuses = await getOutgoingMessagesForAppointments(clinicId, upcomingAppointmentIds);
+        
         const patientsWithStatus = [];
 
         for (const patient of allPatients) {
-            const appointments = await getAppointmentsByPatient(userProfile.clinicId, patient.id);
+            const appointments = appointmentsByPatientId[patient.id] || [];
             const now = new Date();
 
-            const upcomingAppointments = appointments.filter(a => new Date(a.startDateTime) > now);
-            const pastAppointments = appointments.filter(a => new Date(a.startDateTime) <= now);
+            const upcomingAppointments = appointments.filter(a => isAfter(new Date(a.startDateTime), now));
+            const pastAppointments = appointments.filter(a => !isAfter(new Date(a.startDateTime), now));
             
             const lastCompletedAppointment = pastAppointments
                 .filter(a => a.status === 'completed')
@@ -399,6 +422,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
                 lastAppointmentDate: lastCompletedAppointment?.startDateTime || null,
                 nextAppointmentDate: nextScheduledAppointment?.startDateTime || null,
                 daysSinceLastAppointment,
+                reminderStatus: nextScheduledAppointment ? (reminderStatuses[nextScheduledAppointment.id] || 'pending') : undefined,
             });
         }
 

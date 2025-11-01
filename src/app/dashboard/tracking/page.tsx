@@ -8,19 +8,21 @@ import { Button } from "@/components/ui/button";
 import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle, Bell, User, PlayCircle } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from '@/contexts/AuthContext';
-import type { PatientClient, PatientStatus, AppointmentConfirmationStatus } from '@/types/firestore';
+import type { PatientClient, PatientStatus, AppointmentConfirmationStatus, ReminderStatus } from '@/types/firestore';
 import { getPatientsWithStatusAction, updatePatientAction, notifyWaitingListAction } from '@/app/actions/patientActions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { isAfter } from 'date-fns';
 
 // --- Tipos de Datos y Configuración ---
 interface PatientWithTracking extends PatientClient {
   daysSinceLastAppointment: number | null;
   confirmationStatus: AppointmentConfirmationStatus;
   columnStatus: PatientStatus;
+  reminderStatus?: ReminderStatus;
 }
 
 const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
@@ -34,6 +36,12 @@ const confirmationStatusConfig: Record<AppointmentConfirmationStatus, { label: s
     confirmado: { label: 'Confirmado', icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: 'text-green-500' },
     pendiente: { label: 'Pendiente', icon: <Bell className="h-4 w-4 text-orange-500" />, color: 'text-orange-500' },
     'sin-cita': { label: 'Sin Cita', icon: <Circle className="h-4 w-4 text-gray-400" />, color: 'text-gray-400' },
+};
+
+const reminderStatusConfig: Record<Exclude<ReminderStatus, 'none'>, { label: string; icon: React.ReactNode; color: string; }> = {
+    sent: { label: 'Recordatorio enviado', icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: 'text-green-500' },
+    pending: { label: 'Recordatorio pendiente', icon: <Bell className="h-4 w-4 text-yellow-500" />, color: 'text-yellow-500' },
+    failed: { label: 'Error al enviar recordatorio', icon: <AlertCircleIcon className="h-4 w-4 text-red-500" />, color: 'text-red-500' },
 };
 
 // --- Componente de Tarjeta de Paciente ---
@@ -70,6 +78,7 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
     };
 
     const confStatus = confirmationStatusConfig[patient.confirmationStatus];
+    const reminderStatus = patient.reminderStatus ? reminderStatusConfig[patient.reminderStatus] : null;
 
     return (
         <Card className="mb-4 shadow-sm hover:shadow-md transition-shadow">
@@ -160,7 +169,19 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                              </TooltipProvider>
                         )}
                     </span>
-                     <span className="font-medium">{patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}</span>
+                     <span className="font-medium flex items-center gap-1">
+                        {patient.nextAppointmentDate ? new Date(patient.nextAppointmentDate).toLocaleDateString() : 'No agendada'}
+                        {reminderStatus && (
+                            <TooltipProvider>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <span className={cn("cursor-pointer", reminderStatus.color)}>{reminderStatus.icon}</span>
+                                    </TooltipTrigger>
+                                    <TooltipContent><p>{reminderStatus.label}</p></TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        )}
+                    </span>
                 </div>
                  <div className="flex items-center justify-between text-xs pt-2 border-t mt-2">
                     <span className="text-muted-foreground">Confirmación:</span>
@@ -274,25 +295,32 @@ export default function PatientTrackingPage() {
 
   return (
     <div className="space-y-6 h-full flex flex-col">
-      <div className="flex-shrink-0">
-        <div className="space-y-4">
-          <div>
-            <h2 className="text-2xl font-semibold font-headline flex items-center">
-              <ClipboardList className="mr-3 h-7 w-7 text-primary" />
-              Seguimiento de Pacientes
-            </h2>
-            <p className="text-muted-foreground mt-1">
-              Visualiza el estado de tus pacientes y prioriza acciones de seguimiento.
-            </p>
+       <div className="flex-shrink-0">
+          <div className="flex flex-col md:flex-row md:justify-between md:items-start gap-4">
+              <div className="flex-grow">
+                  <h2 className="text-2xl font-semibold font-headline flex items-center">
+                      <ClipboardList className="mr-3 h-7 w-7 text-primary" />
+                      Seguimiento de Pacientes
+                  </h2>
+                  <p className="text-muted-foreground mt-1">
+                      Visualiza el estado de tus pacientes y prioriza acciones de seguimiento.
+                  </p>
+              </div>
+               <Button 
+                    onClick={handleNotifyWaitingList}
+                    disabled={isNotifying || isLoading || waitingPatientsCount === 0}
+                >
+                    {isNotifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <MessageSquare className="mr-2 h-4 w-4"/>}
+                    Notificar a Pacientes en Espera ({waitingPatientsCount})
+                </Button>
           </div>
-          <Button 
-            onClick={handleNotifyWaitingList}
-            disabled={isNotifying || isLoading || waitingPatientsCount === 0}
-          >
-            {isNotifying ? <Loader2 className="mr-2 h-4 w-4 animate-spin"/> : <MessageSquare className="mr-2 h-4 w-4"/>}
-            Notificar a Pacientes en Espera ({waitingPatientsCount})
-          </Button>
-        </div>
+           <Alert className="mt-4">
+                <AlertCircleIcon className="h-4 w-4" />
+                <AlertTitle>Recuerda:</AlertTitle>
+                <AlertDescription>
+                   Los recordatorios de citas se envían automáticamente 24 horas antes. Aquí verás el estado de ese envío.
+                </AlertDescription>
+            </Alert>
       </div>
 
       {isLoading ? (
