@@ -243,14 +243,17 @@ export default function NewAppointmentPage() {
 
   React.useEffect(() => {
     async function fetchBookedSlots() {
-      if (!selectedDate || !user?.uid) return;
-      
-      setBookedAppointments([]); // Clear previous
-      const dateString = format(selectedDate, 'yyyy-MM-dd');
-      const result = await getAppointmentsByDayAction(dateString, user.uid);
-      if (result.success && result.appointments) {
-         setBookedAppointments(result.appointments);
-      }
+        if (!selectedDate || !user?.uid) return;
+        
+        setBookedAppointments([]); // Clear previous
+        const dateString = format(selectedDate, 'yyyy-MM-dd');
+        // Pass the client's timezone to ensure the server searches the correct day
+        const clientTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const result = await getAppointmentsByDayAction(dateString, clientTimeZone, user.uid);
+        
+        if (result.success && result.appointments) {
+            setBookedAppointments(result.appointments);
+        }
     }
     fetchBookedSlots();
   }, [selectedDate, user?.uid]);

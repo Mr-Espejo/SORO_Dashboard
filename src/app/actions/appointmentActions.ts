@@ -21,6 +21,8 @@ import {
 import type { AppointmentCreateInput, AppointmentClient, AppointmentStatus, ReminderStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
 import { addMonths, getDay, setDate, differenceInDays } from 'date-fns';
+import { startOfDay, endOfDay } from 'date-fns-tz';
+
 
 const AppointmentCreateInputSchema = z.object({
   patientId: z.string().min(1, "El ID del paciente es requerido."),
@@ -258,6 +260,7 @@ interface GetAppointmentsResult {
 
 export async function getAppointmentsByDayAction(
   dateString: string, 
+  timeZone: string,
   callingUserId: string
 ): Promise<GetAppointmentsResult> {
   if (!callingUserId) {
@@ -272,13 +275,16 @@ export async function getAppointmentsByDayAction(
     if (!userProfile || !userProfile.clinicId) {
       return { success: false, error: "Perfil de usuario o ID de clínica no encontrado." };
     }
+    
+    // Get the user's configured timezone, or fallback to the provided one or a default
+    const effectiveTimeZone = userProfile.clinicProfile?.timezone || timeZone || 'America/Bogota';
 
     await updatePastAppointmentsToCompleted(userProfile.clinicId);
 
-    const targetDate = new Date(dateString + 'T00:00:00');
-    const startDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 0, 0, 0, 0);
-    const endDate = new Date(targetDate.getFullYear(), targetDate.getMonth(), targetDate.getDate(), 23, 59, 59, 999);
-
+    const targetDate = new Date(dateString);
+    const startDate = startOfDay(targetDate, { timeZone: effectiveTimeZone });
+    const endDate = endOfDay(targetDate, { timeZone: effectiveTimeZone });
+    
     const allAppointments = await getAppointmentsByDateRangeService(userProfile.clinicId, startDate, endDate);
     
     return { success: true, appointments: allAppointments };
