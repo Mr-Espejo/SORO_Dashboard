@@ -496,21 +496,21 @@ export async function getAppointmentsByPatient(clinicId: string, patientId: stri
  * Checks if a specific time slot is available for a given doctor.
  */
 export async function isSlotAvailable(clinicId: string, staffId: string, startDate: Date, endDate: Date): Promise<boolean> {
-  const startTimestamp = Timestamp.fromDate(startDate);
-  const endTimestamp = Timestamp.fromDate(endDate);
+    const startTimestamp = Timestamp.fromDate(startDate);
+    const endTimestamp = Timestamp.fromDate(endDate);
 
-  const q = query(
-    appointmentsCollection,
-    where('clinicId', '==', clinicId),
-    where('staffId', '==', staffId),
-    where('status', 'in', ['scheduled', 'confirmed']),
-    where('startDateTime', '<', endTimestamp),
-    where('endDateTime', '>', startTimestamp),
-    limit(1)
-  );
-  
-  const snapshot = await getDocs(q);
-  return snapshot.empty;
+    const q = query(
+        appointmentsCollection,
+        where('clinicId', '==', clinicId),
+        where('staffId', '==', staffId),
+        where('status', 'in', ['scheduled', 'confirmed']),
+        where('startDateTime', '<', endTimestamp),
+        where('endDateTime', '>', startTimestamp),
+        limit(1)
+    );
+    
+    const snapshot = await getDocs(q);
+    return snapshot.empty;
 }
 
 /**
@@ -793,46 +793,69 @@ export async function getOutgoingMessagesForAppointments(clinicId: string, appoi
     if (appointmentIds.length === 0) {
         return {};
     }
-    const q = query(
-        outgoingMessagesCollection,
-        where('clinicId', '==', clinicId),
-        where('appointmentId', 'in', appointmentIds),
-        where('type', '==', 'reminder')
-    );
 
-    const snapshot = await getDocs(q);
-    const statuses: {[key: string]: ReminderStatus} = {};
+    const allStatuses: {[key: string]: ReminderStatus} = {};
+    const chunks: string[][] = [];
 
-    snapshot.forEach(doc => {
-        const data = doc.data() as OutgoingMessage;
-        statuses[data.appointmentId] = data.status;
-    });
+    for (let i = 0; i < appointmentIds.length; i += 30) {
+        chunks.push(appointmentIds.slice(i, i + 30));
+    }
+
+    for (const chunk of chunks) {
+        const q = query(
+            outgoingMessagesCollection,
+            where('clinicId', '==', clinicId),
+            where('appointmentId', 'in', chunk),
+            where('type', '==', 'reminder')
+        );
+
+        const snapshot = await getDocs(q);
+        snapshot.forEach(doc => {
+            const data = doc.data() as OutgoingMessage;
+            if (data.appointmentId) {
+                allStatuses[data.appointmentId] = data.status;
+            }
+        });
+    }
     
-    return statuses;
+    return allStatuses;
 }
 
 export async function getOutgoingWaitingListMessagesForPatients(clinicId: string, patientIds: string[]): Promise<{[key: string]: OutgoingMessageStatus}> {
     if (patientIds.length === 0) {
         return {};
     }
-    const q = query(
-        outgoingMessagesCollection,
-        where('clinicId', '==', clinicId),
-        where('patientId', 'in', patientIds),
-        where('type', '==', 'waiting_list')
-    );
 
-    const snapshot = await getDocs(q);
-    const statuses: {[key: string]: OutgoingMessageStatus} = {};
+    const allStatuses: {[key: string]: OutgoingMessageStatus} = {};
+    const chunks: string[][] = [];
 
-    snapshot.forEach(doc => {
-        const data = doc.data() as OutgoingMessage;
-        if (!statuses[data.patientId] || doc.data().createdAt > getDocs(q).then(s => s.docs.find(d => d.id === statuses[data.patientId])!.data().createdAt)) {
-             statuses[data.patientId] = data.status;
-        }
-    });
+    for (let i = 0; i < patientIds.length; i += 30) {
+        chunks.push(patientIds.slice(i, i + 30));
+    }
+
+    for (const chunk of chunks) {
+        const q = query(
+            outgoingMessagesCollection,
+            where('clinicId', '==', clinicId),
+            where('patientId', 'in', chunk),
+            where('type', '==', 'waiting_list')
+        );
+
+        const snapshot = await getDocs(q);
+        snapshot.forEach(doc => {
+            const data = doc.data() as OutgoingMessage;
+            if (data.patientId) {
+                // Assuming we want the latest message status for a patient
+                if (!allStatuses[data.patientId] || data.createdAt.toMillis() > (allStatuses[data.patientId] as any).createdAtMillis) {
+                     allStatuses[data.patientId] = data.status;
+                     // A bit of a hack to store timestamp for comparison without changing the return type signature
+                     (allStatuses[data.patientId] as any).createdAtMillis = data.createdAt.toMillis();
+                }
+            }
+        });
+    }
     
-    return statuses;
+    return allStatuses;
 }
 
 
