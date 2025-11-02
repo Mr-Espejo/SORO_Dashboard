@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { db, Timestamp, serverTimestamp } from '@/lib/firebase';
@@ -60,6 +59,8 @@ import {
   orderBy,
   limit,
   writeBatch,
+  startAfter,
+  DocumentSnapshot,
 } from 'firebase/firestore';
 
 
@@ -418,6 +419,36 @@ export async function getPatientsByClinic(clinicId: string): Promise<PatientClie
   const snapshot = await getDocs(q);
   return snapshot.docs.map(doc => toPatientClient({ id: doc.id, ...doc.data() } as Patient));
 }
+
+export async function getPaginatedPatients(
+  clinicId: string,
+  limitCount: number,
+  startAfterDocId?: string | null
+): Promise<{ patients: PatientClient[], lastDocId: string | null }> {
+    let q = query(
+        patientsCollection,
+        where('clinicId', '==', clinicId),
+        orderBy('lastName', 'asc'),
+        limit(limitCount)
+    );
+
+    if (startAfterDocId) {
+        const lastDocSnap = await getDoc(doc(patientsCollection, startAfterDocId));
+        if (lastDocSnap.exists()) {
+            q = query(q, startAfter(lastDocSnap));
+        }
+    }
+
+    const snapshot = await getDocs(q);
+    const patients = snapshot.docs.map(d => toPatientClient({ id: d.id, ...d.data() } as Patient));
+    const lastVisibleDoc = snapshot.docs[snapshot.docs.length - 1];
+    
+    return {
+        patients,
+        lastDocId: lastVisibleDoc ? lastVisibleDoc.id : null
+    };
+}
+
 
 // --- Appointment Service ---
 const appointmentsCollection = collection(db, 'appointments');
@@ -797,6 +828,7 @@ export async function getOutgoingMessagesForAppointments(clinicId: string, appoi
     const allStatuses: {[key: string]: ReminderStatus} = {};
     const chunks: string[][] = [];
 
+    // Firestore 'in' query supports a maximum of 30 elements
     for (let i = 0; i < appointmentIds.length; i += 30) {
         chunks.push(appointmentIds.slice(i, i + 30));
     }
@@ -829,6 +861,7 @@ export async function getOutgoingWaitingListMessagesForPatients(clinicId: string
     const allStatuses: {[key: string]: OutgoingMessageStatus} = {};
     const chunks: string[][] = [];
 
+    // Firestore 'in' query supports a maximum of 30 elements
     for (let i = 0; i < patientIds.length; i += 30) {
         chunks.push(patientIds.slice(i, i + 30));
     }
@@ -846,7 +879,7 @@ export async function getOutgoingWaitingListMessagesForPatients(clinicId: string
             const data = doc.data() as OutgoingMessage;
             if (data.patientId) {
                 // Assuming we want the latest message status for a patient
-                if (!allStatuses[data.patientId] || data.createdAt.toMillis() > (allStatuses[data.patientId] as any).createdAtMillis) {
+                if (!allStatuses[data.patientId] || data.createdAt.toMillis() > ((allStatuses[data.patientId] as any).createdAtMillis || 0)) {
                      allStatuses[data.patientId] = data.status;
                      // A bit of a hack to store timestamp for comparison without changing the return type signature
                      (allStatuses[data.patientId] as any).createdAtMillis = data.createdAt.toMillis();

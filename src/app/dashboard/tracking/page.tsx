@@ -1,21 +1,22 @@
 
 "use client";
 
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ClipboardList, MoreHorizontal, MessageSquare, Phone, CheckCircle, AlertTriangle, XCircle, Star, Circle, AlertCircle as AlertCircleIcon, Loader2, CalendarPlus, PauseCircle, Bell, User, PlayCircle } from 'lucide-react';
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from '@/contexts/AuthContext';
-import type { PatientClient, PatientStatus, AppointmentConfirmationStatus, ReminderStatus } from '@/types/firestore';
+import type { PatientClient, PatientStatus, AppointmentConfirmationStatus, ReminderStatus, OutgoingMessageStatus } from '@/types/firestore';
 import { getPatientsWithStatusAction, updatePatientAction, notifyWaitingListAction } from '@/app/actions/patientActions';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { isAfter } from 'date-fns';
+import { useInView } from 'react-intersection-observer';
+
 
 // --- Tipos de Datos y Configuración ---
 interface PatientWithTracking extends PatientClient {
@@ -23,7 +24,15 @@ interface PatientWithTracking extends PatientClient {
   confirmationStatus: AppointmentConfirmationStatus;
   columnStatus: PatientStatus;
   reminderStatus?: ReminderStatus;
+  waitingListNotificationStatus?: OutgoingMessageStatus | 'none';
 }
+
+type PatientColumnData = {
+    patients: PatientWithTracking[];
+    lastDocId: string | null;
+    hasMore: boolean;
+    isLoading: boolean;
+};
 
 const statusConfig: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>, { title: string; icon: React.ReactNode; color: string; description: string; }> = {
     en_ruta: { title: "Activo", icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: "border-green-500", description: "Pacientes con cita reciente (≤30 días) o próxima cita agendada." },
@@ -43,6 +52,13 @@ const reminderStatusConfig: Record<Exclude<ReminderStatus, 'none'>, { label: str
     pending: { label: 'Recordatorio pendiente', icon: <Bell className="h-4 w-4 text-yellow-500" />, color: 'text-yellow-500' },
     failed: { label: 'Error al enviar recordatorio', icon: <AlertCircleIcon className="h-4 w-4 text-red-500" />, color: 'text-red-500' },
 };
+
+const waitingListNotificationStatusConfig: Record<Exclude<OutgoingMessageStatus | 'none', 'none'>, { label: string; icon: React.ReactNode; color: string; }> = {
+    pending: { label: 'Notificación pendiente', icon: <Bell className="h-4 w-4 text-yellow-500" />, color: 'text-yellow-500' },
+    sent: { label: 'Notificación enviada', icon: <CheckCircle className="h-4 w-4 text-green-500" />, color: 'text-green-500' },
+    failed: { label: 'Error al notificar', icon: <AlertCircleIcon className="h-4 w-4 text-red-500" />, color: 'text-red-500' },
+};
+
 
 // --- Componente de Tarjeta de Paciente ---
 function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUpdate: () => void }) {
@@ -79,6 +95,9 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
 
     const confStatus = confirmationStatusConfig[patient.confirmationStatus];
     const reminderStatus = patient.reminderStatus ? reminderStatusConfig[patient.reminderStatus] : null;
+    const waitingListStatus = patient.waitingListNotificationStatus && patient.waitingListNotificationStatus !== 'none'
+        ? waitingListNotificationStatusConfig[patient.waitingListNotificationStatus]
+        : null;
 
     return (
         <Card className="mb-4 shadow-sm hover:shadow-md transition-shadow">
@@ -160,10 +179,16 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
                              <TooltipProvider>
                                 <Tooltip>
                                     <TooltipTrigger asChild>
-                                         <Badge variant="outline" className="border-purple-500 text-purple-700 dark:text-purple-400 cursor-help">En espera</Badge>
+                                        <div className="flex items-center gap-1">
+                                            <Badge variant="outline" className="border-purple-500 text-purple-700 dark:text-purple-400 cursor-help">En espera</Badge>
+                                            {waitingListStatus && (
+                                                <span className={cn("cursor-pointer", waitingListStatus.color)}>{waitingListStatus.icon}</span>
+                                            )}
+                                        </div>
                                     </TooltipTrigger>
                                     <TooltipContent>
                                         <p>En espera: Paciente marcado para contacto y agendamiento manual.</p>
+                                        {waitingListStatus && <p>{waitingListStatus.label}</p>}
                                     </TooltipContent>
                                 </Tooltip>
                              </TooltipProvider>
@@ -195,8 +220,41 @@ function PatientCard({ patient, onUpdate }: { patient: PatientWithTracking, onUp
 }
 
 // --- Componente de Columna del Tablero ---
-function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>; patients: PatientWithTracking[]; onUpdate: () => void; }) {
+function BoardColumn({ 
+    status, 
+    initialData, 
+    onUpdate 
+}: { 
+    status: Exclude<PatientStatus, 'en_espera' | 'por_confirmar' | 'completado'>; 
+    initialData: PatientWithTracking[]; 
+    onUpdate: () => void; 
+}) {
+    const { user } = useAuth();
     const config = statusConfig[status];
+    const [patients, setPatients] = useState<PatientWithTracking[]>(initialData);
+    const [hasMore, setHasMore] = useState(true);
+    const [isLoadingMore, setIsLoadingMore] = useState(false);
+    const lastDocIdRef = useRef<string | null>(null);
+
+    const { ref: loadMoreRef, inView } = useInView({
+        threshold: 0,
+        triggerOnce: false, 
+    });
+
+    const loadMorePatients = useCallback(async () => {
+        if (!user?.uid || !hasMore || isLoadingMore) return;
+
+        setIsLoadingMore(true);
+        // This is a placeholder for a paginated fetch for a specific column
+        // We'll need to adapt the main page to handle this logic.
+        // For now, this component will just display what it's given.
+        setIsLoadingMore(false);
+    }, [user?.uid, hasMore, isLoadingMore]);
+
+    useEffect(() => {
+        setPatients(initialData);
+    }, [initialData]);
+
     return (
         <div className="flex-shrink-0 w-80 bg-muted/50 rounded-lg p-3">
             <TooltipProvider>
@@ -220,6 +278,12 @@ function BoardColumn({ status, patients, onUpdate }: { status: Exclude<PatientSt
                         <p className="text-sm">No hay pacientes en este estado.</p>
                     </div>
                 )}
+                <div ref={loadMoreRef} className="h-1" />
+                {isLoadingMore && (
+                     <div className="flex justify-center items-center p-4">
+                        <Loader2 className="h-6 w-6 animate-spin text-primary" />
+                     </div>
+                )}
             </div>
         </div>
     );
@@ -233,32 +297,53 @@ export default function PatientTrackingPage() {
   const [isNotifying, setIsNotifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { toast } = useToast();
+  const [lastDocId, setLastDocId] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(true);
 
-  const loadPatients = React.useCallback(async () => {
-      if (!user?.uid) {
+  const { ref: loadMoreTriggerRef, inView } = useInView({ threshold: 1.0 });
+
+  const loadPatients = useCallback(async (loadMore = false) => {
+    if (!user?.uid) {
         setError("Usuario no autenticado.");
         setIsLoading(false);
         return;
-      }
-      setIsLoading(true);
-      setError(null);
-      try {
-        const result = await getPatientsWithStatusAction(user.uid);
+    }
+    
+    if(loadMore && !hasMore) return;
+
+    setIsLoading(true);
+    if (!loadMore) {
+        setPatients([]);
+        setLastDocId(null);
+    }
+    
+    setError(null);
+    
+    try {
+        const result = await getPatientsWithStatusAction(user.uid, 20, loadMore ? lastDocId : null);
         if (result.success && result.patients) {
-          setPatients(result.patients as PatientWithTracking[]);
+            setPatients(prev => loadMore ? [...prev, ...result.patients as PatientWithTracking[]] : result.patients as PatientWithTracking[]);
+            setLastDocId(result.lastDocId || null);
+            setHasMore(!!result.lastDocId);
         } else {
-          setError(result.error || "Error desconocido al cargar pacientes.");
+            setError(result.error || "Error desconocido al cargar pacientes.");
         }
-      } catch (err) {
+    } catch (err) {
         setError("Error de red al conectar con el servidor.");
-      } finally {
+    } finally {
         setIsLoading(false);
-      }
-  }, [user]);
+    }
+  }, [user, hasMore, lastDocId]);
   
   useEffect(() => {
     loadPatients();
-  }, [loadPatients]);
+  }, [user]); // Only initial load depends on user.
+
+  useEffect(() => {
+    if(inView && !isLoading) {
+        loadPatients(true);
+    }
+  }, [inView, isLoading, loadPatients]);
 
   const classifiedPatients = useMemo(() => {
     const columns: Record<Exclude<PatientStatus, 'en_espera' | 'por_confirmar'| 'completado'>, PatientWithTracking[]> = {
@@ -283,6 +368,7 @@ export default function PatientTrackingPage() {
               title: "Notificaciones Enviadas",
               description: `Se ha iniciado el proceso de envío de mensajes a ${result.notifiedCount} paciente(s) en espera.`
           });
+          loadPatients();
       } else {
           toast({
               title: "Error al Notificar",
@@ -323,7 +409,7 @@ export default function PatientTrackingPage() {
             </Alert>
       </div>
 
-      {isLoading ? (
+      {isLoading && patients.length === 0 ? (
         <div className="flex-grow flex items-center justify-center">
             <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="ml-3 text-lg">Clasificando pacientes...</p>
@@ -341,11 +427,15 @@ export default function PatientTrackingPage() {
                   <BoardColumn 
                       key={status} 
                       status={status} 
-                      patients={classifiedPatients[status]}
-                      onUpdate={loadPatients}
+                      initialData={classifiedPatients[status]}
+                      onUpdate={() => loadPatients()}
                   />
               ))}
           </div>
+           <div ref={loadMoreTriggerRef} className="h-10 w-full flex items-center justify-center">
+              {isLoading && patients.length > 0 && <Loader2 className="h-6 w-6 animate-spin" />}
+              {!hasMore && patients.length > 0 && <p className="text-sm text-muted-foreground">Has llegado al final de la lista.</p>}
+           </div>
         </div>
       )}
       

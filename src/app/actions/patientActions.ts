@@ -1,5 +1,4 @@
 
-
 'use server';
 
 import { z } from 'zod';
@@ -18,6 +17,7 @@ import {
     createOutgoingMessage,
     getOutgoingMessagesForAppointments,
     getOutgoingWaitingListMessagesForPatients,
+    getPaginatedPatients,
 } from '@/services/firestoreService';
 import type { PatientCreateInput, PatientClient, Patient, PatientUpdateInput, AppointmentStatus, PatientStatus, AppointmentConfirmationStatus, ReminderStatus, OutgoingMessageStatus } from '@/types/firestore';
 import { Timestamp } from 'firebase/firestore';
@@ -345,10 +345,15 @@ interface GetPatientsWithStatusResult {
         reminderStatus?: ReminderStatus,
         waitingListNotificationStatus?: OutgoingMessageStatus | 'none';
     })[];
+    lastDocId?: string | null;
     error?: string;
 }
 
-export async function getPatientsWithStatusAction(callingUserId: string): Promise<GetPatientsWithStatusResult> {
+export async function getPatientsWithStatusAction(
+    callingUserId: string,
+    limitCount: number = 10,
+    startAfterDocId?: string | null
+): Promise<GetPatientsWithStatusResult> {
     if (!callingUserId) {
         return { success: false, error: "Usuario no autenticado." };
     }
@@ -360,7 +365,11 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
         }
 
         const clinicId = userProfile.clinicId;
-        const allPatients = await getPatientsByClinicService(clinicId);
+        const { patients: paginatedPatients, lastDocId } = await getPaginatedPatients(clinicId, limitCount, startAfterDocId);
+
+        if (paginatedPatients.length === 0) {
+            return { success: true, patients: [], lastDocId: null };
+        }
         
         const allAppointments = await getAppointmentsByDateRangeService(clinicId, new Date(2020, 0, 1), new Date(2030, 0, 1));
         const appointmentsByPatientId: Record<string, any[]> = {};
@@ -376,12 +385,12 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             .map(apt => apt.id);
         const reminderStatuses = await getOutgoingMessagesForAppointments(clinicId, upcomingAppointmentIds);
         
-        const waitingPatientIds = allPatients.filter(p => p.isWaiting).map(p => p.id);
+        const waitingPatientIds = paginatedPatients.filter(p => p.isWaiting).map(p => p.id);
         const waitingListStatuses = await getOutgoingWaitingListMessagesForPatients(clinicId, waitingPatientIds);
 
         const patientsWithStatus = [];
 
-        for (const patient of allPatients) {
+        for (const patient of paginatedPatients) {
             const appointments = appointmentsByPatientId[patient.id] || [];
             const now = new Date();
 
@@ -432,7 +441,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
             });
         }
 
-        return { success: true, patients: patientsWithStatus };
+        return { success: true, patients: patientsWithStatus, lastDocId };
 
     } catch (error) {
         console.error("Error en getPatientsWithStatusAction:", error);
@@ -440,6 +449,7 @@ export async function getPatientsWithStatusAction(callingUserId: string): Promis
         return { success: false, error: errorMessage };
     }
 }
+
 
 interface NotifyWaitingListResult {
     success: boolean;
